@@ -381,7 +381,7 @@ func (at *AutoTrader) factorQuantTickStops(broker fqBroker) {
 						logger.Warnf("⚠️ [%s] factor_quant 实盘巡检补放止损（%s）%s 失败：%s", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Err)
 					case res.Exited:
 						logger.Infof("📐 [%s] factor_quant 实盘巡检止损平仓（%s）%s @ %.8g：%s", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Price, res.Note)
-					case res.Price > 0:
+					case res.Price > 0 && !res.Kept:
 						logger.Infof("📐 [%s] factor_quant 实盘巡检补放止损（%s）%s @ %.8g", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Price)
 					}
 				}
@@ -678,7 +678,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 	dec := fqShouldRebalance(targets, fq, lastAsOf, hasPositions, now)
 	if !dec.Rebalance {
-		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !(fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now)) {
+		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !(fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now)) {
 			at.factorQuantRetry(broker, targets, state, dec, now, regimeInfo)
 			return
 		}
@@ -803,7 +803,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 	if !fq.EffectiveRollingExit() || targets == nil || targets.Status != quantStatusOK || state.LastAsOf == "" || targets.AsOf <= state.LastAsOf || len(targets.Pct) == 0 {
 		return false
 	}
-	if fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now) {
+	if fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now) {
 		return false
 	}
 	age := fqDaysBetween(targets.asOfDate, now)
@@ -990,7 +990,7 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 // preserving the durable flatten dedupe key across ticks and restarts.
 func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTargets, state *store.FactorQuantState, now time.Time) bool {
 	fq := at.config.StrategyConfig.FactorQuantConfig
-	if fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now) {
+	if fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now) {
 		return false
 	}
 	fileHorizon := 0

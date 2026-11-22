@@ -331,6 +331,7 @@ type fqStopResult struct {
 	Symbol string
 	Side   string
 	Price  float64
+	Kept   bool // existing equivalent-or-tighter live exchange stop kept without re-placing
 	Exited bool
 	Note   string
 	Err    string
@@ -491,6 +492,7 @@ func (b *fqFuturesBroker) placeStopAfterOrder(sym, side string, expectPos bool) 
 	if b.live {
 		if existing, ok := fqEquivalentLiveStop(b.t, sym, side, stop); ok {
 			res.Price = existing
+			res.Kept = true
 			return res
 		}
 	}

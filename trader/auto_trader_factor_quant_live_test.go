@@ -319,16 +319,16 @@ func TestFQLiveBrokerMarginModeCacheInvalidationAndStopDedup(t *testing.T) {
 		ClosePosition: true,
 	}}
 	beforeStops := f2.stopCalls
-	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || f2.stopCalls != beforeStops {
-		t.Fatalf("expected unchanged resting stop to skip SetStopLoss, stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
+	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || !stops[0].Kept || f2.stopCalls != beforeStops {
+		t.Fatalf("expected unchanged resting stop to skip SetStopLoss with Kept=true, stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
 	}
 	f2.openOrders[0].StopPrice = 92.0 // tighter profit-locked stop -> must NOT widen back to 80
-	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || f2.stopCalls != beforeStops {
-		t.Fatalf("expected tighter resting stop to be preserved (never widened), stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
+	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || !stops[0].Kept || f2.stopCalls != beforeStops {
+		t.Fatalf("expected tighter resting stop to be preserved (Kept=true, never widened), stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
 	}
 	f2.openOrders[0].StopPrice = 75.0 // looser than 80 -> must tighten/replace
-	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || f2.stopCalls != beforeStops+1 {
-		t.Fatalf("expected looser resting stop to trigger SetStopLoss, stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
+	if stops := b2.ensureStops(); len(stops) != 1 || stops[0].Err != "" || stops[0].Kept || f2.stopCalls != beforeStops+1 {
+		t.Fatalf("expected looser resting stop to trigger SetStopLoss with Kept=false, stops=%+v stopCalls=%d->%d", stops, beforeStops, f2.stopCalls)
 	}
 
 	// 5. FormatQty cleanly skips MIN_QTY and below exchange GetMinNotional.
@@ -671,28 +671,52 @@ func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
 		// Keep us_short_mode empty to verify US live allows shorts without paper short switch.
 	}
 
-	// Saturday & Sunday in US/Eastern -> blocked with fqCodeWeekend (both first rebalance and periodic rebalance).
-	sat := time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC) // Sat 10:00 ET
-	sun := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) // Sun 10:00 ET
-	for _, ts := range []time.Time{sat, sun} {
-		if dec := fqShouldRebalance(targets, usLive, "", false, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
+	// Blocked: Saturday, Sunday, Monday overnight (00:00 & 03:59 ET), Monday after-hours (16:00 ET),
+	// Thanksgiving holiday (Thu 2026-11-26 10:00 ET), and half-day post-close (Fri 2026-11-27 13:00 ET).
+	blocked := []time.Time{
+		time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC),  // Sat 10:00 EST
+		time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC),  // Sun 10:00 EST
+		time.Date(2026, 11, 23, 5, 0, 0, 0, time.UTC),   // Mon 00:00 EST (Beijing 13:00)
+		time.Date(2026, 11, 23, 8, 59, 0, 0, time.UTC),  // Mon 03:59 EST (1 min before pre-market)
+		time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC),  // Mon 16:00 EST (after-hours start)
+		time.Date(2026, 11, 26, 15, 0, 0, 0, time.UTC),  // Thu Thanksgiving 10:00 EST
+		time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC),  // Fri Black Friday half-day 13:00 EST
+	}
+	for _, ts := range blocked {
+		// Use a fresh asOf on that week so max_stale_days doesn't trigger on Thu/Fri cases.
+		tCopy := *targets
+		tCopy.asOfDate = time.Date(ts.Year(), ts.Month(), ts.Day(), 0, 0, 0, 0, time.UTC)
+		tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
+		if dec := fqShouldRebalance(&tCopy, usLive, "", false, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
 			t.Fatalf("expected first US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
 		}
-		if dec := fqShouldRebalance(targets, usLive, "2026-10-20", true, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
+		if dec := fqShouldRebalance(&tCopy, usLive, "2026-10-20", true, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
 			t.Fatalf("expected periodic US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
 		}
 	}
 
-	// Monday ET -> allowed!
-	mon := time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC) // Mon 10:00 ET
-	if dec := fqShouldRebalance(targets, usLive, "", false, mon); !dec.Rebalance || dec.Code != fqCodeRebalance {
-		t.Fatalf("expected US live rebalance on Monday to pass, got %+v", dec)
+	// Allowed: Monday pre-market start (04:00 EST), Monday regular (10:00 EST),
+	// Monday 15:59 EST, and Black Friday half-day 12:59 EST.
+	allowed := []time.Time{
+		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),   // Mon 04:00 EST (Beijing 17:00)
+		time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC),  // Mon 10:00 EST (Beijing 23:00)
+		time.Date(2026, 11, 23, 20, 59, 0, 0, time.UTC), // Mon 15:59 EST
+		time.Date(2026, 11, 27, 17, 59, 0, 0, time.UTC), // Fri half-day 12:59 EST
 	}
-	if dec := fqShouldRebalance(targets, usLive, "2026-10-20", true, mon); !dec.Rebalance || dec.Code != fqCodeRebalance {
-		t.Fatalf("expected periodic US live rebalance on Monday to pass, got %+v", dec)
+	for _, ts := range allowed {
+		tCopy := *targets
+		tCopy.asOfDate = time.Date(ts.Year(), ts.Month(), ts.Day(), 0, 0, 0, 0, time.UTC)
+		tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
+		if dec := fqShouldRebalance(&tCopy, usLive, "", false, ts); !dec.Rebalance || dec.Code != fqCodeRebalance {
+			t.Fatalf("expected first US live rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
+		}
+		if dec := fqShouldRebalance(&tCopy, usLive, "2026-10-20", true, ts); !dec.Rebalance || dec.Code != fqCodeRebalance {
+			t.Fatalf("expected periodic US live rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
+		}
 	}
 
-	// US paper (AllowLive=false) and Crypto live are NOT blocked by the US live weekend guard.
+	// US paper (AllowLive=false) and Crypto live are NOT blocked by the US live session guard.
+	sun := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) // Sun 10:00 EST
 	usPaper := &store.FactorQuantConfig{Market: store.FactorQuantMarketUS, AllowLive: false, USShortMode: "paper"}
 	if dec := fqShouldRebalance(targets, usPaper, "", false, sun); !dec.Rebalance {
 		t.Fatalf("expected US paper rebalance on Sunday not to be weekend-gated, got %+v", dec)

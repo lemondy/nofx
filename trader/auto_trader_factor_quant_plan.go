@@ -102,9 +102,9 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 			return fqDecision{Code: fqCodeUnmanaged, Horizon: horizon,
 				Reason: "账户已有持仓但没有调仓记录，为避免误动非本策略持仓，不调仓（需人工清仓后才会首次调仓）"}
 		}
-		if cfg.IsUS() && cfg.AllowLive && !usstock.IsTradingDay(now) {
+		if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
 			return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-				Reason: "美股非交易日（周末或美股休市日），实盘跳过调仓以避免薄盘口滑点，下一美股交易日自动执行"}
+				Reason: "美股非盘前/正盘时段（仅美东交易日 04:00–16:00 执行），实盘跳过调仓以避免薄盘口滑点，下一盘前/正盘窗口自动执行"}
 		}
 		return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon, Reason: "首次调仓（账户空仓）"}
 	}
@@ -116,12 +116,21 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 		return fqDecision{Code: fqCodeTooSoon, Horizon: horizon,
 			Reason: fmt.Sprintf("距上次调仓 as_of=%s 仅 %d 天，未满 horizon=%d 天", lastAsOf, gap, horizon)}
 	}
-	if cfg.IsUS() && cfg.AllowLive && !usstock.IsTradingDay(now) {
+	if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
 		return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-			Reason: "美股非交易日（周末或美股休市日），实盘跳过调仓以避免薄盘口滑点，下一美股交易日自动执行"}
+			Reason: "美股非盘前/正盘时段（仅美东交易日 04:00–16:00 执行），实盘跳过调仓以避免薄盘口滑点，下一盘前/正盘窗口自动执行"}
 	}
 	return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon,
 		Reason: fmt.Sprintf("距上次调仓 as_of=%s 已 %d 天 ≥ horizon=%d", lastAsOf, fqDaysBetween(last, t.asOfDate), horizon)}
+}
+
+// fqUSLiveRebalanceOpen reports whether US equity pre-market or regular session
+// is currently active (04:00–16:00 ET, or 04:00–13:00 ET on NYSE half-days).
+// Restricting live Binance TradFi equity perpetual rebalances to this window
+// avoids thin overnight/weekend/holiday order books and wide spreads.
+func fqUSLiveRebalanceOpen(now time.Time) bool {
+	s := usstock.SessionAt(now)
+	return s == usstock.SessionPre || s == usstock.SessionRegular
 }
 
 // ------------------------------------------------------------ order planner
