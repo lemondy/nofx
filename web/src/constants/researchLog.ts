@@ -30,6 +30,26 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'fq-us-stop-exit-s1',
+    date: '2026-11-21',
+    title: 'fq_us 单仓止损口径（K=14 无止损 / K=15 ±30% 宽止损）与出场开关 S1 检验',
+    domain: '美股 · factor_quant · 止损口径 / 出场机制 S1',
+    verdict: 'partial',
+    verdictText:
+      'S1 K=14/15 均 fail（D3 z=+0.249 / -0.475）· 证实 vol_adaptive_stop（D3 z=-3.072）与 rolling_exit 均有害 · 发现显著多空止损不对称性（仅空头 30% 止损三池占优）',
+    idea: '针对线上美股模拟盘（14 笔已平仓中 12 笔由默认 ±20% 止损触发）的问题，在严格预注册（PREREG_SHA256 e7ee60f5...）与统一 NautilusTrader 1.222.0（next_open 盘中原生 STOP_MARKET + US carry 10bp）下，于 D3（S&P 500 498，175 期）、D2（bStock 90，62 期）与 D1（2006–2011 崩盘期，69 期）上对比基线 B_S20（±20% 止损）与 H1（K=14 关闭单仓止损）、H2（K=15 放宽至 ±30%），配 D3 n=40 / D2 n=100 匹配退出率随机止损安慰剂，并做非-K 阈值扫描、vol_adaptive_stop / rolling_exit 消融及 B_volscale 交叉复核。',
+    bullets: [
+      'S1 主检验（D3 175 期，next_open + STOP_MARKET）：B_S20 总收益 -8.55%（Sharpe -0.035, MaxDD -32.22%, 1,660 次止损）；H1（K=14，0%/0%）总收益 -7.46%（MaxDD -30.75%），配对期均差 +0.84 bp/期（half1 +0.69 / half2 +0.98），z=+0.249（远低于 z_14=2.9137），判 fail；H2（K=15，±30%）总收益 -10.20%（708 次止损），配对期均差 -0.97 bp/期，z=-0.475（vs z_15=2.9352），判 fail。',
+      'D2（bStock 90 可部署池，62 期）与安慰剂归因：H1 总收益从 +86.87% 升至 +131.63%（Sharpe 0.723 → 0.896, MaxDD -30.28% → -26.20%, +32.93 bp/期, z=+1.842），H2 升至 +106.79%（+15.86 bp/期）；但 100 次匹配退出率随机止损安慰剂显示，B_S20 每期约 3.77 笔止损让释放现金闲置至月底，随机取消同等退出即已贡献 +24.42 bp/期（约占 H1 增量的 74%），H1 / H2 安慰剂分位仅 82.0% / 60.0%（均 <90%）。',
+      '非-K 出场开关消融（铁证保持关闭）：vol_adaptive_stop 在 D3 上造成显著伤害（-8.55% → -17.10%，-5.72 bp/期，z=-3.072，止损从 1,660 暴增至 3,810 次），在 D2 亦拖累 -13.8pp；rolling_exit 令成交笔数暴增 5 倍并在三池均拖累 B_S20（D3 -1.24 / D2 -4.68 / D1 -1.02 bp/期）。',
+      '核心结构发现（强烈多空不对称性）：多头止损在三池均为纯洗盘——B_S20 多头止损后至月底平均反弹 +3.00%（D3，56.8% 反弹）、+5.51%（D2）与 +5.04%（D1，67.8% 反弹），30% 多头止损后更是反弹 +7.32%（D3）/+7.95%（D1）；相反，空头止损在崩盘期提供真实尾部保护（D1 止损后空头继续轧空 -1.43% / -2.54%）。非-K 对照 S_short30_only（多单 0% / 空单 30%）在 D1 崩盘期同时为 B_base（-28.67% vs -32.53%, MaxDD -33.31%）与 B_volscale（-14.94% vs -19.11%, z=+2.335）全场第一，并在 D2/D3 均跑赢 B_S20 与 H2_S30。',
+    ],
+    conclusion:
+      'H1（K=14）与 H2（K=15）已诚实落账 ledger.jsonl 判 fail；严格不中途修改现行冻结的 fq_us S2 对照组（B_base vs B_volscale），且继续保持 vol_adaptive_stop=false 与 rolling_exit=false。工程侧已同步补齐美股模拟盘止损价持久化（stock_paper_positions.stop/initial_stop）与 /api/positions 展示透出。待本轮 S2 结束后，建议将非对称「多单无止损 + 空单 30% 止损」（long_stop_pct=0, short_stop_pct=0.30）作为独立 K=16 候选预注册检验。',
+    source:
+      'docs/research/2026-11-21-fq-us-stop-exit-s1-report.md · docs/research/2026-11-21-fq-us-stop-exit-s1-prereg.md · scripts/backtest/fq_us_stop_exit_study.py',
+  },
+  {
     id: 'fq-us-resmom-decrowd-s1',
     date: '2026-11-20',
     title: 'fq_us 残差动量（K=12）与相关性去拥挤加权（K=13）S1 检验及 B_volscale 独立复核',

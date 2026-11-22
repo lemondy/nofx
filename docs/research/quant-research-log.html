@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-20。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-21。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -70,6 +70,21 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <div id="log">
+
+<div class="day">2026-11-21</div>
+
+<article data-v="part" data-id="fq-us-stop-exit-s1">
+<h2><code>fq_us</code> 单仓止损口径（K=14 无止损 / K=15 ±30% 宽止损）与出场开关 S1 检验 <span class="tag t-part">S1 K=14/15 均 fail · vol_adaptive/rolling 有害 · 发现多空止损不对称性</span><span class="dom">美股 · factor_quant · 止损口径 / 出场机制 S1</span></h2>
+<p class="k">思路：针对线上美股模拟盘（14 笔平仓中 12 笔由默认 ±20% 止损触发），在严格预注册（<code>PREREG_SHA256 e7ee60f5...</code>）与统一 <code>scripts/backtest/nt_engine.py</code>（NautilusTrader 1.222.0，<code>next_open</code> 原生盘中 <code>STOP_MARKET</code> + US carry 10bp）下，于 D3（S&amp;P 500 498，175 期）、D2（bStock 90，62 期）与 D1（2006–2011 崩盘期，69 期）上对比基线 <code>B_S20</code>（±20% 止损）与 <b>H1</b>（K=14 关闭止损）、<b>H2</b>（K=15 ±30% 宽止损），配匹配退出率随机止损安慰剂（D3 n=40 / D2 n=100）及非-K 阈值扫描、开关消融与 <code>B_volscale</code> 交叉复核。</p>
+<ul>
+<li><b>S1 主检验（D3 175 期）</b>：<code>B_S20</code> -8.55%（Sharpe -0.035, MaxDD -32.22%, 1,660 次止损）；<b>H1（K=14，0%/0%）</b> -7.46%（MaxDD -30.75%），配对期均差 <code>+0.84 bp/期</code>（<code>half1 +0.69 / half2 +0.98</code>），<code>z=+0.249</code>（vs <code>z_14=2.9137</code>），判 <b>fail</b>；<b>H2（K=15，±30%）</b> -10.20%（708 次止损），<code>-0.97 bp/期</code>，<code>z=-0.475</code>（vs <code>z_15=2.9352</code>），判 <b>fail</b>。</li>
+<li><b>D2（bStock 90，62 期）与安慰剂归因</b>：H1 总收益从 +86.87% 升至 +131.63%（Sharpe 0.723 → 0.896, MaxDD -30.28% → -26.20%, <code>+32.93 bp/期, z=+1.842</code>），但 100 次匹配退出率随机安慰剂显示，B_S20 每期 3.77 笔止损让释放现金闲置至月底，随机移除同等退出即已贡献 <code>+24.42 bp/期</code>（约 74%），H1 / H2 分位仅 <b>82.0% / 60.0%</b>（&lt;90%）。</li>
+<li><b>出场开关消融（铁证保持关闭）</b>：<code>vol_adaptive_stop</code> 在 D3 造成显著负贡献（<b>-8.55% → -17.10%</b>，<code>-5.72 bp/期, z=-3.072</code>，止损暴增至 3,810 次），D2 亦跌 13.8pp；<code>rolling_exit</code> 令成交笔数暴增 5 倍且三池均拖累 <code>B_S20</code>。</li>
+<li><b>核心结构发现（强烈多空不对称性）</b>：多头止损在三池均为纯洗盘（<code>B_S20</code> 多头止损后至月底平均反弹 <code>+3.00%</code> D3 / <code>+5.51%</code> D2 / <code>+5.04%</code> D1，30% 多头止损后更是反弹 <code>+7.32%</code> D3 / <code>+7.95%</code> D1）；空头止损在崩盘期提供真实尾部保护（D1 止损后空头继续轧空 <code>-1.43% / -2.54%</code>）。非-K <b><code>S_short30_only</code>（多单 0% / 空单 30%）</b> 在 D1 崩盘期同时为 <code>B_base</code>（-28.67% vs -32.53%）与 <code>B_volscale</code>（-14.94% vs -19.11%, <code>z=+2.335</code>）全场第一，且在 D2/D3 均跑赢 <code>B_S20</code> 与 <code>H2_S30</code>。</li>
+</ul>
+<p><b>结论：</b>H1（K=14）与 H2（K=15）已诚实落账 <code>ledger.jsonl</code> 判 <code>fail</code>；严格不中途修改现行冻结 S2 对照组（<code>B_base</code> vs <code>B_volscale</code>），并保持 <code>vol_adaptive_stop=false</code> 与 <code>rolling_exit=false</code>。工程侧同步补齐美股止损价落库（<code>stock_paper_positions.stop/initial_stop</code>）与 <code>/api/positions</code> 展示。待本轮 S2 结束后，建议将非对称 <code>long_stop_pct=0, short_stop_pct=0.30</code> 作为独立 <code>K=16</code> 候选预注册检验。</p>
+<p class="src">来源：<code>docs/research/2026-11-21-fq-us-stop-exit-s1-report.md</code> · <code>docs/research/2026-11-21-fq-us-stop-exit-s1-prereg.md</code> · <code>scripts/backtest/fq_us_stop_exit_study.py</code></p>
+</article>
 
 <div class="day">2026-11-20</div>
 
