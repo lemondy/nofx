@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"nofx/market/usstock"
 	"nofx/store"
 )
 
@@ -27,6 +28,7 @@ const (
 	fqCodeUnmanaged      = "unmanaged_positions"
 	fqCodeRetryExhausted = "retry_exhausted"
 	fqCodeShortDisabled  = "short_disabled"
+	fqCodeWeekend        = "weekend"
 )
 
 // fqDecision is the outcome of the rebalance gate.
@@ -69,7 +71,7 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 	if t.asOfDate.IsZero() {
 		return fqDecision{Code: fqCodeInvalid, Reason: "status=ok 但缺少 as_of"}
 	}
-	if cfg.IsUS() && cfg.EffectiveUSShortMode() != "paper" {
+	if cfg.IsUS() && !cfg.AllowLive && cfg.EffectiveUSShortMode() != "paper" {
 		for _, w := range t.Weights {
 			if w < 0 {
 				return fqDecision{Code: fqCodeShortDisabled, Reason: "美股模拟做空开关未开启，目标含负权重，整次跳过调仓（保持现有持仓）"}
@@ -100,6 +102,10 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 			return fqDecision{Code: fqCodeUnmanaged, Horizon: horizon,
 				Reason: "账户已有持仓但没有调仓记录，为避免误动非本策略持仓，不调仓（需人工清仓后才会首次调仓）"}
 		}
+		if cfg.IsUS() && cfg.AllowLive && !usstock.IsTradingDay(now) {
+			return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
+				Reason: "美股非交易日（周末或美股休市日），实盘跳过调仓以避免薄盘口滑点，下一美股交易日自动执行"}
+		}
 		return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon, Reason: "首次调仓（账户空仓）"}
 	}
 	last, err := time.Parse(factorDateFmt, lastAsOf)
@@ -109,6 +115,10 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 	if gap := fqDaysBetween(last, t.asOfDate); gap < horizon {
 		return fqDecision{Code: fqCodeTooSoon, Horizon: horizon,
 			Reason: fmt.Sprintf("距上次调仓 as_of=%s 仅 %d 天，未满 horizon=%d 天", lastAsOf, gap, horizon)}
+	}
+	if cfg.IsUS() && cfg.AllowLive && !usstock.IsTradingDay(now) {
+		return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
+			Reason: "美股非交易日（周末或美股休市日），实盘跳过调仓以避免薄盘口滑点，下一美股交易日自动执行"}
 	}
 	return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon,
 		Reason: fmt.Sprintf("距上次调仓 as_of=%s 已 %d 天 ≥ horizon=%d", lastAsOf, fqDaysBetween(last, t.asOfDate), horizon)}

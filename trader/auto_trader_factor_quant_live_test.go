@@ -1,12 +1,14 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"nofx/market/usstock"
 	"nofx/store"
 	"nofx/trader/binance"
 	"nofx/trader/types"
@@ -23,6 +25,11 @@ func TestFactorQuantAllowLiveGuardAndBroker(t *testing.T) {
 	}
 	if err := factorQuantGuard(&cfgNoOptIn); err == nil || !strings.Contains(err.Error(), "模拟盘") {
 		t.Fatalf("expected paper-only refusal when allow_live=false, got: %v", err)
+	}
+	cfgUSNoOptIn := cfgNoOptIn
+	cfgUSNoOptIn.StrategyConfig = fqStrategy("us")
+	if err := factorQuantGuard(&cfgUSNoOptIn); err == nil || !strings.Contains(err.Error(), "allow_live") {
+		t.Fatalf("expected US binance without allow_live to be rejected, got: %v", err)
 	}
 
 	// Crypto + AllowLive=true + binance passes guard.
@@ -54,17 +61,26 @@ func TestFactorQuantAllowLiveGuardAndBroker(t *testing.T) {
 		}
 	}
 
-	// US market remains strictly paper-only even if AllowLive=true.
-	badUS := cfgLive
-	badUS.StrategyConfig = &store.StrategyConfig{
+	// US market + AllowLive=true + binance passes guard and uses live futures broker.
+	liveUS := cfgLive
+	liveUS.ID = "fq-live-us-binance"
+	liveUS.StrategyConfig = &store.StrategyConfig{
 		StrategyType: store.StrategyTypeFactorQuant,
 		FactorQuantConfig: &store.FactorQuantConfig{
 			Market:    store.FactorQuantMarketUS,
 			AllowLive: true,
+			Leverage:  3,
 		},
 	}
-	if err := factorQuantGuard(&badUS); err == nil {
-		t.Fatal("expected US allow_live to be rejected")
+	if err := factorQuantGuard(&liveUS); err != nil {
+		t.Fatalf("expected US allow_live on binance to pass guard, got: %v", err)
+	}
+	for _, ex := range []string{"bybit", "okx", "binance_stocks"} {
+		badUS := liveUS
+		badUS.Exchange = ex
+		if err := factorQuantGuard(&badUS); err == nil {
+			t.Fatalf("expected US allow_live on %q to be rejected", ex)
+		}
 	}
 
 	// newFactorQuantBroker requires *binance.FuturesTrader for live binance.
@@ -93,6 +109,35 @@ func TestFactorQuantAllowLiveGuardAndBroker(t *testing.T) {
 	}
 	if !fb.live || !fb.isCrossMargin {
 		t.Fatalf("expected live=true isCrossMargin=true, got live=%v isCrossMargin=%v", fb.live, fb.isCrossMargin)
+	}
+
+	// Live US trader uses live *fqFuturesBroker and does NOT route UI reads to US stock_paper ledger.
+	atLiveUS := &AutoTrader{
+		exchange: "binance",
+		config:   liveUS,
+		trader:   &binance.FuturesTrader{},
+	}
+	if atLiveUS.isFactorQuantUS() {
+		t.Fatal("expected live US binance trader to have isFactorQuantUS() == false (uses futures reader, not stock_paper ledger)")
+	}
+	usBroker, err := atLiveUS.newFactorQuantBroker()
+	if err != nil {
+		t.Fatalf("newFactorQuantBroker live US binance: %v", err)
+	}
+	usFB, ok := usBroker.(*fqFuturesBroker)
+	if !ok || !usFB.live || !usFB.isCrossMargin || usFB.leverage != 3 {
+		t.Fatalf("unexpected live US broker: %T %+v", usBroker, usFB)
+	}
+	st, err := store.New(filepath.Join(t.TempDir(), "fq_us_live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := factorQuantInitLedger(&liveUS, st); err != nil {
+		t.Fatalf("factorQuantInitLedger live US: %v", err)
+	}
+	if acct, err := st.StockPaper().GetAccount(liveUS.ID); err != nil || acct != nil {
+		t.Fatalf("expected no stock_paper ledger created for live US trader, got acct=%+v err=%v", acct, err)
 	}
 }
 
@@ -511,8 +556,154 @@ func TestFQLiveBuildRecordLabels(t *testing.T) {
 	if !strings.Contains(liveRec.CoTTrace, "实盘 Binance 合约") || strings.Contains(liveRec.CoTTrace, "仅模拟盘") {
 		t.Fatalf("unexpected live CoTTrace header: %s", liveRec.CoTTrace)
 	}
+	usLiveCfg := &store.FactorQuantConfig{Market: store.FactorQuantMarketUS, AllowLive: true, Leverage: 3}
+	usLiveRec := fqBuildRecord(rep, dec, usLiveCfg, 500, time.Now().UTC())
+	if !strings.Contains(usLiveRec.CoTTrace, "美股 实盘 Binance 永续合约账户") || !strings.Contains(usLiveRec.CoTTrace, "实盘 Binance 美股永续合约") || strings.Contains(usLiveRec.CoTTrace, "仅模拟盘") {
+		t.Fatalf("unexpected US live CoTTrace header: %s", usLiveRec.CoTTrace)
+	}
+	if fqLeverageOf(usLiveCfg) != 3 {
+		t.Fatalf("expected US live leverage 3, got %d", fqLeverageOf(usLiveCfg))
+	}
+	if fqUSCostRate(usLiveCfg) != 0 {
+		t.Fatalf("expected US live paper cost rate 0, got %v", fqUSCostRate(usLiveCfg))
+	}
 	paperRec := fqBuildRecord(rep, dec, &store.FactorQuantConfig{Market: store.FactorQuantMarketCrypto, AllowLive: false}, 500, time.Now().UTC())
 	if !strings.Contains(paperRec.CoTTrace, "仅模拟盘") {
 		t.Fatalf("unexpected paper CoTTrace header: %s", paperRec.CoTTrace)
+	}
+}
+
+func TestFQUSLivePerpSymbolMappingAndFailClosed(t *testing.T) {
+	lookup := func(_ context.Context, sym string) (usstock.SymbolInfo, bool) {
+		switch sym {
+		case "AMDBUSDT":
+			return usstock.SymbolInfo{Symbol: "AMDBUSDT", PerpSymbol: "AMDUSDT", Underlying: "AMD"}, true
+		case "ALABBUSDT":
+			return usstock.SymbolInfo{Symbol: "ALABBUSDT", PerpSymbol: "ALABUSDT", Underlying: "ALAB"}, true
+		case "NFLXBUSDT":
+			return usstock.SymbolInfo{Symbol: "NFLXBUSDT", PerpSymbol: "NFLXUSDT", Underlying: "NFLX"}, true
+		default:
+			return usstock.SymbolInfo{}, false
+		}
+	}
+
+	src := &quantTargets{
+		Version: quantTargetsVersion,
+		Market:  store.FactorQuantMarketUS,
+		Status:  quantStatusOK,
+		AsOf:    "2026-11-20",
+		Horizon: 20,
+		Weights: map[string]float64{
+			"AMDBUSDT":     0.10,
+			"ALABBUSDT":    0.05,
+			"NFLXBUSDT":    -0.08,
+			"DELISTDBUSDT": -0.04,
+		},
+		Pct: map[string]float64{
+			"AMDBUSDT":  0.95,
+			"ALABBUSDT": 0.85,
+			"NFLXBUSDT": 0.10,
+		},
+		Excluded: map[string]string{
+			"AMDBUSDT": "test",
+		},
+	}
+
+	mapped, warnings, err := fqMapUSLivePerpTargets(src, lookup)
+	if err != nil {
+		t.Fatalf("unexpected mapping error: %v", err)
+	}
+	if mapped.Weights["AMDUSDT"] != 0.10 || mapped.Weights["ALABUSDT"] != 0.05 || mapped.Weights["NFLXUSDT"] != -0.08 {
+		t.Fatalf("unexpected mapped weights: %+v", mapped.Weights)
+	}
+	if len(mapped.Weights) != 3 {
+		t.Fatalf("expected 3 mapped weights (unmapped skipped), got %d: %+v", len(mapped.Weights), mapped.Weights)
+	}
+	if mapped.Pct["AMDUSDT"] != 0.95 || mapped.Pct["ALABUSDT"] != 0.85 || mapped.Pct["NFLXUSDT"] != 0.10 {
+		t.Fatalf("unexpected mapped pct: %+v", mapped.Pct)
+	}
+	if mapped.Excluded["AMDUSDT"] != "test" {
+		t.Fatalf("unexpected mapped excluded: %+v", mapped.Excluded)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "DELISTDBUSDT") {
+		t.Fatalf("expected unmapped warning for DELISTDBUSDT, got: %v", warnings)
+	}
+
+	// Already-mapped perp symbols (including tickers ending in 'B' like ALABUSDT) pass through cleanly.
+	alreadyMapped := &quantTargets{
+		Weights: map[string]float64{"ALABUSDT": 0.05},
+	}
+	mapped2, warnings2, err := fqMapUSLivePerpTargets(alreadyMapped, lookup)
+	if err != nil || len(warnings2) != 0 || mapped2.Weights["ALABUSDT"] != 0.05 {
+		t.Fatalf("already-mapped perp symbol failed: mapped=%+v warnings=%v err=%v", mapped2, warnings2, err)
+	}
+
+	// Fail-closed: if source has non-zero weights and lookup fails for all of them, MUST return error (never empty Weights).
+	brokenLookup := func(context.Context, string) (usstock.SymbolInfo, bool) {
+		return usstock.SymbolInfo{}, false
+	}
+	if _, _, err := fqMapUSLivePerpTargets(src, brokenLookup); err == nil {
+		t.Fatal("expected fail-closed error when 0 symbols can be mapped")
+	}
+
+	// Empty weights (e.g. status=no_factors) should not error even when lookup fails.
+	empty := &quantTargets{Status: "no_factors", Weights: map[string]float64{}}
+	if got, _, err := fqMapUSLivePerpTargets(empty, brokenLookup); err != nil || got == nil {
+		t.Fatalf("expected empty targets to pass without mapping error, got=%+v err=%v", got, err)
+	}
+}
+
+func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
+	asOf := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC) // Friday
+	targets := &quantTargets{
+		Version:  quantTargetsVersion,
+		Market:   store.FactorQuantMarketUS,
+		Status:   quantStatusOK,
+		AsOf:     "2026-11-20",
+		asOfDate: asOf,
+		Horizon:  20,
+		Weights:  map[string]float64{"AMDUSDT": 0.1, "NFLXUSDT": -0.1},
+	}
+	usLive := &store.FactorQuantConfig{
+		Market:    store.FactorQuantMarketUS,
+		AllowLive: true,
+		Horizon:   0,
+		// Keep us_short_mode empty to verify US live allows shorts without paper short switch.
+	}
+
+	// Saturday & Sunday in US/Eastern -> blocked with fqCodeWeekend (both first rebalance and periodic rebalance).
+	sat := time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC) // Sat 10:00 ET
+	sun := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC) // Sun 10:00 ET
+	for _, ts := range []time.Time{sat, sun} {
+		if dec := fqShouldRebalance(targets, usLive, "", false, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
+			t.Fatalf("expected first US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
+		}
+		if dec := fqShouldRebalance(targets, usLive, "2026-10-20", true, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
+			t.Fatalf("expected periodic US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
+		}
+	}
+
+	// Monday ET -> allowed!
+	mon := time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC) // Mon 10:00 ET
+	if dec := fqShouldRebalance(targets, usLive, "", false, mon); !dec.Rebalance || dec.Code != fqCodeRebalance {
+		t.Fatalf("expected US live rebalance on Monday to pass, got %+v", dec)
+	}
+	if dec := fqShouldRebalance(targets, usLive, "2026-10-20", true, mon); !dec.Rebalance || dec.Code != fqCodeRebalance {
+		t.Fatalf("expected periodic US live rebalance on Monday to pass, got %+v", dec)
+	}
+
+	// US paper (AllowLive=false) and Crypto live are NOT blocked by the US live weekend guard.
+	usPaper := &store.FactorQuantConfig{Market: store.FactorQuantMarketUS, AllowLive: false, USShortMode: "paper"}
+	if dec := fqShouldRebalance(targets, usPaper, "", false, sun); !dec.Rebalance {
+		t.Fatalf("expected US paper rebalance on Sunday not to be weekend-gated, got %+v", dec)
+	}
+	cryptoLive := &store.FactorQuantConfig{Market: store.FactorQuantMarketCrypto, AllowLive: true, Horizon: 3}
+	cryptoTargets := &quantTargets{
+		Version: quantTargetsVersion, Market: store.FactorQuantMarketCrypto, Status: quantStatusOK,
+		AsOf: "2026-11-22", asOfDate: time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), Horizon: 3,
+		Weights: map[string]float64{"BTCUSDT": 0.5, "ETHUSDT": -0.5},
+	}
+	if dec := fqShouldRebalance(cryptoTargets, cryptoLive, "", false, sun); !dec.Rebalance {
+		t.Fatalf("expected crypto live rebalance on Sunday not to be weekend-gated, got %+v", dec)
 	}
 }

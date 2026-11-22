@@ -394,9 +394,6 @@ func (f *FactorQuantConfig) Validate() error {
 		return fmt.Errorf("factor_quant max_mid_small_exposure_pct must be 0 or in (0,100]")
 	}
 	if f.AllowLive {
-		if !f.IsCrypto() {
-			return fmt.Errorf("factor_quant allow_live is only supported for market=crypto")
-		}
 		if f.EffectiveLongStopPct() <= 0 {
 			return fmt.Errorf("factor_quant allow_live requires long_stop_pct > 0")
 		}

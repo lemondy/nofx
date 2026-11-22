@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"nofx/logger"
+	"nofx/market/usstock"
 	"nofx/store"
 	"nofx/trader/binance"
 	"nofx/trader/paper"
@@ -138,7 +140,19 @@ func (at *AutoTrader) IsFactorQuantStrategy() bool {
 }
 
 func (at *AutoTrader) isFactorQuantUS() bool {
-	return at.IsFactorQuantStrategy() && at.config.StrategyConfig.FactorQuantConfig.IsUS()
+	if !at.IsFactorQuantStrategy() {
+		return false
+	}
+	fq := at.config.StrategyConfig.FactorQuantConfig
+	if !fq.IsUS() {
+		return false
+	}
+	// Live Binance US factor_quant trades equity perpetuals directly on
+	// *binance.FuturesTrader rather than the bStock paper ledger.
+	if at.exchange == "binance" && fq.AllowLive {
+		return false
+	}
+	return true
 }
 
 // IsFactorQuantUSStrategy identifies the US paper-ledger reader for API callers.
@@ -152,9 +166,9 @@ func (at *AutoTrader) fqClock() time.Time {
 }
 
 // factorQuantGuard enforces venue safety at construction: by default a
-// factor_quant trader may only run on a paper account. Crypto strategies may
-// opt into live Binance Futures execution by setting factor_quant_config.allow_live=true.
-// US factor_quant remains strictly paper-only (bStock paper ledger).
+// factor_quant trader may only run on a paper account. Crypto and US
+// strategies may opt into live Binance Futures execution (USDT-M perpetuals /
+// TradFi equity perpetuals) by setting factor_quant_config.allow_live=true.
 func factorQuantGuard(config *AutoTraderConfig) error {
 	sc := config.StrategyConfig
 	if sc == nil || sc.StrategyType != store.StrategyTypeFactorQuant {
@@ -169,10 +183,10 @@ func factorQuantGuard(config *AutoTraderConfig) error {
 	if config.Exchange == "paper" {
 		return nil
 	}
-	if config.Exchange == "binance" && sc.FactorQuantConfig.IsCrypto() && sc.FactorQuantConfig.AllowLive {
+	if config.Exchange == "binance" && sc.FactorQuantConfig.AllowLive {
 		return nil
 	}
-	if config.Exchange == "binance" && sc.FactorQuantConfig.IsCrypto() {
+	if config.Exchange == "binance" {
 		return fmt.Errorf("因子量化策略默认只允许运行在模拟盘账户上（当前为 %q）：如需在币安合约实盘运行，请在策略配置中显式开启 allow_live", config.Exchange)
 	}
 	return fmt.Errorf("因子量化策略只允许运行在模拟盘账户上（交易所类型必须是 paper，当前为 %q）：为保护实盘资金，已拒绝启动", config.Exchange)
@@ -180,10 +194,13 @@ func factorQuantGuard(config *AutoTraderConfig) error {
 
 // factorQuantInitLedger prepares the US bStock paper ledger at construction
 // and adopts its starting cash as the P&L baseline (a restored ledger keeps
-// its own baseline, like us_stock paper).
+// its own baseline, like us_stock paper). Skipped for live Binance US traders.
 func factorQuantInitLedger(config *AutoTraderConfig, st *store.Store) error {
 	sc := config.StrategyConfig
 	if sc == nil || sc.StrategyType != store.StrategyTypeFactorQuant || !sc.FactorQuantConfig.IsUS() || st == nil {
+		return nil
+	}
+	if config.Exchange == "binance" && sc.FactorQuantConfig.AllowLive {
 		return nil
 	}
 	acct, err := st.StockPaper().EnsureAccount(config.ID, config.InitialBalance)
@@ -194,17 +211,31 @@ func factorQuantInitLedger(config *AutoTraderConfig, st *store.Store) error {
 	return nil
 }
 
-// newFactorQuantBroker builds the execution venue: paper simulator (crypto),
-// live Binance Futures when explicitly opted in via allow_live (crypto), or
-// the bStock paper ledger (us, paper-only).
+// newFactorQuantBroker builds the execution venue: live Binance Futures when
+// explicitly opted in via allow_live (crypto or US TradFi equity perpetuals),
+// paper simulator (crypto), or the bStock paper ledger (us paper).
 func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 	if !at.IsFactorQuantStrategy() {
 		return nil, fmt.Errorf("不是因子量化策略")
 	}
 	fq := at.config.StrategyConfig.FactorQuantConfig
+	if at.exchange == "binance" {
+		if !fq.AllowLive {
+			return nil, fmt.Errorf("因子量化策略默认只允许模拟盘账户（当前交易所类型 %q，未开启 allow_live）", at.exchange)
+		}
+		bt, ok := at.trader.(*binance.FuturesTrader)
+		if !ok {
+			return nil, fmt.Errorf("因子量化实盘策略需要币安合约执行器，实际为 %T", at.trader)
+		}
+		fb := newFQFuturesBroker(bt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
+		fb.at = at
+		fb.live = true
+		fb.isCrossMargin = at.config.IsCrossMargin
+		return fb, nil
+	}
 	if fq.IsUS() {
 		if at.exchange != "paper" {
-			return nil, fmt.Errorf("因子量化美股策略只允许模拟盘账户（当前交易所类型 %q）", at.exchange)
+			return nil, fmt.Errorf("因子量化美股策略只允许模拟盘账户或已开启 allow_live 的币安合约账户（当前交易所类型 %q）", at.exchange)
 		}
 		return &fqStockBroker{at: at, feeBps: fq.EffectiveUSFeeBps(), shortFeeBps: fq.EffectiveUSShortFeeBps(), slipBps: fq.EffectiveUSSlippageBps()}, nil
 	}
@@ -216,19 +247,6 @@ func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 		}
 		fb := newFQFuturesBroker(pt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
 		fb.at = at
-		return fb, nil
-	case "binance":
-		if !fq.AllowLive {
-			return nil, fmt.Errorf("因子量化策略默认只允许模拟盘账户（当前交易所类型 %q，未开启 allow_live）", at.exchange)
-		}
-		bt, ok := at.trader.(*binance.FuturesTrader)
-		if !ok {
-			return nil, fmt.Errorf("因子量化加密实盘策略需要币安合约执行器，实际为 %T", at.trader)
-		}
-		fb := newFQFuturesBroker(bt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
-		fb.at = at
-		fb.live = true
-		fb.isCrossMargin = at.config.IsCrossMargin
 		return fb, nil
 	default:
 		return nil, fmt.Errorf("因子量化策略只允许模拟盘账户或已开启 allow_live 的币安合约账户（当前交易所类型 %q）", at.exchange)
@@ -248,18 +266,22 @@ func (at *AutoTrader) runFactorQuantLoop() error {
 	fq := at.config.StrategyConfig.FactorQuantConfig
 	venueNote := "仅模拟盘，不调用大模型"
 	if at.exchange == "binance" {
-		venueNote = "实盘 Binance 合约，不调用大模型"
+		if fq.IsUS() {
+			venueNote = "实盘 Binance 美股永续合约，不调用大模型"
+		} else {
+			venueNote = "实盘 Binance 合约，不调用大模型"
+		}
 	}
 	logger.Infof("📐 [%s] factor_quant 启动：market=%s horizon=%d 资金比例=%.2f 目标文件=%s（%s）",
 		at.name, fq.Market, fq.EffectiveHorizon(), fq.EffectiveCapitalFraction(), factorQuantTargetsPath(fq), venueNote)
 
-	// Migrate existing crypto positions before either order sync or the first
+	// Migrate existing positions before either order sync or the first
 	// rebalance check can act. Protection failures only warn and leave the loop running.
 	at.factorQuantInitStops(broker)
 
-	// Paper fills (including stops on both sides) resolve on the
-	// simulator's order-sync tick; run()'s defer stops it.
-	if fq.IsCrypto() && at.store != nil {
+	// Paper crypto fills and live Binance Futures fills (crypto or US equity
+	// perpetuals) resolve on the futures order-sync tick; run()'s defer stops it.
+	if (fq.IsCrypto() || at.exchange == "binance") && at.store != nil {
 		if syncer, ok := at.trader.(interface {
 			StartOrderSync(string, string, string, *store.Store, time.Duration)
 		}); ok {
@@ -520,6 +542,83 @@ func (at *AutoTrader) fqSkipSeen(key string) bool {
 	return seen
 }
 
+// fqMapUSLivePerpTargets translates US factor-mining bStock symbols (e.g.
+// AMDBUSDT, ALABBUSDT) into live Binance TradFi equity perpetual symbols (e.g.
+// AMDUSDT, ALABUSDT). Fail-closed: if the source had non-zero target weights
+// and zero could be mapped, it returns an error so the trader never interprets
+// a symbol-registry outage as an empty target portfolio (which would flatten).
+func fqMapUSLivePerpTargets(targets *quantTargets, lookup func(context.Context, string) (usstock.SymbolInfo, bool)) (*quantTargets, []string, error) {
+	if targets == nil || lookup == nil {
+		return targets, nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	resolve := func(sym string) (string, bool) {
+		if info, ok := lookup(ctx, sym); ok && info.PerpSymbol != "" {
+			return info.PerpSymbol, true
+		}
+		if strings.HasSuffix(sym, "USDT") {
+			base := strings.TrimSuffix(sym, "USDT")
+			if info, ok := lookup(ctx, base+"BUSDT"); ok && info.PerpSymbol == sym {
+				return sym, true
+			}
+		}
+		return "", false
+	}
+
+	cp := *targets
+	cp.Weights = make(map[string]float64, len(targets.Weights))
+	nonZeroSrc := 0
+	var unmapped []string
+	keys := make([]string, 0, len(targets.Weights))
+	for sym := range targets.Weights {
+		keys = append(keys, sym)
+	}
+	sort.Strings(keys)
+	for _, sym := range keys {
+		w := targets.Weights[sym]
+		if w == 0 {
+			continue
+		}
+		nonZeroSrc++
+		perp, ok := resolve(sym)
+		if !ok {
+			unmapped = append(unmapped, sym)
+			continue
+		}
+		cp.Weights[perp] = w
+	}
+	if nonZeroSrc > 0 && len(cp.Weights) == 0 {
+		return nil, nil, fmt.Errorf("美股实盘标的映射失败：无法将目标权重映射到币安美股永续合约（0/%d 可映射，请检查 usstock_symbols 缓存或币安交易所接口）", nonZeroSrc)
+	}
+
+	if len(targets.Pct) > 0 {
+		cp.Pct = make(map[string]float64, len(targets.Pct))
+		for sym, p := range targets.Pct {
+			if perp, ok := resolve(sym); ok {
+				cp.Pct[perp] = p
+			}
+		}
+	}
+	if len(targets.Excluded) > 0 {
+		cp.Excluded = make(map[string]string, len(targets.Excluded))
+		for sym, reason := range targets.Excluded {
+			if perp, ok := resolve(sym); ok {
+				cp.Excluded[perp] = reason
+			} else {
+				cp.Excluded[sym] = reason
+			}
+		}
+	}
+
+	var warnings []string
+	if len(unmapped) > 0 {
+		warnings = append(warnings, fmt.Sprintf("以下 %d 个美股标的未找到对应的币安美股永续合约，已跳过：%s", len(unmapped), strings.Join(unmapped, ",")))
+	}
+	return &cp, warnings, nil
+}
+
 func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) {
 	if fb, ok := broker.(*fqFuturesBroker); ok && fb.at == nil {
 		fb.at = at
@@ -529,6 +628,16 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	targets, loadErr := loadQuantTargets(path, fq.Market)
 	effectiveTargets, regimeInfo := fqResolveRegimeTargets(targets, fq, path)
 	targets = effectiveTargets
+	var mapWarnings []string
+	if loadErr == nil && targets != nil && fq.IsUS() && at.exchange == "binance" && fq.AllowLive {
+		mapped, warns, mapErr := fqMapUSLivePerpTargets(targets, stockLookupSymbol)
+		if mapErr != nil {
+			loadErr = mapErr
+		} else {
+			targets = mapped
+			mapWarnings = warns
+		}
+	}
 	at.fq.mu.Lock()
 	if targets != nil {
 		at.fq.targetsAsOf, at.fq.targetsStatus = targets.AsOf, targets.Status
@@ -569,7 +678,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 	dec := fqShouldRebalance(targets, fq, lastAsOf, hasPositions, now)
 	if !dec.Rebalance {
-		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf {
+		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !(fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now)) {
 			at.factorQuantRetry(broker, targets, state, dec, now, regimeInfo)
 			return
 		}
@@ -577,7 +686,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 		if dec.Code == fqCodeTooSoon && at.factorQuantRollingCheck(broker, targets, state, dec, regimeInfo, now) {
 			return
 		}
-		if dec.Code != fqCodeShortDisabled && at.factorQuantFlattenCheck(broker, targets, state, now) {
+		if dec.Code != fqCodeShortDisabled && dec.Code != fqCodeWeekend && at.factorQuantFlattenCheck(broker, targets, state, now) {
 			return
 		}
 		msg := fmt.Sprintf("不调仓 [%s] as_of=%s：%s", dec.Code, targets.AsOf, dec.Reason)
@@ -613,6 +722,9 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 	rep := fqRunRebalance(broker, targets, planCfg)
 	rep.Regime = regimeInfo
+	if len(mapWarnings) > 0 {
+		rep.Warnings = append(rep.Warnings, mapWarnings...)
+	}
 	if rep.Err != nil {
 		if at.factorQuantFlattenCheck(broker, targets, state, now) {
 			return
@@ -650,7 +762,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 func fqResolvedPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	return fqPlanConfig{
 		CapitalFraction: fq.EffectiveCapitalFraction(), Band: fq.EffectiveBand(),
-		MinOrder: fq.EffectiveMinOrderUSDT(), LongOnly: fq.IsUS() && fq.EffectiveUSShortMode() != "paper", CostRate: fqUSCostRate(fq),
+		MinOrder: fq.EffectiveMinOrderUSDT(), LongOnly: fq.IsUS() && !fq.AllowLive && fq.EffectiveUSShortMode() != "paper", CostRate: fqUSCostRate(fq),
 	}
 }
 
@@ -689,6 +801,9 @@ func (at *AutoTrader) fqPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTargets, state *store.FactorQuantState, dec fqDecision, regimeInfo fqRegimeInfo, now time.Time) bool {
 	fq := at.config.StrategyConfig.FactorQuantConfig
 	if !fq.EffectiveRollingExit() || targets == nil || targets.Status != quantStatusOK || state.LastAsOf == "" || targets.AsOf <= state.LastAsOf || len(targets.Pct) == 0 {
+		return false
+	}
+	if fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now) {
 		return false
 	}
 	age := fqDaysBetween(targets.asOfDate, now)
@@ -875,6 +990,9 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 // preserving the durable flatten dedupe key across ticks and restarts.
 func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTargets, state *store.FactorQuantState, now time.Time) bool {
 	fq := at.config.StrategyConfig.FactorQuantConfig
+	if fq.IsUS() && fq.AllowLive && !usstock.IsTradingDay(now) {
+		return false
+	}
 	fileHorizon := 0
 	if targets != nil {
 		fileHorizon = targets.Horizon
@@ -923,9 +1041,10 @@ func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTar
 	return true
 }
 
-// fqUSCostRate is the planner's cost buffer: fee + slippage of the US ledger.
+// fqUSCostRate is the planner's cost buffer: fee + slippage of the US paper ledger.
+// Live Binance Futures uses exchange margin/fees directly, so no paper buffer applies.
 func fqUSCostRate(fq *store.FactorQuantConfig) float64 {
-	if !fq.IsUS() {
+	if !fq.IsUS() || fq.AllowLive {
 		return 0
 	}
 	return (fq.EffectiveUSFeeBps() + fq.EffectiveUSSlippageBps()) / 10000
@@ -949,7 +1068,7 @@ func (at *AutoTrader) factorQuantSaveEquity(broker fqBroker, now time.Time) {
 		return
 	}
 	margin := acct.Exposure
-	if fq := at.config.StrategyConfig.FactorQuantConfig; fq.IsCrypto() {
+	if fq := at.config.StrategyConfig.FactorQuantConfig; fq.IsCrypto() || fq.AllowLive {
 		margin = acct.Exposure / float64(fq.EffectiveLeverage())
 	}
 	pct := 0.0
@@ -966,6 +1085,9 @@ func (at *AutoTrader) factorQuantSaveEquity(broker fqBroker, now time.Time) {
 
 func fqModeLabel(fq *store.FactorQuantConfig) string {
 	if fq.IsUS() {
+		if fq.AllowLive {
+			return "美股 实盘 Binance 永续合约账户"
+		}
 		return "美股 bStock 模拟账本"
 	}
 	if fq.AllowLive {
@@ -1033,8 +1155,12 @@ func fqBuildRecord(rep *fqRebalanceReport, dec fqDecision, fq *store.FactorQuant
 	rec := &store.DecisionRecord{Timestamp: now.UTC()}
 	var sb strings.Builder
 	modeNote := "仅模拟盘"
-	if fq.IsCrypto() && fq.AllowLive {
-		modeNote = "实盘 Binance 合约"
+	if fq.AllowLive {
+		if fq.IsUS() {
+			modeNote = "实盘 Binance 美股永续合约"
+		} else {
+			modeNote = "实盘 Binance 合约"
+		}
 	}
 	fmt.Fprintf(&sb, "因子量化调仓（%s，%s，未调用大模型）\n", fqModeLabel(fq), modeNote)
 	fmt.Fprintf(&sb, "as_of=%s 规则=%s horizon=%d 天 run_id=%s\n", t.AsOf, fqRuleName(t), dec.Horizon, t.RunID)
@@ -1161,7 +1287,7 @@ func fqBuildRecord(rep *fqRebalanceReport, dec fqDecision, fq *store.FactorQuant
 }
 
 func fqLeverageOf(fq *store.FactorQuantConfig) int {
-	if fq.IsCrypto() {
+	if fq.IsCrypto() || fq.AllowLive {
 		return fq.EffectiveLeverage()
 	}
 	return 1

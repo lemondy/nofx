@@ -277,6 +277,9 @@ func TestFactorQuantAllowLiveValidation(t *testing.T) {
 	if err := (&FactorQuantConfig{Market: FactorQuantMarketCrypto, AllowLive: true}).Validate(); err != nil {
 		t.Fatalf("crypto allow_live with defaults rejected: %v", err)
 	}
+	if err := (&FactorQuantConfig{Market: FactorQuantMarketUS, AllowLive: true}).Validate(); err != nil {
+		t.Fatalf("us allow_live with defaults rejected: %v", err)
+	}
 	if err := (&FactorQuantConfig{
 		Market:         FactorQuantMarketCrypto,
 		AllowLive:      true,
@@ -288,14 +291,30 @@ func TestFactorQuantAllowLiveValidation(t *testing.T) {
 	}).Validate(); err != nil {
 		t.Fatalf("valid explicit live crypto config rejected: %v", err)
 	}
+	if err := (&FactorQuantConfig{
+		Market:         FactorQuantMarketUS,
+		AllowLive:      true,
+		Leverage:       3,
+		LongStopPct:    fqf(0.2),
+		ShortStopPct:   fqf(0.2),
+		MaxDrawdownPct: fqf(0.25),
+		DailyLossPct:   fqf(0.07),
+	}).Validate(); err != nil {
+		t.Fatalf("valid explicit live US config rejected: %v", err)
+	}
 	badLive := map[string]FactorQuantConfig{
-		"us allow_live":          {Market: FactorQuantMarketUS, AllowLive: true},
-		"live long stop zero":    {Market: FactorQuantMarketCrypto, AllowLive: true, LongStopPct: fqf(0)},
-		"live short stop zero":   {Market: FactorQuantMarketCrypto, AllowLive: true, ShortStopPct: fqf(0)},
-		"live short stop > 50%":  {Market: FactorQuantMarketCrypto, AllowLive: true, ShortStopPct: fqf(0.51)},
-		"live max drawdown zero": {Market: FactorQuantMarketCrypto, AllowLive: true, MaxDrawdownPct: fqf(0)},
-		"live daily loss zero":   {Market: FactorQuantMarketCrypto, AllowLive: true, DailyLossPct: fqf(0)},
-		"live leverage > 5":      {Market: FactorQuantMarketCrypto, AllowLive: true, Leverage: 6},
+		"crypto live long stop zero":    {Market: FactorQuantMarketCrypto, AllowLive: true, LongStopPct: fqf(0)},
+		"crypto live short stop zero":   {Market: FactorQuantMarketCrypto, AllowLive: true, ShortStopPct: fqf(0)},
+		"crypto live short stop > 50%":  {Market: FactorQuantMarketCrypto, AllowLive: true, ShortStopPct: fqf(0.51)},
+		"crypto live max drawdown zero": {Market: FactorQuantMarketCrypto, AllowLive: true, MaxDrawdownPct: fqf(0)},
+		"crypto live daily loss zero":   {Market: FactorQuantMarketCrypto, AllowLive: true, DailyLossPct: fqf(0)},
+		"crypto live leverage > 5":      {Market: FactorQuantMarketCrypto, AllowLive: true, Leverage: 6},
+		"us live long stop zero":        {Market: FactorQuantMarketUS, AllowLive: true, LongStopPct: fqf(0)},
+		"us live short stop zero":       {Market: FactorQuantMarketUS, AllowLive: true, ShortStopPct: fqf(0)},
+		"us live short stop > 50%":      {Market: FactorQuantMarketUS, AllowLive: true, ShortStopPct: fqf(0.51)},
+		"us live max drawdown zero":     {Market: FactorQuantMarketUS, AllowLive: true, MaxDrawdownPct: fqf(0)},
+		"us live daily loss zero":       {Market: FactorQuantMarketUS, AllowLive: true, DailyLossPct: fqf(0)},
+		"us live leverage > 5":          {Market: FactorQuantMarketUS, AllowLive: true, Leverage: 6},
 	}
 	for name, cfg := range badLive {
 		cfg := cfg

@@ -937,7 +937,11 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 			}
 		}
 		if dailyDir != "" {
-			if bars, err := fqLoadDailyBars(filepath.Join(dailyDir, fqDailySymbolFile(sym, market)), asOf); err == nil && len(bars) > 0 {
+			dailyFile := fqDailySymbolFile(sym, market)
+			if fq != nil && fq.IsUS() && fq.AllowLive {
+				dailyFile = strings.TrimSuffix(sym, "USDT") + ".json"
+			}
+			if bars, err := fqLoadDailyBars(filepath.Join(dailyDir, dailyFile), asOf); err == nil && len(bars) > 0 {
 				if vol30, ok := fqCalcVol30(bars); ok {
 					scale := basePct / 0.20
 					if scale <= 0 {

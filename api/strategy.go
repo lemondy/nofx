@@ -48,7 +48,7 @@ func validateStrategyConfig(config *store.StrategyConfig) []string {
 		if err := config.FactorQuantConfig.Validate(); err != nil {
 			warnings = append(warnings, "Factor quant config invalid: "+err.Error())
 		} else if config.FactorQuantConfig != nil && config.FactorQuantConfig.AllowLive {
-			warnings = append(warnings, "Factor quant crypto strategy is in LIVE mode: orders will be placed on the live Binance Futures account.")
+			warnings = append(warnings, fmt.Sprintf("Factor quant (%s) strategy is in LIVE mode: orders will be placed on the live Binance Futures account.", config.FactorQuantConfig.Market))
 		}
 		return warnings
 	}

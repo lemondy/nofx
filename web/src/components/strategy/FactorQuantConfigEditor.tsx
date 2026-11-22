@@ -166,8 +166,8 @@ const fq = {
     en: 'Allow live Binance Futures execution (off by default; paper only)',
   },
   allowLiveDesc: {
-    zh: '仅加密策略支持：开启后可绑定币安实盘合约子账户并真实下单；请确保子账户为双向持仓模式且余额充足（建议 ≥ 500 USDT 以覆盖完整权重组合）。',
-    en: 'Crypto only: allows binding a live Binance Futures account and placing real orders. Ensure Hedge Mode is enabled and balance is sufficient (recommended ≥ 500 USDT for full portfolio coverage).',
+    zh: '支持加密与美股（币安美股永续合约）：开启后可绑定币安实盘合约子账户并真实下单；请确保子账户为双向持仓模式且余额充足（建议 ≥ 500 USDT 以覆盖完整权重组合）。美股实盘仅在美股交易日调仓以避开周末薄盘口滑点，止损单 24/7 生效。',
+    en: 'Supported for crypto and US (Binance TradFi equity perpetuals): allows binding a live Binance Futures sub-account and placing real orders. Ensure Hedge Mode is enabled and balance is sufficient (recommended ≥ 500 USDT). Live US rebalances on US trading days only to avoid thin weekend books while stops stay active 24/7.',
   },
   defaultHint: { zh: '默认', en: 'Default' },
 }
@@ -241,16 +241,19 @@ export function FactorQuantConfigEditor({
     </div>
   )
 
-  // Market switch applies that market's defaults (see MARKET_DEFAULTS).
+  // Market switch applies that market's defaults (see MARKET_DEFAULTS) and
+  // always resets allow_live to false so switching markets never carries live
+  // execution over unintentionally.
   const switchMarket = (next: 'crypto' | 'us') => {
     if (disabled || next === market) return
     onChange({
       ...config,
       market: next,
       ...MARKET_DEFAULTS[next],
+      allow_live: false,
       ...(next === 'crypto'
         ? { us_short_mode: '' as const, us_short_fee_bps: null }
-        : { allow_live: false }),
+        : {}),
     })
   }
 
@@ -447,31 +450,29 @@ export function FactorQuantConfigEditor({
             </label>
           ))}
         </div>
-        {market === 'crypto' && (
-          <label
-            className={cn(
-              'mt-3 flex items-start gap-3 p-3 rounded-lg bg-surface-2 border cursor-pointer',
-              config.allow_live ? 'border-down/60' : 'border-line'
-            )}
-          >
-            <input
-              type="checkbox"
-              data-testid="factor-allow_live"
-              checked={Boolean(config.allow_live)}
-              disabled={disabled}
-              onChange={(e) => updateField('allow_live', e.target.checked)}
-              className="mt-0.5 accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
-            />
-            <div>
-              <span className="block text-sm font-medium text-fg">
-                {ts(fq.allowLive, language)}
-              </span>
-              <p className="text-xs mt-1 text-fg-3">
-                {ts(fq.allowLiveDesc, language)}
-              </p>
-            </div>
-          </label>
-        )}
+        <label
+          className={cn(
+            'mt-3 flex items-start gap-3 p-3 rounded-lg bg-surface-2 border cursor-pointer',
+            config.allow_live ? 'border-down/60' : 'border-line'
+          )}
+        >
+          <input
+            type="checkbox"
+            data-testid="factor-allow_live"
+            checked={Boolean(config.allow_live)}
+            disabled={disabled}
+            onChange={(e) => updateField('allow_live', e.target.checked)}
+            className="mt-0.5 accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
+          />
+          <div>
+            <span className="block text-sm font-medium text-fg">
+              {ts(fq.allowLive, language)}
+            </span>
+            <p className="text-xs mt-1 text-fg-3">
+              {ts(fq.allowLiveDesc, language)}
+            </p>
+          </div>
+        </label>
       </div>
 
       {/* Execution parameters */}
@@ -495,7 +496,7 @@ export function FactorQuantConfigEditor({
             max: 1,
             desc: ts(fq.capitalFractionDesc, language),
           })}
-          {market === 'crypto' &&
+          {(market === 'crypto' || Boolean(config.allow_live)) &&
             numField(
               'leverage',
               ts(fq.leverage, language),
@@ -519,7 +520,7 @@ export function FactorQuantConfigEditor({
             min: 0,
             desc: ts(fq.minOrderDesc, language),
           })}
-          {market === 'crypto' &&
+          {(market === 'crypto' || Boolean(config.allow_live)) &&
             numField('long_stop_pct', ts(fq.longStop, language), 0.2, {
               stop: true,
               step: 0.01,
@@ -527,7 +528,7 @@ export function FactorQuantConfigEditor({
               max: 0.99,
               desc: ts(fq.longStopDesc, language),
             })}
-          {market === 'crypto' &&
+          {(market === 'crypto' || Boolean(config.allow_live)) &&
             numField(
               'short_stop_pct',
               ts(fq.shortStop, language),

@@ -37,19 +37,6 @@ test('defaults: crypto market, horizon 3, leverage 3, both stops 0.2', () => {
   })
 })
 
-test('allow_live toggle is crypto-only and cleared when switching to us', () => {
-  let latest: FactorQuantConfig = defaultFactorQuantConfig
-  render(<Harness onChange={(c) => { latest = c }} />)
-  const checkbox = screen.getByTestId('factor-allow_live') as HTMLInputElement
-  expect(checkbox.checked).toBe(false)
-  fireEvent.click(checkbox)
-  expect(latest.allow_live).toBe(true)
-  fireEvent.click(screen.getByTestId('factor-market-us'))
-  expect(latest.market).toBe('us')
-  expect(latest.allow_live).toBe(false)
-  expect(screen.queryByTestId('factor-allow_live')).toBeNull()
-})
-
 test('renders the intro and the crypto numeric fields', () => {
   render(<Harness onChange={() => {}} />)
   expect(screen.getByText('程序化量化交易员')).toBeInTheDocument()
@@ -510,4 +497,42 @@ test('US controls persist values and crypto clears hidden short configuration', 
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ us_short_mode: '', us_short_fee_bps: null })
   )
+})
+
+test('allow_live works for crypto and US, resets on market switch, and reveals US futures fields', () => {
+  const onChange = vi.fn()
+  render(<Harness onChange={onChange} />)
+
+  // Crypto: allow_live defaults to unchecked and can be enabled.
+  const allowLive = screen.getByTestId('factor-allow_live')
+  expect(allowLive).not.toBeChecked()
+  fireEvent.click(allowLive)
+  expect(allowLive).toBeChecked()
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ allow_live: true })
+  )
+
+  // Switching to US resets allow_live to false and hides crypto-only leverage/stops until enabled.
+  fireEvent.click(screen.getByTestId('factor-market-us'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ market: 'us', allow_live: false })
+  )
+  expect(screen.getByTestId('factor-allow_live')).not.toBeChecked()
+  expect(screen.queryByTestId('factor-leverage')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('factor-long_stop_pct')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('factor-short_stop_pct')).not.toBeInTheDocument()
+
+  // Enabling allow_live on US reveals leverage and stop inputs.
+  fireEvent.click(screen.getByTestId('factor-allow_live'))
+  expect(screen.getByTestId('factor-allow_live')).toBeChecked()
+  expect(screen.getByTestId('factor-leverage')).toBeInTheDocument()
+  expect(screen.getByTestId('factor-long_stop_pct')).toBeInTheDocument()
+  expect(screen.getByTestId('factor-short_stop_pct')).toBeInTheDocument()
+
+  // Switching back to crypto also resets allow_live to false.
+  fireEvent.click(screen.getByTestId('factor-market-crypto'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ market: 'crypto', allow_live: false })
+  )
+  expect(screen.getByTestId('factor-allow_live')).not.toBeChecked()
 })
