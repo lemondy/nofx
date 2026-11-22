@@ -195,3 +195,64 @@ func TestStockPaperFeeHooks(t *testing.T) {
 		t.Fatalf("legacy OpenOrAdd charged a fee: %+v", rows)
 	}
 }
+
+func TestStockPaperSetProtectionSide(t *testing.T) {
+	st := newTestStore(t)
+	sp := st.StockPaper()
+	now := time.Now()
+	if _, err := sp.EnsureAccount("prot", 10000); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := sp.OpenOrAddWithFee("prot", "AAPLBUSDT", 5, 100, 0, 0, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	// Wrong side must not touch the LONG row.
+	if err := sp.SetProtectionSide("prot", "AAPLBUSDT", StockPaperShort, 120, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := sp.ListOpen("prot")
+	if len(rows) != 1 || rows[0].Stop != 0 || rows[0].InitialStop != 0 {
+		t.Fatalf("wrong-side write mutated position: %+v", rows)
+	}
+	// First write stamps both Stop and write-once InitialStop.
+	if err := sp.SetProtectionSide("prot", "AAPLBUSDT", StockPaperLong, 80, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = sp.ListOpen("prot")
+	if rows[0].Stop != 80 || rows[0].InitialStop != 80 {
+		t.Fatalf("first SetProtectionSide = (stop=%v init=%v), want (80, 80)", rows[0].Stop, rows[0].InitialStop)
+	}
+	// Subsequent updates move Stop while keeping InitialStop anchored.
+	if err := sp.SetProtectionSide("prot", "AAPLBUSDT", StockPaperLong, 92, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = sp.ListOpen("prot")
+	if rows[0].Stop != 92 || rows[0].InitialStop != 80 {
+		t.Fatalf("second SetProtectionSide = (stop=%v init=%v), want (92, 80)", rows[0].Stop, rows[0].InitialStop)
+	}
+	// Disabling clears Stop to 0 while keeping InitialStop.
+	if err := sp.SetProtectionSide("prot", "AAPLBUSDT", StockPaperLong, 0, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = sp.ListOpen("prot")
+	if rows[0].Stop != 0 || rows[0].InitialStop != 80 {
+		t.Fatalf("clear SetProtectionSide = (stop=%v init=%v), want (0, 80)", rows[0].Stop, rows[0].InitialStop)
+	}
+	// Short position works identically.
+	if _, _, err := sp.OpenOrAddSideWithFee("prot", "MSFTBUSDT", StockPaperShort, 2, 200, 0, 0, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := sp.SetProtectionSide("prot", "MSFTBUSDT", StockPaperShort, 240, 0, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = sp.ListOpen("prot")
+	var msft *StockPaperPosition
+	for _, r := range rows {
+		if r.Symbol == "MSFTBUSDT" {
+			msft = r
+		}
+	}
+	if msft == nil || msft.Stop != 240 || msft.InitialStop != 240 {
+		t.Fatalf("short SetProtectionSide = %+v, want (240, 240)", msft)
+	}
+}

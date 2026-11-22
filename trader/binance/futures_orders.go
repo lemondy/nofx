@@ -307,8 +307,9 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 	// further down was dead code and the closePosition SL/TP survived the close
 	// (2026-10-16 review E).
 	fullClose := quantity == 0
-	// If quantity is 0, get current position quantity
+	// If quantity is 0, get current position quantity (bypass stale cache to avoid -2022)
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err
@@ -381,8 +382,9 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 	// further down was dead code and the closePosition SL/TP survived the close
 	// (2026-10-16 review E).
 	fullClose := quantity == 0
-	// If quantity is 0, get current position quantity
+	// If quantity is 0, get current position quantity (bypass stale cache to avoid -2022)
 	if quantity == 0 {
+		t.InvalidatePositionCache()
 		positions, err := t.GetPositions()
 		if err != nil {
 			return nil, err

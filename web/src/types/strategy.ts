@@ -113,6 +113,8 @@ export interface FactorQuantConfig {
   // Override of the default data/factor_mining/{market}/quant_targets.json
   // path (testing only; empty = default)
   targets_path?: string
+  // Crypto only: explicit opt-in to run on a live Binance Futures account
+  allow_live?: boolean
 }
 
 // US-stock strategy configuration; mirrors Go store.StockConfig JSON tags.

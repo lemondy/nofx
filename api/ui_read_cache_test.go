@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"nofx/store"
 	"nofx/trader"
+	"nofx/trader/paper"
 )
 
 func TestUIReadCacheFreshAndSingleflight(t *testing.T) {
@@ -193,5 +196,58 @@ func TestAttachPositionProtectionOrdersConcurrent(t *testing.T) {
 	protFail := positions[5]["protection"].(map[string]interface{})
 	if protFail["protection_error"] != true {
 		t.Fatalf("FAILUSDT protection = %+v, want protection_error=true", protFail)
+	}
+}
+
+func TestAttachPositionProtectionOrdersPreservesFactorQuantUS(t *testing.T) {
+	orig := uiFetchOpenOrders
+	defer func() { uiFetchOpenOrders = orig }()
+
+	var calls int32
+	uiFetchOpenOrders = func(_ string, _ string, _ *trader.AutoTrader) ([]trader.OpenOrder, error) {
+		atomic.AddInt32(&calls, 1)
+		return []trader.OpenOrder{}, nil
+	}
+
+	st, err := store.New(filepath.Join(t.TempDir(), "fq_us_api.db"))
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	defer st.Close()
+
+	at, err := trader.NewAutoTrader(trader.AutoTraderConfig{
+		ID:             "fq-us-api-test",
+		Name:           "FQ US API Test",
+		Exchange:       "paper",
+		ExchangeID:     "fq-us-api-test",
+		InitialBalance: 10000,
+		PaperConfig: &paper.Config{
+			ExchangeID: "fq-us-api-test", InitialBalance: 10000, DefaultLeverage: 1,
+		},
+		StrategyConfig: &store.StrategyConfig{
+			StrategyType:      store.StrategyTypeFactorQuant,
+			FactorQuantConfig: &store.FactorQuantConfig{Market: store.FactorQuantMarketUS},
+		},
+	}, st, "u")
+	if err != nil {
+		t.Fatalf("NewAutoTrader: %v", err)
+	}
+	defer at.Stop()
+
+	positions := []map[string]interface{}{
+		{
+			"symbol":     "AAPLBUSDT",
+			"side":       "long",
+			"protection": map[string]interface{}{"sl_price": 160.0},
+		},
+	}
+	attachPositionProtectionOrders(at.GetID(), at, positions)
+
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("expected 0 open-order fetches for US factor_quant, got %d", got)
+	}
+	prot := positions[0]["protection"].(map[string]interface{})
+	if prot["sl_price"] != 160.0 {
+		t.Fatalf("US factor_quant protection was overwritten: %+v", prot)
 	}
 }

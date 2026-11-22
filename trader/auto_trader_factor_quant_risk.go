@@ -315,20 +315,37 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 			return false
 		}
 		complete := true
+		ceilingsUpdated := false
 		for _, p := range acct.Positions {
-			target, ok := ceilings[p.Symbol+":"+p.Side]
+			key := p.Symbol + ":" + p.Side
+			target, ok := ceilings[key]
 			if !ok || p.Qty <= target+1e-10 {
 				continue
 			}
 			qty, err := broker.FormatQty(p.Symbol, p.Qty-target, p.Mark)
-			if err != nil || qty <= 0 {
+			if err != nil {
 				complete = false
+				continue
+			}
+			if qty <= 0 {
+				// Remaining trim delta is below venue lot/min-notional floor;
+				// treat this leg as un-trimmable dust instead of deadlocking forever.
+				ceilings[key] = p.Qty
+				ceilingsUpdated = true
 				continue
 			}
 			res := broker.Place(fqOrder{Symbol: p.Symbol, Side: p.Side, Kind: fqKindReduce, Qty: qty, Price: p.Mark, Notional: qty * p.Mark})
 			if res.failed() {
 				complete = false
+			} else if p.Qty-qty > target {
+				ceilings[key] = p.Qty - qty
+				ceilingsUpdated = true
 			}
+		}
+		if ceilingsUpdated {
+			data, _ := json.Marshal(ceilings)
+			state.DDTrimTargets = string(data)
+			_ = save()
 		}
 		if !complete {
 			return false

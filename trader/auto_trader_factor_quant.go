@@ -10,6 +10,7 @@ import (
 
 	"nofx/logger"
 	"nofx/store"
+	"nofx/trader/binance"
 	"nofx/trader/paper"
 )
 
@@ -150,10 +151,10 @@ func (at *AutoTrader) fqClock() time.Time {
 	return time.Now()
 }
 
-// factorQuantGuard is the paper-only rule, enforced at construction: a
-// factor_quant trader may only run on a paper account. Crypto trades the paper
-// futures simulator; US books the bStock paper ledger and never builds a live
-// spot executor. Any other exchange type is refused.
+// factorQuantGuard enforces venue safety at construction: by default a
+// factor_quant trader may only run on a paper account. Crypto strategies may
+// opt into live Binance Futures execution by setting factor_quant_config.allow_live=true.
+// US factor_quant remains strictly paper-only (bStock paper ledger).
 func factorQuantGuard(config *AutoTraderConfig) error {
 	sc := config.StrategyConfig
 	if sc == nil || sc.StrategyType != store.StrategyTypeFactorQuant {
@@ -165,10 +166,16 @@ func factorQuantGuard(config *AutoTraderConfig) error {
 	if err := sc.FactorQuantConfig.Validate(); err != nil {
 		return err
 	}
-	if config.Exchange != "paper" {
-		return fmt.Errorf("因子量化策略只允许运行在模拟盘账户上（交易所类型必须是 paper，当前为 %q）：为保护实盘资金，已拒绝启动", config.Exchange)
+	if config.Exchange == "paper" {
+		return nil
 	}
-	return nil
+	if config.Exchange == "binance" && sc.FactorQuantConfig.IsCrypto() && sc.FactorQuantConfig.AllowLive {
+		return nil
+	}
+	if config.Exchange == "binance" && sc.FactorQuantConfig.IsCrypto() {
+		return fmt.Errorf("因子量化策略默认只允许运行在模拟盘账户上（当前为 %q）：如需在币安合约实盘运行，请在策略配置中显式开启 allow_live", config.Exchange)
+	}
+	return fmt.Errorf("因子量化策略只允许运行在模拟盘账户上（交易所类型必须是 paper，当前为 %q）：为保护实盘资金，已拒绝启动", config.Exchange)
 }
 
 // factorQuantInitLedger prepares the US bStock paper ledger at construction
@@ -187,26 +194,45 @@ func factorQuantInitLedger(config *AutoTraderConfig, st *store.Store) error {
 	return nil
 }
 
-// newFactorQuantBroker builds the paper venue. It refuses anything but the
-// paper simulator (crypto) or the bStock paper ledger (us).
+// newFactorQuantBroker builds the execution venue: paper simulator (crypto),
+// live Binance Futures when explicitly opted in via allow_live (crypto), or
+// the bStock paper ledger (us, paper-only).
 func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 	if !at.IsFactorQuantStrategy() {
 		return nil, fmt.Errorf("不是因子量化策略")
 	}
 	fq := at.config.StrategyConfig.FactorQuantConfig
-	if at.exchange != "paper" {
-		return nil, fmt.Errorf("因子量化策略只允许模拟盘账户（当前交易所类型 %q）", at.exchange)
-	}
 	if fq.IsUS() {
+		if at.exchange != "paper" {
+			return nil, fmt.Errorf("因子量化美股策略只允许模拟盘账户（当前交易所类型 %q）", at.exchange)
+		}
 		return &fqStockBroker{at: at, feeBps: fq.EffectiveUSFeeBps(), shortFeeBps: fq.EffectiveUSShortFeeBps(), slipBps: fq.EffectiveUSSlippageBps()}, nil
 	}
-	pt, ok := at.trader.(*paper.PaperFuturesTrader)
-	if !ok {
-		return nil, fmt.Errorf("因子量化加密策略需要模拟合约执行器，实际为 %T", at.trader)
+	switch at.exchange {
+	case "paper":
+		pt, ok := at.trader.(*paper.PaperFuturesTrader)
+		if !ok {
+			return nil, fmt.Errorf("因子量化加密策略需要模拟合约执行器，实际为 %T", at.trader)
+		}
+		fb := newFQFuturesBroker(pt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
+		fb.at = at
+		return fb, nil
+	case "binance":
+		if !fq.AllowLive {
+			return nil, fmt.Errorf("因子量化策略默认只允许模拟盘账户（当前交易所类型 %q，未开启 allow_live）", at.exchange)
+		}
+		bt, ok := at.trader.(*binance.FuturesTrader)
+		if !ok {
+			return nil, fmt.Errorf("因子量化加密实盘策略需要币安合约执行器，实际为 %T", at.trader)
+		}
+		fb := newFQFuturesBroker(bt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
+		fb.at = at
+		fb.live = true
+		fb.isCrossMargin = at.config.IsCrossMargin
+		return fb, nil
+	default:
+		return nil, fmt.Errorf("因子量化策略只允许模拟盘账户或已开启 allow_live 的币安合约账户（当前交易所类型 %q）", at.exchange)
 	}
-	fb := newFQFuturesBroker(pt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
-	fb.at = at
-	return fb, nil
 }
 
 // runFactorQuantLoop is the factor_quant run loop (dispatched from run()).
@@ -220,8 +246,12 @@ func (at *AutoTrader) runFactorQuantLoop() error {
 		return err
 	}
 	fq := at.config.StrategyConfig.FactorQuantConfig
-	logger.Infof("📐 [%s] factor_quant 启动：market=%s horizon=%d 资金比例=%.2f 目标文件=%s（仅模拟盘，不调用大模型）",
-		at.name, fq.Market, fq.EffectiveHorizon(), fq.EffectiveCapitalFraction(), factorQuantTargetsPath(fq))
+	venueNote := "仅模拟盘，不调用大模型"
+	if at.exchange == "binance" {
+		venueNote = "实盘 Binance 合约，不调用大模型"
+	}
+	logger.Infof("📐 [%s] factor_quant 启动：market=%s horizon=%d 资金比例=%.2f 目标文件=%s（%s）",
+		at.name, fq.Market, fq.EffectiveHorizon(), fq.EffectiveCapitalFraction(), factorQuantTargetsPath(fq), venueNote)
 
 	// Migrate existing crypto positions before either order sync or the first
 	// rebalance check can act. Protection failures only warn and leave the loop running.
@@ -255,14 +285,28 @@ func (at *AutoTrader) runFactorQuantLoop() error {
 }
 
 // factorQuantInitStops also runs when the rebalance gate is closed or targets
-// cannot be loaded, so a restart/config reload applies the configured stops.
+// cannot be loaded, so a restart/config reload applies the configured stops
+// (resting STOP_MARKET orders on crypto; persisted stop levels on US paper).
+// On a live exchange account that has never rebalanced yet (LastAsOf == ""),
+// any existing positions are unmanaged manual positions and must not be touched.
 func (at *AutoTrader) factorQuantInitStops(broker fqBroker) {
-	if !at.config.StrategyConfig.FactorQuantConfig.IsCrypto() {
+	if !at.IsFactorQuantStrategy() {
 		return
 	}
 	mu := at.executionMutex()
 	mu.Lock()
 	defer mu.Unlock()
+	if at.exchange != "paper" {
+		state, err := at.fqState()
+		if err != nil {
+			logger.Warnf("⚠️ [%s] factor_quant 实盘启动止损跳过：无法读取调仓状态：%v", at.name, err)
+			return
+		}
+		if state.LastAsOf == "" {
+			logger.Infof("📐 [%s] factor_quant 实盘尚未执行过首次调仓，跳过启动止损检查（不触碰未纳管持仓）", at.name)
+			return
+		}
+	}
 	placed, exited, failed := 0, 0, 0
 	for _, res := range at.factorQuantEnsureStops(broker) {
 		switch {
@@ -289,8 +333,9 @@ func (at *AutoTrader) factorQuantEnsureStops(broker fqBroker) []fqStopResult {
 	return nil
 }
 
-// factorQuantTickStops evaluates Chandelier trailing stops (crypto) and paper
-// stop-losses (US) on non-rebalance ticks without re-placing unchanged stops.
+// factorQuantTickStops evaluates Chandelier trailing stops (crypto), live
+// protective-stop auditing/repair (crypto live), and paper stop-losses (US)
+// on non-rebalance ticks without re-placing unchanged stops.
 func (at *AutoTrader) factorQuantTickStops(broker fqBroker) {
 	if fb, ok := broker.(*fqFuturesBroker); ok {
 		if fb.at == nil {
@@ -299,6 +344,25 @@ func (at *AutoTrader) factorQuantTickStops(broker fqBroker) {
 		for _, res := range fb.ratchetTrailingStops() {
 			if res.Exited {
 				logger.Infof("📐 [%s] factor_quant 移动止损平仓（%s）%s @ %.8g：%s", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Price, res.Note)
+			}
+		}
+		// On live Binance Futures, audit resting STOP_MARKET orders every tick
+		// (only after this trader owns positions via at least one rebalance) so
+		// externally cancelled or failed stops are repaired within 5 minutes
+		// even when vol_adaptive_stop is disabled. fqEquivalentLiveStop avoids
+		// re-placing already compliant or tighter resting stops.
+		if fb.live {
+			if state, err := at.fqState(); err == nil && state.LastAsOf != "" {
+				for _, res := range fb.ensureStops() {
+					switch {
+					case res.Err != "":
+						logger.Warnf("⚠️ [%s] factor_quant 实盘巡检补放止损（%s）%s 失败：%s", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Err)
+					case res.Exited:
+						logger.Infof("📐 [%s] factor_quant 实盘巡检止损平仓（%s）%s @ %.8g：%s", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Price, res.Note)
+					case res.Price > 0:
+						logger.Infof("📐 [%s] factor_quant 实盘巡检补放止损（%s）%s @ %.8g", at.name, fqStopSideLabel(res.Side), res.Symbol, res.Price)
+					}
+				}
 			}
 		}
 		return
@@ -529,7 +593,25 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 
 	logger.Infof("📐 [%s] factor_quant 开始调仓 as_of=%s rule=%s %s：%s", at.name, targets.AsOf, targets.Rule.Name, regimeInfo.summaryText(), dec.Reason)
-	rep := fqRunRebalance(broker, targets, at.fqPlanConfig(fq))
+	planCfg := at.fqPlanConfig(fq)
+	if lastAsOf == "" {
+		// Durably claim ownership right before submitting the very first order
+		// so a mid-rebalance crash does not restart with lastAsOf=="" and
+		// treat partially opened live positions as unmanaged.
+		planCfg.OnFirstOrder = func() {
+			at.fq.mu.Lock()
+			at.fq.memAsOf = targets.AsOf
+			at.fq.memRule = targets.Rule.Name
+			at.fq.mu.Unlock()
+			if at.store != nil {
+				if err := at.store.FactorQuant().SetRebalanced(at.id, targets.AsOf, targets.RunID, targets.Rule.Name, now); err != nil {
+					logger.Errorf("❌ [%s] factor_quant 预写入调仓标记 as_of=%s 失败：%v", at.name, targets.AsOf, err)
+				}
+			}
+			at.fqSetRetry(targets.AsOf, 0)
+		}
+	}
+	rep := fqRunRebalance(broker, targets, planCfg)
 	rep.Regime = regimeInfo
 	if rep.Err != nil {
 		if at.factorQuantFlattenCheck(broker, targets, state, now) {
@@ -553,7 +635,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 			logger.Errorf("❌ [%s] factor_quant 无法持久化调仓 as_of=%s：%v（本进程内不会重复调仓，重启后可能重复）", at.name, targets.AsOf, err)
 		}
 	}
-	if rep.failedCount() > 0 {
+	if rep.failedCount() > 0 || rep.Aborted {
 		at.fqSetRetry(targets.AsOf, 0)
 	} else {
 		at.fqSetRetry("", 0)
@@ -572,6 +654,21 @@ func fqResolvedPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	}
 }
 
+func (at *AutoTrader) fqShouldStop() bool {
+	at.isRunningMutex.RLock()
+	ch := at.stopMonitorCh
+	at.isRunningMutex.RUnlock()
+	if ch == nil {
+		return false
+	}
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
 func (at *AutoTrader) fqPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	cfg := fqResolvedPlanConfig(fq)
 	at.fq.mu.Lock()
@@ -580,6 +677,7 @@ func (at *AutoTrader) fqPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	if scale > 0 && scale < 1.0 && fq.EffectiveDrawdownScale() {
 		cfg.CapitalFraction *= scale
 	}
+	cfg.ShouldStop = at.fqShouldStop
 	return cfg
 }
 
@@ -694,7 +792,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 	}
 	rollingTargets.Weights = closeWeights
 	rep := fqRunRebalance(broker, &rollingTargets, planCfg)
-	if rep.Err == nil && rep.failedCount() == 0 {
+	if rep.Err == nil && rep.failedCount() == 0 && !rep.Aborted {
 		rollingTargets.Weights = rollingWeights
 		opened := fqRunRebalance(broker, &rollingTargets, planCfg)
 		opened.Results = append(rep.Results, opened.Results...)
@@ -705,7 +803,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 		return false
 	}
 	at.factorQuantProtectReport(broker, rep)
-	if rep.failedCount() == 0 {
+	if rep.failedCount() == 0 && !rep.Aborted {
 		at.fq.mu.Lock()
 		at.fq.lastRollingAsOf = targets.AsOf
 		at.fq.mu.Unlock()
@@ -750,7 +848,7 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 	rep.Regime = regimeInfo
 	at.factorQuantProtectReport(broker, rep)
 	at.fqSetRetry(targets.AsOf, attempt)
-	failed := rep.Err != nil || rep.failedCount() > 0
+	failed := rep.Err != nil || rep.failedCount() > 0 || rep.Aborted
 	if !failed {
 		at.fqSetRetry("", 0)
 	} else if attempt == fqMaxRetryAttempts {
@@ -809,8 +907,9 @@ func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTar
 		AsOf: state.LastAsOf, asOfDate: last, Horizon: horizon, Rule: quantRule{Name: state.LastRule}, Weights: map[string]float64{}}
 	planCfg := fqResolvedPlanConfig(fq)
 	planCfg.Flatten = true
+	planCfg.ShouldStop = at.fqShouldStop
 	rep := fqRunRebalance(broker, synthetic, planCfg)
-	complete := rep.Err == nil && rep.failedCount() == 0
+	complete := rep.Err == nil && rep.failedCount() == 0 && !rep.Aborted
 	if first || complete {
 		at.saveFactorQuantRecord(fqBuildRecord(rep, fqDecision{Code: "flatten", Horizon: horizon, Reason: reason}, fq, at.initialBalance, now))
 	}
@@ -868,6 +967,9 @@ func (at *AutoTrader) factorQuantSaveEquity(broker fqBroker, now time.Time) {
 func fqModeLabel(fq *store.FactorQuantConfig) string {
 	if fq.IsUS() {
 		return "美股 bStock 模拟账本"
+	}
+	if fq.AllowLive {
+		return "加密 实盘 Binance 合约账户"
 	}
 	return "加密 模拟合约账户"
 }
@@ -930,7 +1032,11 @@ func fqBuildRecord(rep *fqRebalanceReport, dec fqDecision, fq *store.FactorQuant
 	t := rep.Targets
 	rec := &store.DecisionRecord{Timestamp: now.UTC()}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "因子量化调仓（%s，仅模拟盘，未调用大模型）\n", fqModeLabel(fq))
+	modeNote := "仅模拟盘"
+	if fq.IsCrypto() && fq.AllowLive {
+		modeNote = "实盘 Binance 合约"
+	}
+	fmt.Fprintf(&sb, "因子量化调仓（%s，%s，未调用大模型）\n", fqModeLabel(fq), modeNote)
 	fmt.Fprintf(&sb, "as_of=%s 规则=%s horizon=%d 天 run_id=%s\n", t.AsOf, fqRuleName(t), dec.Horizon, t.RunID)
 	fmt.Fprintf(&sb, "触发：%s\n", dec.Reason)
 	if rep.Regime.Benchmark != "" {
@@ -1176,10 +1282,15 @@ func (at *AutoTrader) factorQuantUSPositions() ([]map[string]interface{}, error)
 		if h.Entry > 0 && h.Qty > 0 {
 			pct = pnl / (h.Entry * h.Qty) * 100
 		}
+		protection := map[string]interface{}{}
+		if h.Stop > 0 {
+			protection["sl_price"] = h.Stop
+		}
 		out = append(out, map[string]interface{}{
 			"symbol": h.Symbol, "side": h.Side, "entry_price": h.Entry, "mark_price": h.Mark, "quantity": h.Qty,
 			"leverage": 1, "unrealized_pnl": pnl, "unrealized_pnl_pct": pct, "liquidation_price": 0.0,
 			"margin_used": h.Qty * h.Mark, "market_value": value, "paper": true,
+			"protection": protection,
 		})
 	}
 	return out, nil

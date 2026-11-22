@@ -2,6 +2,7 @@ package trader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -12,13 +13,14 @@ import (
 
 	"nofx/logger"
 	"nofx/store"
+	"nofx/trader/binance"
 	"nofx/trader/paper"
+	"nofx/trader/types"
 )
 
-// factor_quant (design 2026-11-01): execution. A broker hides the venue; both
-// implementations are PAPER-only — the crypto one drives the paper futures
-// simulator, the US one books the bStock paper ledger. Neither can reach a real
-// order endpoint.
+// factor_quant (design 2026-11-01): execution. A broker hides the venue:
+// crypto drives either the paper futures simulator or (when explicitly opted in
+// via allow_live) live Binance Futures; US books the bStock paper ledger only.
 
 // fqAccount is the account state a rebalance plans against.
 type fqAccount struct {
@@ -74,27 +76,46 @@ type fqFuturesTrader interface {
 	FormatQuantity(symbol string, quantity float64) (string, error)
 }
 
+// fqPostFillPositionRetryDelay waits once for live exchange read-after-write
+// propagation if GetPositions immediately after a market open has not yet
+// reflected the fill (test seam).
+var fqPostFillPositionRetryDelay = 300 * time.Millisecond
+
 type fqFuturesBroker struct {
-	t            fqFuturesTrader
-	at           *AutoTrader // optional: supplies FactorQuantConfig & shared peak watermarks
-	leverage     int
-	longStopPct  float64 // 0 = no stop
-	shortStopPct float64 // 0 = no stop
-	levSet       map[string]bool
-	stops        map[string]float64
-	peaks        map[string]float64 // sym:side -> favorable peak mark
-	entries      map[string]float64 // sym:side -> last seen entry price
+	t             fqFuturesTrader
+	at            *AutoTrader // optional: supplies FactorQuantConfig & shared peak watermarks
+	live          bool        // true for live Binance Futures; false for paper simulator
+	isCrossMargin bool        // live Binance Futures margin mode (enforced via SetMarginMode)
+	leverage      int
+	longStopPct   float64 // 0 = no stop
+	shortStopPct  float64 // 0 = no stop
+	marginSet     map[string]bool
+	levSet        map[string]bool
+	stops         map[string]float64
+	peaks         map[string]float64 // sym:side -> favorable peak mark
+	entries       map[string]float64 // sym:side -> last seen entry price
 }
 
 func newFQFuturesBroker(t fqFuturesTrader, leverage int, longStopPct, shortStopPct float64) *fqFuturesBroker {
 	return &fqFuturesBroker{
-		t:            t,
-		leverage:     leverage,
-		longStopPct:  longStopPct,
-		shortStopPct: shortStopPct,
-		levSet:       map[string]bool{},
-		peaks:        map[string]float64{},
-		entries:      map[string]float64{},
+		t:             t,
+		isCrossMargin: true,
+		leverage:      leverage,
+		longStopPct:   longStopPct,
+		shortStopPct:  shortStopPct,
+		marginSet:     map[string]bool{},
+		levSet:        map[string]bool{},
+		peaks:         map[string]float64{},
+		entries:       map[string]float64{},
+	}
+}
+
+func (b *fqFuturesBroker) invalidateCache() {
+	if c, ok := b.t.(interface{ InvalidateAccountCache() }); ok {
+		c.InvalidateAccountCache()
+	}
+	if c, ok := b.t.(interface{ InvalidatePositionCache() }); ok {
+		c.InvalidatePositionCache()
 	}
 }
 
@@ -152,13 +173,17 @@ func fqFloat(m map[string]interface{}, keys ...string) float64 {
 }
 
 func (b *fqFuturesBroker) Account() (*fqAccount, error) {
+	venue := "模拟盘"
+	if b.live {
+		venue = "实盘"
+	}
 	bal, err := b.t.GetBalance()
 	if err != nil {
-		return nil, fmt.Errorf("读取模拟盘余额失败：%w", err)
+		return nil, fmt.Errorf("读取%s余额失败：%w", venue, err)
 	}
 	rows, err := b.t.GetPositions()
 	if err != nil {
-		return nil, fmt.Errorf("读取模拟盘持仓失败：%w", err)
+		return nil, fmt.Errorf("读取%s持仓失败：%w", venue, err)
 	}
 	acct := &fqAccount{
 		Balance:    fqFloat(bal, "totalWalletBalance", "wallet_balance"),
@@ -200,14 +225,24 @@ func (b *fqFuturesBroker) Account() (*fqAccount, error) {
 
 func (b *fqFuturesBroker) Price(symbol string) (float64, error) { return b.t.GetMarketPrice(symbol) }
 
-func (b *fqFuturesBroker) FormatQty(symbol string, qty, _ float64) (float64, error) {
+func (b *fqFuturesBroker) FormatQty(symbol string, qty, price float64) (float64, error) {
 	text, err := b.t.FormatQuantity(symbol, qty)
 	if err != nil {
+		if strings.Contains(err.Error(), "MIN_QTY") {
+			return 0, nil
+		}
 		return 0, err
 	}
 	v, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil {
 		return 0, fmt.Errorf("无法解析取整后的数量 %q", text)
+	}
+	if v > 0 && price > 0 {
+		if mn, ok := b.t.(interface{ GetMinNotional(string) float64 }); ok {
+			if floor := mn.GetMinNotional(symbol); floor > 0 && v*price < floor {
+				return 0, nil
+			}
+		}
 	}
 	return v, nil
 }
@@ -222,10 +257,27 @@ func (b *fqFuturesBroker) Place(o fqOrder) fqResult {
 	var err error
 	switch o.Action() {
 	case "open_long", "open_short":
-		if !b.levSet[o.Symbol] {
+		if b.live && !b.marginSet[o.Symbol] {
+			if ms, ok := b.t.(interface{ SetMarginMode(string, bool) error }); ok {
+				if err = ms.SetMarginMode(o.Symbol, b.isCrossMargin); err != nil {
+					res.Err = fmt.Sprintf("确认保证金/双向持仓模式失败：%v", err)
+					return res
+				}
+			}
+			if b.marginSet == nil {
+				b.marginSet = map[string]bool{}
+			}
+			b.marginSet[o.Symbol] = true
+		}
+		// On live Binance, OpenLong/OpenShort calls SetLeverage internally;
+		// calling it here too would double the 5s leverage cooldown per symbol.
+		if !b.live && !b.levSet[o.Symbol] {
 			if err = b.t.SetLeverage(o.Symbol, b.leverage); err != nil {
 				res.Err = fmt.Sprintf("设置杠杆 %dx 失败：%v", b.leverage, err)
 				return res
+			}
+			if b.levSet == nil {
+				b.levSet = map[string]bool{}
 			}
 			b.levSet[o.Symbol] = true
 		}
@@ -244,8 +296,20 @@ func (b *fqFuturesBroker) Place(o fqOrder) fqResult {
 	}
 	if err != nil {
 		res.Err = err.Error()
+		// Live OpenLong/OpenShort cancels resting stops before order submission,
+		// and ErrSubmitUnknown may have filled on the exchange — immediately
+		// re-ensure protection so an existing or newly filled position never sits naked.
+		if b.live && (o.Kind == fqKindIncrease || errors.Is(err, binance.ErrSubmitUnknown)) {
+			b.invalidateCache()
+			stop := b.placeStopAfterOrder(o.Symbol, o.Side, false)
+			res.StopPrice, res.StopErr, res.StopExited = stop.Price, stop.Err, stop.Exited
+			if stop.Note != "" {
+				res.Note = stop.Note
+			}
+		}
 		return res
 	}
+	b.invalidateCache()
 	res.OK = true
 	res.FillQty = fqFloat(raw, "executedQty")
 	res.FillPrice = fqFloat(raw, "avgPrice")
@@ -255,10 +319,9 @@ func (b *fqFuturesBroker) Place(o fqOrder) fqResult {
 	if o.CloseAll {
 		b.clearPeak(o.Symbol, o.Side)
 	}
-	// Paper opens/increases cancel protection; reductions retain it. Refresh
-	// both sides from the remaining full quantity and average entry after any
-	// fill. A full close already cancels that side's protection in paper.execute.
-	stop := b.placeStop(o.Symbol, o.Side)
+	// Opens/increases cancel protection on both paper and live Binance; reductions
+	// retain it. Refresh protection from the live post-fill position snapshot.
+	stop := b.placeStopAfterOrder(o.Symbol, o.Side, o.opens())
 	res.StopPrice, res.StopErr, res.StopExited = stop.Price, stop.Err, stop.Exited
 	res.Note = stop.Note
 	return res
@@ -280,7 +343,82 @@ func fqStopSideLabel(side string) string {
 	return "空"
 }
 
+func fqFindPositionRow(rows []map[string]interface{}, sym, side string) (entry, qty, mark float64, found bool) {
+	for _, row := range rows {
+		if s, _ := row["symbol"].(string); s != sym {
+			continue
+		}
+		amt := fqFloat(row, "positionAmt")
+		q := math.Abs(amt)
+		if q <= 0 {
+			continue
+		}
+		ps, _ := row["side"].(string)
+		ps = strings.ToLower(ps)
+		if ps == "" {
+			if amt > 0 {
+				ps = fqSideLong
+			} else {
+				ps = fqSideShort
+			}
+		}
+		if ps != side {
+			continue
+		}
+		return fqFloat(row, "entryPrice"), q, fqFloat(row, "markPrice"), true
+	}
+	return 0, 0, 0, false
+}
+
+// fqEquivalentLiveStop reports whether the exchange already holds a single
+// ClosePosition STOP_MARKET/STOP order for sym+side that is at least as tight
+// as (or within 0.2% of) the target stop. Keeping an equal-or-tighter stop
+// prevents both needless cancel/re-place gaps and accidental stop widening on
+// restarts/config reloads (e.g. preserving a profit-locked trailing stop).
+func fqEquivalentLiveStop(t fqFuturesTrader, sym, side string, stop float64) (float64, bool) {
+	if stop <= 0 {
+		return 0, false
+	}
+	reader, ok := t.(interface {
+		GetOpenOrders(string) ([]types.OpenOrder, error)
+	})
+	if !ok {
+		return 0, false
+	}
+	orders, err := reader.GetOpenOrders(sym)
+	if err != nil {
+		return 0, false
+	}
+	var matchPrice float64
+	sameSideStops := 0
+	for _, o := range orders {
+		if o.Type != "STOP_MARKET" && o.Type != "STOP" {
+			continue
+		}
+		if !strings.EqualFold(o.PositionSide, side) {
+			continue
+		}
+		sameSideStops++
+		if !o.ClosePosition || o.StopPrice <= 0 {
+			continue
+		}
+		if side == fqSideLong && o.StopPrice >= stop*(1-0.002) {
+			matchPrice = o.StopPrice
+		} else if side == fqSideShort && o.StopPrice <= stop*(1+0.002) {
+			matchPrice = o.StopPrice
+		}
+	}
+	if sameSideStops == 1 && matchPrice > 0 {
+		return matchPrice, true
+	}
+	return 0, false
+}
+
 func (b *fqFuturesBroker) placeStop(sym, side string) fqStopResult {
+	return b.placeStopAfterOrder(sym, side, false)
+}
+
+func (b *fqFuturesBroker) placeStopAfterOrder(sym, side string, expectPos bool) fqStopResult {
 	res := fqStopResult{Symbol: sym, Side: side}
 	label := "止损（" + fqStopSideLabel(side) + "）"
 	pct := b.shortStopPct
@@ -299,55 +437,66 @@ func (b *fqFuturesBroker) placeStop(sym, side string) fqStopResult {
 		res.Err = fmt.Sprintf("读取持仓以放置%s失败：%v", label, err)
 		return res
 	}
-	for _, row := range rows {
-		if s, _ := row["symbol"].(string); s != sym {
-			continue
+	entry, qty, mark, found := fqFindPositionRow(rows, sym, side)
+	if !found && expectPos && b.live {
+		if fqPostFillPositionRetryDelay > 0 {
+			time.Sleep(fqPostFillPositionRetryDelay)
 		}
-		ps, _ := row["side"].(string)
-		if strings.ToLower(ps) != side {
-			continue
-		}
-		entry := fqFloat(row, "entryPrice")
-		qty := math.Abs(fqFloat(row, "positionAmt"))
-		if qty <= 0 {
-			continue
-		}
-		if entry <= 0 || math.IsNaN(entry) || math.IsInf(entry, 0) {
-			res.Err = fmt.Sprintf("%s持仓均价无效：%v", label, entry)
+		b.invalidateCache()
+		rows, err = b.t.GetPositions()
+		if err != nil {
+			res.Err = fmt.Sprintf("读取持仓以放置%s失败：%v", label, err)
 			return res
 		}
-		mark := fqFloat(row, "markPrice")
-		if mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
-			mark, err = b.t.GetMarketPrice(sym)
-			if err != nil || mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
-				res.Err = fmt.Sprintf("%s读取标记价格失败：%v（价格 %v）", label, err, mark)
-				return res
-			}
-		}
-		stop, _ := b.resolveStop(sym, side, entry, mark, pct)
-		res.Price = stop
-		if (side == fqSideLong && mark <= stop) || (side == fqSideShort && mark >= stop) {
-			if side == fqSideLong {
-				_, err = b.t.CloseLong(sym, 0)
-			} else {
-				_, err = b.t.CloseShort(sym, 0)
-			}
-			if err != nil {
-				res.Err = fmt.Sprintf("%s止损价已越过，市价平仓失败：%v", label, err)
-			} else {
-				b.clearPeak(sym, side)
-				res.Exited = true
-				res.Note = "止损价已越过，已市价平仓"
-			}
+		entry, qty, mark, found = fqFindPositionRow(rows, sym, side)
+		if !found {
+			res.Err = fmt.Sprintf("%s开仓后未查到持仓，未能放置止损", label)
 			return res
 		}
-		if err := b.t.SetStopLoss(sym, strings.ToUpper(side), qty, stop); err != nil {
-			res.Err = fmt.Sprintf("%s %.8g 放置失败：%v", label, stop, err)
+	}
+	if !found {
+		b.clearPeak(sym, side)
+		// A filled close or a simulator-triggered exit can leave no position.
+		return res
+	}
+	if entry <= 0 || math.IsNaN(entry) || math.IsInf(entry, 0) {
+		res.Err = fmt.Sprintf("%s持仓均价无效：%v", label, entry)
+		return res
+	}
+	if mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
+		mark, err = b.t.GetMarketPrice(sym)
+		if err != nil || mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
+			res.Err = fmt.Sprintf("%s读取标记价格失败：%v（价格 %v）", label, err, mark)
+			return res
+		}
+	}
+	stop, _ := b.resolveStop(sym, side, entry, mark, pct)
+	res.Price = stop
+	if (side == fqSideLong && mark <= stop) || (side == fqSideShort && mark >= stop) {
+		if side == fqSideLong {
+			_, err = b.t.CloseLong(sym, 0)
+		} else {
+			_, err = b.t.CloseShort(sym, 0)
+		}
+		if err != nil {
+			res.Err = fmt.Sprintf("%s止损价已越过，市价平仓失败：%v", label, err)
+		} else {
+			b.invalidateCache()
+			b.clearPeak(sym, side)
+			res.Exited = true
+			res.Note = "止损价已越过，已市价平仓"
 		}
 		return res
 	}
-	b.clearPeak(sym, side)
-	// A filled close or a simulator-triggered exit can leave no position.
+	if b.live {
+		if existing, ok := fqEquivalentLiveStop(b.t, sym, side, stop); ok {
+			res.Price = existing
+			return res
+		}
+	}
+	if err := b.t.SetStopLoss(sym, strings.ToUpper(side), qty, stop); err != nil {
+		res.Err = fmt.Sprintf("%s %.8g 放置失败：%v", label, stop, err)
+	}
 	return res
 }
 
@@ -484,7 +633,10 @@ func (b *fqStockBroker) Account() (*fqAccount, error) {
 	for i, p := range open {
 		side, mark := sides[i], marks[i]
 		b.applyFunding(p, mark, false)
-		out.Positions = append(out.Positions, fqPosition{Symbol: p.Symbol, Side: side, Qty: p.Quantity, Entry: p.AvgPrice, Mark: mark})
+		out.Positions = append(out.Positions, fqPosition{
+			Symbol: p.Symbol, Side: side, Qty: p.Quantity, Entry: p.AvgPrice, Mark: mark,
+			Stop: p.Stop, InitialStop: p.InitialStop,
+		})
 		out.Exposure += p.Quantity * mark
 		pnl := (mark - p.AvgPrice) * p.Quantity
 		if side == fqSideShort {
@@ -618,12 +770,17 @@ func (b *fqStockBroker) Place(o fqOrder) fqResult {
 			res.Err = fmt.Sprintf("模拟现金不足：需要 %.2f（含手续费 %.2f），可用 %.2f", cost+fee, fee, acct.Cash)
 			return res
 		}
-		if _, fee, err = led.OpenOrAddWithFee(at.id, o.Symbol, o.Qty, fill, 0, 0, b.feeBps, now); err != nil {
+		pos, fee, err := led.OpenOrAddWithFee(at.id, o.Symbol, o.Qty, fill, 0, 0, b.feeBps, now)
+		if err != nil {
 			res.Err = err.Error()
 			return res
 		}
+		stopPrice, _, stopErr := b.syncPositionStop(pos, fill, now)
+		if stopErr != nil {
+			res.StopErr = stopErr.Error()
+		}
 		at.fqInvalidateUIAccountCache()
-		res.OK, res.FillQty, res.FillPrice, res.Fee, res.Note = true, o.Qty, fill, fee, note
+		res.OK, res.FillQty, res.FillPrice, res.Fee, res.StopPrice, res.Note = true, o.Qty, fill, fee, stopPrice, note
 		return res
 	}
 	qty := o.Qty
@@ -656,8 +813,9 @@ func (b *fqStockBroker) placeShort(o fqOrder) fqResult {
 	at, now := b.at, b.now()
 	led := at.store.StockPaper()
 	fill, fee := price*(1-b.slipBps/10000), 0.0
+	var openedPos *store.StockPaperPosition
 	if o.opens() {
-		_, fee, err = led.OpenOrAddSideWithFee(at.id, o.Symbol, store.StockPaperShort, o.Qty, fill, 0, 0, b.shortFeeBps, now)
+		openedPos, fee, err = led.OpenOrAddSideWithFee(at.id, o.Symbol, store.StockPaperShort, o.Qty, fill, 0, 0, b.shortFeeBps, now)
 	} else {
 		rows, readErr := led.ListOpen(at.id)
 		if readErr != nil {
@@ -684,14 +842,65 @@ func (b *fqStockBroker) placeShort(o fqOrder) fqResult {
 		res.Err = err.Error()
 		return res
 	}
+	if openedPos != nil {
+		stopPrice, _, stopErr := b.syncPositionStop(openedPos, fill, now)
+		res.StopPrice = stopPrice
+		if stopErr != nil {
+			res.StopErr = stopErr.Error()
+		}
+	}
 	at.fqInvalidateUIAccountCache()
 	res.OK, res.FillQty, res.FillPrice, res.Fee = true, o.Qty, fill, fee
 	res.Note = fmt.Sprintf("模拟永续账本成交（滑点 %.4g bp，手续费 %.4g bp）", b.slipBps, b.shortFeeBps)
 	return res
 }
 
+// syncPositionStop computes the active protective stop for an open US paper
+// position and persists it to stock_paper_positions (stamping initial_stop once)
+// whenever the stored stop differs or stops have been disabled.
+func (b *fqStockBroker) syncPositionStop(p *store.StockPaperPosition, mark float64, now time.Time) (stop float64, updated bool, err error) {
+	at := b.at
+	if at == nil || at.store == nil || !at.IsFactorQuantStrategy() || p == nil || p.Quantity <= 0 || p.AvgPrice <= 0 {
+		return 0, false, nil
+	}
+	fq := at.config.StrategyConfig.FactorQuantConfig
+	side, storeSide := fqSideLong, store.StockPaperLong
+	pct := fq.EffectiveLongStopPct()
+	if p.EffectiveSide() == store.StockPaperShort {
+		side, storeSide = fqSideShort, store.StockPaperShort
+		pct = fq.EffectiveShortStopPct()
+	}
+	led := at.store.StockPaper()
+	if pct <= 0 {
+		if p.Stop > 0 {
+			if err := led.SetProtectionSide(at.id, p.Symbol, storeSide, 0, 0, now); err != nil {
+				return 0, false, fmt.Errorf("止损（%s）清除失败：%w", fqStopSideLabel(side), err)
+			}
+			return 0, true, nil
+		}
+		return 0, false, nil
+	}
+	if mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
+		mark = p.AvgPrice
+	}
+	peak := at.fqUpdatePeakMark(p.Symbol, side, p.AvgPrice, mark)
+	stop, _ = fqComputeAdaptiveStopPrice(p.Symbol, side, p.AvgPrice, mark, peak, pct, fq, at.fqTargetsAsOf(), at.fqTargetsHorizon())
+	stop = at.fqRatchetStop(p.Symbol, side, stop)
+	if stop <= 0 {
+		return 0, false, nil
+	}
+	if math.Abs(p.Stop-stop) > 1e-9 || p.InitialStop <= 0 {
+		if err := led.SetProtectionSide(at.id, p.Symbol, storeSide, stop, 0, now); err != nil {
+			return stop, false, fmt.Errorf("止损（%s）%.8g 持久化失败：%w", fqStopSideLabel(side), stop, err)
+		}
+		return stop, true, nil
+	}
+	return stop, false, nil
+}
+
 // ensureStops evaluates initial/volatility-adaptive and Chandelier trailing stops
-// on open US paper positions, closing any breached position at market in the paper ledger.
+// on open US paper positions, persists updated stop levels to stock_paper_positions
+// for UI/API visibility, and closes any breached position at market in the paper ledger.
 func (b *fqStockBroker) ensureStops() []fqStopResult {
 	at := b.at
 	if at == nil || at.store == nil || !at.IsFactorQuantStrategy() {
@@ -722,17 +931,28 @@ func (b *fqStockBroker) ensureStops() []fqStopResult {
 	led := at.store.StockPaper()
 	asOf := at.fqTargetsAsOf()
 	var out []fqStopResult
+	uiDirty := false
 	for _, p := range open {
 		if p == nil || p.Quantity <= 0 || p.AvgPrice <= 0 {
 			continue
 		}
-		side := fqSideLong
+		side, storeSide := fqSideLong, store.StockPaperLong
 		pct := fq.EffectiveLongStopPct()
 		if p.EffectiveSide() == store.StockPaperShort {
-			side = fqSideShort
+			side, storeSide = fqSideShort, store.StockPaperShort
 			pct = fq.EffectiveShortStopPct()
 		}
 		if pct <= 0 {
+			if p.Stop > 0 {
+				if cerr := led.SetProtectionSide(at.id, p.Symbol, storeSide, 0, 0, now); cerr != nil {
+					out = append(out, fqStopResult{
+						Symbol: p.Symbol, Side: side,
+						Err: fmt.Sprintf("止损（%s）清除失败：%v", fqStopSideLabel(side), cerr),
+					})
+				} else {
+					uiDirty = true
+				}
+			}
 			continue
 		}
 		mark, _ := b.PriceForSide(p.Symbol, side)
@@ -744,6 +964,17 @@ func (b *fqStockBroker) ensureStops() []fqStopResult {
 			}
 		}
 		if mark <= 0 || math.IsNaN(mark) || math.IsInf(mark, 0) {
+			// Even if quote read fails transiently, still persist an unset initial stop
+			// based on AvgPrice so the UI/DB never shows an unprotected 0 stop.
+			if p.Stop <= 0 || p.InitialStop <= 0 {
+				stop, updated, perr := b.syncPositionStop(p, p.AvgPrice, now)
+				if perr != nil {
+					out = append(out, fqStopResult{Symbol: p.Symbol, Side: side, Price: stop, Err: perr.Error()})
+				} else if updated && stop > 0 {
+					uiDirty = true
+					out = append(out, fqStopResult{Symbol: p.Symbol, Side: side, Price: stop})
+				}
+			}
 			continue
 		}
 		peak := at.fqUpdatePeakMark(p.Symbol, side, p.AvgPrice, mark)
@@ -767,11 +998,27 @@ func (b *fqStockBroker) ensureStops() []fqStopResult {
 				res.Err = fmt.Sprintf("止损（%s）止损价已越过，市价平仓失败：%v", fqStopSideLabel(side), cerr)
 			} else {
 				at.fqClearPeakMark(p.Symbol, side)
+				uiDirty = true
 				res.Exited = true
 				res.Note = "止损价已越过，已市价平仓"
 			}
 			out = append(out, res)
+			continue
 		}
+		if math.Abs(p.Stop-stop) > 1e-9 || p.InitialStop <= 0 {
+			if perr := led.SetProtectionSide(at.id, p.Symbol, storeSide, stop, 0, now); perr != nil {
+				out = append(out, fqStopResult{
+					Symbol: p.Symbol, Side: side, Price: stop,
+					Err: fmt.Sprintf("止损（%s）%.8g 持久化失败：%v", fqStopSideLabel(side), stop, perr),
+				})
+			} else {
+				uiDirty = true
+				out = append(out, fqStopResult{Symbol: p.Symbol, Side: side, Price: stop})
+			}
+		}
+	}
+	if uiDirty {
+		at.fqInvalidateUIAccountCache()
 	}
 	return out
 }
@@ -790,6 +1037,7 @@ type fqRebalanceReport struct {
 	// PriceErrs: symbols whose price could not be read (planned around).
 	PriceErrs map[string]string
 	Warnings  []string // execution anomalies retained in tick notes and records
+	Aborted   bool     // stopped mid-execution after placing at least one order
 	// Err: the attempt aborted before any order (account or plan inputs unavailable).
 	Err error
 }
@@ -817,7 +1065,8 @@ func (r *fqRebalanceReport) failedCount() int {
 }
 
 // fqRunRebalance plans against the broker's account and executes every order
-// in sequence; one failing order never stops the rest.
+// in sequence; one failing order never stops the rest (except a failed close
+// gates the opposite-side open on the same symbol to avoid unintended hedging).
 func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebalanceReport {
 	rep := &fqRebalanceReport{Targets: t, PriceErrs: map[string]string{}}
 	before, err := b.Account()
@@ -904,18 +1153,51 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 		Flatten:         bandCfg.Flatten,
 		Format:          b.FormatQty,
 	})
+	liveBroker := false
+	if fb, ok := b.(*fqFuturesBroker); ok && fb.live {
+		liveBroker = true
+	}
+	failedCloses := map[string]bool{}
+	firstOrderNotified := false
 	for _, o := range rep.Plan.Orders {
+		if bandCfg.ShouldStop != nil && bandCfg.ShouldStop() {
+			if len(rep.Results) == 0 {
+				rep.Err = fmt.Errorf("收到停止信号，取消本轮调仓")
+				return rep
+			}
+			rep.Aborted = true
+			warning := "收到停止信号，中止剩余调仓订单"
+			rep.Warnings = append(rep.Warnings, warning)
+			logger.Warnf("⚠️ factor_quant %s", warning)
+			break
+		}
+		if liveBroker && o.opens() && failedCloses[o.Symbol] {
+			errMsg := "同标的反向平仓失败，跳过新开仓以避免双边锁仓"
+			logger.Warnf("⚠️ factor_quant %s 跳过：%s", o.summary(), errMsg)
+			rep.Results = append(rep.Results, fqResult{Order: o, Err: errMsg})
+			continue
+		}
 		// A direction flip was sized using the target side's venue. Refresh the
 		// old side's close price so a long sale still uses the bStock quote.
 		if side := priceSides[o.Symbol]; side != "" && side != o.Side {
 			price, err := sided.PriceForSide(o.Symbol, o.Side)
 			if err != nil {
+				if o.Kind == fqKindClose {
+					failedCloses[o.Symbol] = true
+				}
 				rep.Results = append(rep.Results, fqResult{Order: o, Err: err.Error()})
 				continue
 			}
 			o.Price, o.Notional = price, o.Qty*price
 		}
+		if !firstOrderNotified && bandCfg.OnFirstOrder != nil {
+			firstOrderNotified = true
+			bandCfg.OnFirstOrder()
+		}
 		res := b.Place(o)
+		if o.Kind == fqKindClose && res.Err != "" {
+			failedCloses[o.Symbol] = true
+		}
 		if res.failed() {
 			logger.Warnf("⚠️ factor_quant %s 失败：%s %s", o.summary(), res.Err, res.StopErr)
 		}
@@ -939,11 +1221,20 @@ type fqPlanConfig struct {
 	// venues: the planner sizes against equity/(1+CostRate) so a fully invested
 	// target is still affordable once slippage and fees are paid from cash.
 	CostRate float64
+	// ShouldStop, when non-nil and returning true, aborts remaining orders
+	// cleanly so stopping a live trader does not continue submitting orders.
+	ShouldStop func() bool
+	// OnFirstOrder runs once immediately before submitting the very first
+	// planned order (used to durably claim ownership before live execution).
+	OnFirstOrder func()
 }
 
-// compile-time guard: the crypto broker only ever wraps the paper simulator
-// when built by newFactorQuantBroker (see auto_trader_factor_quant.go).
-var _ fqFuturesTrader = (*paper.PaperFuturesTrader)(nil)
+// compile-time guards: the crypto broker wraps either the paper simulator or
+// (when explicitly opted in via allow_live) live Binance Futures.
+var (
+	_ fqFuturesTrader = (*paper.PaperFuturesTrader)(nil)
+	_ fqFuturesTrader = (*binance.FuturesTrader)(nil)
+)
 
 func fqPrunePeakMaps(peaks, entries, stops map[string]float64, active map[string]bool) {
 	for key := range peaks {

@@ -99,6 +99,9 @@ type FactorQuantConfig struct {
 	// MaxMidSmallExposurePct caps total |weight| of mid_small symbols as a
 	// percentage of equity (0 = disabled; valid (0, 100]).
 	MaxMidSmallExposurePct float64 `json:"max_mid_small_exposure_pct,omitempty"`
+	// AllowLive: crypto only; explicit opt-in to run on a live Binance Futures
+	// account instead of paper. Default false (paper-only).
+	AllowLive bool `json:"allow_live,omitempty"`
 }
 
 const (
@@ -389,6 +392,26 @@ func (f *FactorQuantConfig) Validate() error {
 	}
 	if fqBadFloat(f.MaxMidSmallExposurePct) || f.MaxMidSmallExposurePct < 0 || f.MaxMidSmallExposurePct > 100 {
 		return fmt.Errorf("factor_quant max_mid_small_exposure_pct must be 0 or in (0,100]")
+	}
+	if f.AllowLive {
+		if !f.IsCrypto() {
+			return fmt.Errorf("factor_quant allow_live is only supported for market=crypto")
+		}
+		if f.EffectiveLongStopPct() <= 0 {
+			return fmt.Errorf("factor_quant allow_live requires long_stop_pct > 0")
+		}
+		if shortStop := f.EffectiveShortStopPct(); shortStop <= 0 || shortStop > 0.5 {
+			return fmt.Errorf("factor_quant allow_live requires short_stop_pct in (0, 0.5]")
+		}
+		if f.EffectiveMaxDrawdownPct() <= 0 {
+			return fmt.Errorf("factor_quant allow_live requires max_drawdown_pct > 0")
+		}
+		if f.EffectiveDailyLossPct() <= 0 {
+			return fmt.Errorf("factor_quant allow_live requires daily_loss_pct > 0")
+		}
+		if f.EffectiveLeverage() > 5 {
+			return fmt.Errorf("factor_quant allow_live requires leverage <= 5")
+		}
 	}
 	return nil
 }

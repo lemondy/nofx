@@ -375,6 +375,41 @@ func (s *StockPaperStore) SetProtection(traderID, symbol string, stop, takeProfi
 		Updates(map[string]interface{}{"stop": stop, "take_profit": takeProfit, "updated_at": now.UTC().UnixMilli()}).Error
 }
 
+// SetProtectionSide updates the live stop / take-profit of an OPEN paper
+// position matching side (StockPaperLong or StockPaperShort). When stop > 0
+// and initial_stop is still unset (<= 0), initial_stop is stamped once.
+func (s *StockPaperStore) SetProtectionSide(traderID, symbol, side string, stop, takeProfit float64, now time.Time) error {
+	if side != StockPaperLong && side != StockPaperShort {
+		return fmt.Errorf("invalid paper side %q", side)
+	}
+	if !paperFinite(stop) || !paperFinite(takeProfit) || stop < 0 || takeProfit < 0 {
+		return fmt.Errorf("invalid paper protection (stop=%v takeProfit=%v)", stop, takeProfit)
+	}
+	nowMs := now.UTC().UnixMilli()
+	return retryOnceOnBusy(func() error {
+		return s.db.Transaction(func(tx *gorm.DB) error {
+			var pos StockPaperPosition
+			err := tx.Where("trader_id = ? AND symbol = ? AND status = ?", traderID, symbol, StockPaperOpen).First(&pos).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if pos.EffectiveSide() != side {
+				return nil
+			}
+			if stop > 0 && pos.InitialStop <= 0 {
+				pos.InitialStop = stop
+			}
+			pos.Stop = stop
+			pos.TakeProfit = takeProfit
+			pos.UpdatedAt = nowMs
+			return tx.Save(&pos).Error
+		})
+	})
+}
+
 // ListOpen returns the trader's OPEN paper positions (oldest first).
 func (s *StockPaperStore) ListOpen(traderID string) ([]*StockPaperPosition, error) {
 	var rows []*StockPaperPosition

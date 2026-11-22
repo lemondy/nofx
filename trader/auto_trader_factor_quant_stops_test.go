@@ -2,11 +2,13 @@ package trader
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"nofx/store"
 	"nofx/trader/paper"
 )
 
@@ -350,5 +352,96 @@ func TestFQStopResetsAfterExternalCloseAndFlip(t *testing.T) {
 	out := b.ensureStops()
 	if len(out) != 1 || out[0].Price != 80 {
 		t.Fatalf("old position stop survived flip: %+v", out)
+	}
+}
+
+func TestFQUSPaperStopPersistsAndExposesProtection(t *testing.T) {
+	f := fqUSShortTest(t)
+	off := false
+	cfg := f.at.config.StrategyConfig.FactorQuantConfig
+	cfg.VolAdaptiveStop = &off
+	zeroCost := 0.0
+	cfg.USFeeBps, cfg.USShortFeeBps, cfg.USSlippageBps = &zeroCost, &zeroCost, &zeroCost
+	f.b.feeBps, f.b.shortFeeBps, f.b.slipBps = 0, 0, 0
+
+	// 1. Open LONG via Place -> Stop & InitialStop immediately persisted (200 * 0.80 = 160).
+	resLong := f.b.Place(fqOrder{Symbol: "MSFTBUSDT", Kind: fqKindOpen, Side: fqSideLong, Qty: 2, Price: 400})
+	if !resLong.OK || math.Abs(resLong.StopPrice-320) > 1e-6 {
+		t.Fatalf("long Place stop = %+v, want StopPrice=320", resLong)
+	}
+	// 2. Open SHORT via placeShort -> Stop & InitialStop immediately persisted (perp 100 * 1.20 = 120).
+	resShort := f.b.Place(fqOrder{Symbol: "AAPLBUSDT", Kind: fqKindOpen, Side: fqSideShort, Qty: 3, Price: 100})
+	if !resShort.OK || math.Abs(resShort.StopPrice-120) > 1e-6 {
+		t.Fatalf("short Place stop = %+v, want StopPrice=120", resShort)
+	}
+
+	// Verify DB rows carry both Stop and InitialStop.
+	open, err := f.at.store.StockPaper().ListOpen(f.at.id)
+	if err != nil || len(open) != 2 {
+		t.Fatalf("open rows = %d err=%v", len(open), err)
+	}
+	bySym := map[string]*store.StockPaperPosition{}
+	for _, p := range open {
+		bySym[p.Symbol] = p
+	}
+	if math.Abs(bySym["MSFTBUSDT"].Stop-320) > 1e-6 || math.Abs(bySym["MSFTBUSDT"].InitialStop-320) > 1e-6 {
+		t.Fatalf("MSFT DB stop = (%v, %v), want (320, 320)", bySym["MSFTBUSDT"].Stop, bySym["MSFTBUSDT"].InitialStop)
+	}
+	if math.Abs(bySym["AAPLBUSDT"].Stop-120) > 1e-6 || math.Abs(bySym["AAPLBUSDT"].InitialStop-120) > 1e-6 {
+		t.Fatalf("AAPL DB stop = (%v, %v), want (120, 120)", bySym["AAPLBUSDT"].Stop, bySym["AAPLBUSDT"].InitialStop)
+	}
+
+	// 3. Verify GetPositions exposes protection.sl_price (and omits tp_price so UI doesn't render TP 0).
+	apiPos, err := f.at.GetPositions()
+	if err != nil || len(apiPos) != 2 {
+		t.Fatalf("GetPositions = %d err=%v", len(apiPos), err)
+	}
+	apiBySym := map[string]map[string]interface{}{}
+	for _, p := range apiPos {
+		apiBySym[p["symbol"].(string)] = p
+	}
+	msftProt := apiBySym["MSFTBUSDT"]["protection"].(map[string]interface{})
+	if sl, ok := msftProt["sl_price"].(float64); !ok || math.Abs(sl-320) > 1e-6 {
+		t.Fatalf("MSFT protection = %+v, want sl_price=320", msftProt)
+	}
+	if _, hasTP := msftProt["tp_price"]; hasTP {
+		t.Fatalf("MSFT protection must not set tp_price=0: %+v", msftProt)
+	}
+	aaplProt := apiBySym["AAPLBUSDT"]["protection"].(map[string]interface{})
+	if sl, ok := aaplProt["sl_price"].(float64); !ok || math.Abs(sl-120) > 1e-6 {
+		t.Fatalf("AAPL protection = %+v, want sl_price=120", aaplProt)
+	}
+
+	// 4. Legacy position with Stop=0, InitialStop=0 is backfilled by factorQuantInitStops on startup.
+	if _, _, err := f.at.store.StockPaper().OpenOrAddWithFee(f.at.id, "NOPERPBUSDT", 4, 50, 0, 0, 0, f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.at.factorQuantInitStops(f.b)
+	open, _ = f.at.store.StockPaper().ListOpen(f.at.id)
+	var noperp *store.StockPaperPosition
+	for _, p := range open {
+		if p.Symbol == "NOPERPBUSDT" {
+			noperp = p
+		}
+	}
+	if noperp == nil || math.Abs(noperp.Stop-40) > 1e-6 || math.Abs(noperp.InitialStop-40) > 1e-6 {
+		t.Fatalf("backfilled NOPERPBUSDT stop = %+v, want (40, 40)", noperp)
+	}
+
+	// 5. Disabling long_stop_pct clears persisted stop and omits sl_price in API protection map.
+	zeroStop := 0.0
+	cfg.LongStopPct = &zeroStop
+	f.b.ensureStops()
+	apiPos, err = f.at.GetPositions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range apiPos {
+		if p["symbol"] == "MSFTBUSDT" {
+			prot := p["protection"].(map[string]interface{})
+			if len(prot) != 0 {
+				t.Fatalf("disabled stop left protection = %+v, want empty", prot)
+			}
+		}
 	}
 }

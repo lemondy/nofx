@@ -229,7 +229,7 @@ var uiFetchOpenOrders = uiOpenOrdersFor
 // exchange SL/TP/limit orders concurrently across unique symbols (bounded
 // worker pool) so a trader with N positions pays ~1 RTT instead of N serial RTTs.
 func attachPositionProtectionOrders(traderID string, tr *trader.AutoTrader, positions []map[string]interface{}) {
-	if len(positions) == 0 || (tr != nil && tr.IsStockStrategy()) {
+	if len(positions) == 0 || (tr != nil && (tr.IsStockStrategy() || tr.IsFactorQuantUSStrategy())) {
 		return
 	}
 	seen := make(map[string]struct{}, len(positions))

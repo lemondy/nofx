@@ -33,7 +33,21 @@ test('defaults: crypto market, horizon 3, leverage 3, both stops 0.2', () => {
     drawdown_warn_pct: 0.15,
     max_drawdown_pct: 0.25,
     daily_loss_pct: 0.07,
+    allow_live: false,
   })
+})
+
+test('allow_live toggle is crypto-only and cleared when switching to us', () => {
+  let latest: FactorQuantConfig = defaultFactorQuantConfig
+  render(<Harness onChange={(c) => { latest = c }} />)
+  const checkbox = screen.getByTestId('factor-allow_live') as HTMLInputElement
+  expect(checkbox.checked).toBe(false)
+  fireEvent.click(checkbox)
+  expect(latest.allow_live).toBe(true)
+  fireEvent.click(screen.getByTestId('factor-market-us'))
+  expect(latest.market).toBe('us')
+  expect(latest.allow_live).toBe(false)
+  expect(screen.queryByTestId('factor-allow_live')).toBeNull()
 })
 
 test('renders the intro and the crypto numeric fields', () => {

@@ -161,6 +161,14 @@ const fq = {
     zh: '留空使用默认路径 data/factor_mining/{market}/quant_targets.json；一般无需修改，仅供测试',
     en: 'Empty = default data/factor_mining/{market}/quant_targets.json; testing only',
   },
+  allowLive: {
+    zh: '允许币安合约实盘运行（默认关闭，仅模拟盘）',
+    en: 'Allow live Binance Futures execution (off by default; paper only)',
+  },
+  allowLiveDesc: {
+    zh: '仅加密策略支持：开启后可绑定币安实盘合约子账户并真实下单；请确保子账户为双向持仓模式且余额充足（建议 ≥ 500 USDT 以覆盖完整权重组合）。',
+    en: 'Crypto only: allows binding a live Binance Futures account and placing real orders. Ensure Hedge Mode is enabled and balance is sufficient (recommended ≥ 500 USDT for full portfolio coverage).',
+  },
   defaultHint: { zh: '默认', en: 'Default' },
 }
 
@@ -184,6 +192,7 @@ export const defaultFactorQuantConfig: FactorQuantConfig = {
   drawdown_warn_pct: 0.15,
   max_drawdown_pct: 0.25,
   daily_loss_pct: 0.07,
+  allow_live: false,
 }
 
 export function FactorQuantConfigEditor({
@@ -241,7 +250,7 @@ export function FactorQuantConfigEditor({
       ...MARKET_DEFAULTS[next],
       ...(next === 'crypto'
         ? { us_short_mode: '' as const, us_short_fee_bps: null }
-        : {}),
+        : { allow_live: false }),
     })
   }
 
@@ -438,6 +447,31 @@ export function FactorQuantConfigEditor({
             </label>
           ))}
         </div>
+        {market === 'crypto' && (
+          <label
+            className={cn(
+              'mt-3 flex items-start gap-3 p-3 rounded-lg bg-surface-2 border cursor-pointer',
+              config.allow_live ? 'border-down/60' : 'border-line'
+            )}
+          >
+            <input
+              type="checkbox"
+              data-testid="factor-allow_live"
+              checked={Boolean(config.allow_live)}
+              disabled={disabled}
+              onChange={(e) => updateField('allow_live', e.target.checked)}
+              className="mt-0.5 accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
+            />
+            <div>
+              <span className="block text-sm font-medium text-fg">
+                {ts(fq.allowLive, language)}
+              </span>
+              <p className="text-xs mt-1 text-fg-3">
+                {ts(fq.allowLiveDesc, language)}
+              </p>
+            </div>
+          </label>
+        )}
       </div>
 
       {/* Execution parameters */}

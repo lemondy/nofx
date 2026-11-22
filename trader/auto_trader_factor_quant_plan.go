@@ -128,11 +128,13 @@ const (
 
 // fqPosition is one held position (Qty > 0 whatever the side).
 type fqPosition struct {
-	Symbol string
-	Side   string // fqSideLong | fqSideShort
-	Qty    float64
-	Entry  float64
-	Mark   float64
+	Symbol      string
+	Side        string // fqSideLong | fqSideShort
+	Qty         float64
+	Entry       float64
+	Mark        float64
+	Stop        float64 // active stop-loss level persisted on US paper ledger (0 = none)
+	InitialStop float64 // write-once opening stop-loss anchor (0 = unset)
 }
 
 // fqOrder is one planned market order.
