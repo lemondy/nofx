@@ -150,7 +150,7 @@ class PlaceboAndEngineTests(unittest.TestCase):
         self.assertAlmostEqual(sum(abs(w) for w in candidate.values()), .5)
         self.assertAlmostEqual(sum(abs(w) for w in placebo.values()), .6)
 
-    def test_placebo_pool_matches_serial_deterministically(self):
+    def _synthetic_placebo_context(self):
         p = synthetic_panels()
         splits = [list(p.mask.index[195:203]), list(p.mask.index[208:218])]
         base = ensemble.ensemble_scores(FACTORS, p)
@@ -159,14 +159,32 @@ class PlaceboAndEngineTests(unittest.TestCase):
         frames = mod.frames_from_panels(p)
         carry = mod.ltw._build_crypto_carry(p)
         bts = mod._run_pair(frames, [b["targets"]["B_S20"] for b in bundles], splits, carry)
-        ctx = dict(panels=p, z_base=base, s_ts=h1, frames=frames, carry=carry,
-                   splits=splits, bundles=bundles, columns=sorted(frames), base_returns=mod._returns(bts))
+        return dict(panels=p, z_base=base, s_ts=h1, frames=frames, carry=carry,
+                    splits=splits, bundles=bundles, columns=sorted(frames), base_returns=mod._returns(bts))
+
+    def test_placebo_pool_matches_serial_deterministically(self):
+        import io
+        ctx = self._synthetic_placebo_context()
         serial = mod.placebo_distributions(ctx, 1, 1)
-        parallel = mod.placebo_distributions(ctx, 1, 2)
+        with patch("sys.stderr", new_callable=io.StringIO):
+            parallel = mod.placebo_distributions(ctx, 1, 2)
         self.assertEqual(serial, parallel)
         for values in parallel.values():
             self.assertEqual(len(values), 1)
             self.assertTrue(np.isfinite(values).all())
+
+    def test_batched_placebo_pools_match_serial_across_multiple_batches(self):
+        import io
+        ctx = self._synthetic_placebo_context()
+        serial = mod.placebo_distributions(ctx, placebo_n=3, workers=1)
+        stderr = io.StringIO()
+        with patch.object(mod, "PLACEBO_BATCH_PER_WORKER", 1), patch("sys.stderr", stderr):
+            batched = mod.placebo_distributions(ctx, placebo_n=3, workers=2)
+        self.assertEqual(serial, batched)
+        for arm in mod.ARM_SPECS:
+            self.assertEqual(len(batched[arm]), 3)
+            self.assertTrue(np.isfinite(batched[arm]).all())
+        self.assertIn("[placebo] 6/6 draws done", stderr.getvalue())
 
     def test_h1_placebo_exact_rank_delta_permutation_and_eligibility(self):
         p = synthetic_panels()

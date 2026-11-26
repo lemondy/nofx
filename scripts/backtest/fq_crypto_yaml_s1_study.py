@@ -406,6 +406,9 @@ def _run_placebo_draw(task) -> float:
     return paired_statistics(*rets, *ctx["base_returns"])["mean_delta_raw"]
 
 
+PLACEBO_BATCH_PER_WORKER = 8
+
+
 def placebo_distributions(context, placebo_n, workers) -> dict[str, list[float]]:
     tasks = [(arm, i) for arm in context.get("active_arms", ARM_SPECS) for i in range(placebo_n)]
     result = {arm: [] for arm in ARM_SPECS}
@@ -416,11 +419,19 @@ def placebo_distributions(context, placebo_n, workers) -> dict[str, list[float]]
         values = [_run_placebo_draw(task) for task in tasks]
     else:
         import multiprocessing
-        # Never fork a process containing an initialized native trading engine; recycle workers to bound native memory.
-        with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
-                                 initializer=_init_placebo_worker, initargs=(context,),
-                                 max_tasks_per_child=6) as pool:
-            values = list(pool.map(_run_placebo_draw, tasks))
+        import sys
+        import time
+        values = []
+        batch_size = max(1, workers * PLACEBO_BATCH_PER_WORKER)
+        t0 = time.monotonic()
+        for start in range(0, len(tasks), batch_size):
+            chunk = tasks[start:start + batch_size]
+            # Never fork a process containing an initialized native trading engine; recycle pools per batch to bound native memory without hitting CPython 3.12's max_tasks_per_child deadlock.
+            with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
+                                     initializer=_init_placebo_worker, initargs=(context,)) as pool:
+                values.extend(pool.map(_run_placebo_draw, chunk))
+            print(f"[placebo] {len(values)}/{len(tasks)} draws done ({time.monotonic() - t0:.1f}s)",
+                  file=sys.stderr, flush=True)
     for (arm, _), value in zip(tasks, values):
         result[arm].append(value)
     return result
