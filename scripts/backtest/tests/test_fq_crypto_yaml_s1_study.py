@@ -108,5 +108,100 @@ class RankAndTrancheTests(unittest.TestCase):
         pd.testing.assert_frame_equal(t1.loc[:str(cutoff.date())], t2.loc[:str(cutoff.date())])
 
 
+class PlaceboAndEngineTests(unittest.TestCase):
+    def test_h1_placebo_exact_rank_delta_permutation_and_eligibility(self):
+        p = synthetic_panels()
+        dates = list(p.mask.index[195:205])
+        base = p.fields["close"].pct_change(7).rank(axis=1)
+        h1 = base.copy()
+        for d in dates:
+            ordered = list(base.loc[d].sort_values().index)
+            h1.loc[d, ordered[:2]] = h1.loc[d, ordered[:2]].to_numpy()[::-1]
+        d = dates[0]
+        p.mask.loc[d, p.mask.columns[0]] = False
+        h1.loc[d, p.mask.columns[1]] = np.nan
+        seed = 83
+        vol = p.fields["close"].pct_change(fill_method=None).rolling(30).std(ddof=1)
+        elig = p.mask.loc[d] & np.isfinite(base.loc[d]) & np.isfinite(h1.loc[d]) & vol.loc[d].gt(0)
+        b = base.loc[d, elig].rank(pct=True)
+        h = h1.loc[d, elig].rank(pct=True)
+        expected = b + np.random.default_rng(seed).permutation((h - b).to_numpy())
+        score = mod.h1_placebo_scores(p, base, h1, d, np.random.default_rng(seed))
+        pd.testing.assert_series_equal(score, expected)
+        self.assertEqual(set(score.index), set(b.index))
+        # With all 16 names eligible and the bottom ranks perturbed only locally,
+        # the native short guard does not alter the matched sleeve size.
+        p.mask.loc[d] = True
+        h1.loc[d] = base.loc[d]
+        for seed in range(5):
+            out = mod.generate_h1_placebo_targets(p, base, h1, dates, np.random.default_rng(seed))
+            self.assertEqual(len(out), len(dates[::3]))
+            for _, row in out.iterrows():
+                self.assertEqual(int((row > 0).sum()), 3)
+                self.assertEqual(int((row < 0).sum()), 3)
+                self.assertAlmostEqual(float(row.abs().sum()), .6)
+        pd.testing.assert_frame_equal(
+            mod.generate_h1_placebo_targets(p, base, h1, dates, np.random.default_rng(17)),
+            mod.generate_h1_placebo_targets(p, base, h1, dates, np.random.default_rng(17)))
+
+    def test_h2_placebo_preserves_anchors_counts_and_signed_weight_vectors(self):
+        dates = list(pd.date_range("2025-01-01", periods=9))
+        daily = {d: {"A": .1, "B": .07, "C": -.08, "D": -.09} for d in dates}
+        eligible = {d: list("ABCDEFGHIJK") for d in dates}
+        anchor = set(dates[2::3])  # Warmup days are non-anchors, too.
+        original = copy.deepcopy(daily)
+        out = mod.generate_h2_placebo_daily_targets(daily, eligible, anchor, np.random.default_rng(7))
+        self.assertEqual(daily, original)
+        for d in dates:
+            self.assertEqual(sorted(out[d].values()), sorted(daily[d].values()))
+            self.assertEqual(len(out[d]), 4)
+            if d in anchor:
+                self.assertEqual(out[d], daily[d])
+        self.assertTrue(any(out[d] != daily[d] for d in dates if d not in anchor))
+        self.assertEqual(out, mod.generate_h2_placebo_daily_targets(
+            daily, eligible, anchor, np.random.default_rng(7)))
+        with self.assertRaises(ValueError):
+            mod.generate_h2_placebo_daily_targets(daily, {d: ["A"] for d in dates},
+                                                 anchor, np.random.default_rng(7))
+
+    def test_nautilus_end_to_end_three_books(self):
+        p = synthetic_panels()
+        dates = list(p.mask.index[194:214])
+        base = ensemble.ensemble_scores(FACTORS, p)
+        h1 = mod.compute_ts_own_rank_scores(FACTORS, p)
+        bundle = mod.build_split_targets(p, base, h1, dates)
+        frames = mod.frames_from_panels(p)
+        carry = mod.ltw._build_crypto_carry(p)
+        for name in ("B_S20", "H1", "H2"):
+            with self.subTest(name=name):
+                targets = bundle["targets"][name]
+                self.assertFalse(targets.empty)
+                self.assertFalse(targets.isna().any().any())
+                result = mod.run_split(frames, targets, dates, carry)
+                self.assertEqual(result["engine"], "nautilus_trader")
+                self.assertEqual(len(result["equity"]), len(dates))
+                self.assertTrue(np.isfinite(result["equity"]).all())
+                self.assertGreater(result["equity"].min(), 0)
+                self.assertGreater(result["fill_count"], 0)
+                self.assertGreater(result["commission"], 0)
+                for key in ("total_return", "sharpe", "sortino", "calmar", "max_drawdown"):
+                    self.assertTrue(np.isfinite(result["metrics"][key]))
+        self.assertEqual(mod.nt_engine.nt_version(), "1.222.0")
+
+    def test_pair_statistics_daily_weekly_and_nw3(self):
+        dates = pd.date_range("2025-01-01", periods=56, tz="UTC")
+        values = np.random.default_rng(3).normal(.001, .002, 56)
+        v, h = pd.Series(values[:28], index=dates[:28]), pd.Series(values[28:], index=dates[28:])
+        got = mod.paired_statistics(v, h, v * 0., h * 0.)
+        self.assertAlmostEqual(got["z_stat"], values.mean() / (values.std(ddof=1) / np.sqrt(56)))
+        weekly = mod.incremental_filter.weekly_statistics(list(zip(dates.to_pydatetime(), values)))
+        self.assertAlmostEqual(got["z_week"], values.mean() / weekly["se"])
+        nw = mod.ltw.newey_west_ols(values, np.ones((56, 1)), lags=3)
+        self.assertAlmostEqual(got["z_nw3"], nw["t"][0])
+        self.assertAlmostEqual(got["mean_delta_daily_bps"], values.mean() * 1e4)
+        with self.assertRaises(ValueError):
+            mod.paired_statistics(v, h, v.iloc[1:], h * 0.)
+
+
 if __name__ == "__main__":
     unittest.main()
