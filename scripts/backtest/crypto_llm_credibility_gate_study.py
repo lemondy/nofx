@@ -279,11 +279,18 @@ def write_study_ledger(result: dict) -> dict:
     if result["n"] < 100 or result["mask_coverage_error"] > 0.05:
         raise ValueError("Ledger writes require n >= 100 and mask_coverage_error <= 0.05")
 
+    compact = {k: v for k, v in result.items() if k != "trade_evaluations"}
+    if isinstance(compact.get("bar_source"), dict) and isinstance(compact["bar_source"].get("counts"), dict):
+        compact["bar_source"] = {
+            **{k: v for k, v in compact["bar_source"].items() if k != "counts"},
+            "symbol_count": len(compact["bar_source"]["counts"]),
+        }
+
     def build(k_now, _previous):
         if k_now != PLANNED_K:
             raise ValueError(f"Frozen K mismatch: expected {PLANNED_K}, got {k_now}")
-        verdict = incremental_filter.decide_verdict(result, k=k_now)
-        return {**result, "verdict": verdict, "actual_ledger_K": k_now}
+        verdict = incremental_filter.decide_verdict(compact, k=k_now)
+        return {**compact, "verdict": verdict, "actual_ledger_K": k_now}
 
     return evolution_ledger.append_event(LEDGER, "crypto_llm", build)
 
@@ -333,7 +340,10 @@ def run_study(*, db_path: Path = DEFAULT_DB, placebo_n: int = PLACEBO_N,
               "queue_note": incremental_filter.QUEUE_NOTE, "ledger_written": False}
     if write_ledger:
         result["ledger_written"] = True
-        result = write_study_ledger(result)
+        appended = write_study_ledger(result)
+        for key in ("K", "actual_ledger_K", "counts_toward_k", "recorded_at", "verdict"):
+            if key in appended:
+                result[key] = appended[key]
     return result
 
 
