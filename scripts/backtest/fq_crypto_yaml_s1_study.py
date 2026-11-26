@@ -399,7 +399,11 @@ def _run_placebo_draw(task) -> float:
                 columns=ctx["columns"], fill_value=0.)
         targets.append(target)
     pair = _run_pair(ctx["frames"], targets, ctx["splits"], ctx["carry"])
-    return paired_statistics(*_returns(pair), *ctx["base_returns"])["mean_delta_raw"]
+    rets = _returns(pair)
+    del pair, targets
+    import gc
+    gc.collect()
+    return paired_statistics(*rets, *ctx["base_returns"])["mean_delta_raw"]
 
 
 def placebo_distributions(context, placebo_n, workers) -> dict[str, list[float]]:
@@ -412,9 +416,10 @@ def placebo_distributions(context, placebo_n, workers) -> dict[str, list[float]]
         values = [_run_placebo_draw(task) for task in tasks]
     else:
         import multiprocessing
-        # Never fork a process containing an initialized native trading engine.
+        # Never fork a process containing an initialized native trading engine; recycle workers to bound native memory.
         with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
-                                 initializer=_init_placebo_worker, initargs=(context,)) as pool:
+                                 initializer=_init_placebo_worker, initargs=(context,),
+                                 max_tasks_per_child=6) as pool:
             values = list(pool.map(_run_placebo_draw, tasks))
     for (arm, _), value in zip(tasks, values):
         result[arm].append(value)
