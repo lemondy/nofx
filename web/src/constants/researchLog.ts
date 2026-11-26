@@ -30,6 +30,34 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'crypto-yaml-corpus-s1-2026-11-26',
+    date: '2026-11-26',
+    title: '4,214 篇外部 YAML 语料分诊与加密货币双轨（fq_crypto K=17/18 + crypto_llm K=12）S1 检验',
+    domain: '加密货币 | fq_crypto & crypto_llm | YAML 语料分诊 / S1',
+    verdict: 'none',
+    verdictText:
+      '4,214 YAML 盘点完毕 | 三项正交 S1 均 fail（H1 z=+0.546 / placebo 15.5%; H2 z=-0.468 / placebo 48.5%; H3 z=+0.180 / placebo 42.1%）| 失败零污染不改生产代码',
+    idea: '对 NAS 外部论文管线产出的 4,214 份策略 YAML 进行全量可复现性筛选与去重（122 份洁净加密货币纯 OHLCV/资金费策略中筛选 108 份新颖候选；1,388 份洁净美股候选保留不动以保护在跑 fq_us S2 对照组 B_base vs B_volscale），严格零前瞻冻结三项正交单因子 S1 预注册：fq_crypto H1（K=17，ssrn/7301919 自身历史 364d TS-Rank 混合）、fq_crypto H2（K=18，ssrn/7115197 三日等权重叠仓）、crypto_llm H3（K=12，ssrn/7270348 严格闭合 1h 线量价操纵可信度 P20 闸门）。',
+    bullets: [
+      'S0 全库分诊（4,214 份 YAML）：100% 含显式规则，检出 122 份仅依赖交易所 OHLCV + 资金费率的加密货币策略（108 份未与现有账本重复）与 1,388 份洁净美股策略（本轮不启动，避免干扰 12-01 启动的 fq_us S2）。',
+      'fq_crypto H1（K=17，TS-Rank w=364, min_history=182，NautilusTrader 1.222.0 537 日 / 79 周）：基线 B_S20 合计 -21.17%（Sharpe -0.542, MaxDD -40.72%, Funding $9,211），H1 合计 -6.46%（Sharpe -0.155, MaxDD -24.17%, Funding $2,923），配对增量 +2.84 bps/日（val -1.56 / holdout +11.71 bps/日），z_stat=+0.546 / z_week=+0.493 / z_nw3=+0.543（远低于 z_17=2.974）。200 次匹配秩差置换安慰剂均值高达 +5.19 bps/日（中位 +5.11 bps），H1 仅排第 15.5% 分位，说明表面减亏源自稀释原高资金费拥挤 Leg 与排除次新币而非真实时序排名 Alpha；在 ALL4_live_paper（-20.47% vs -14.22%）与 ALL4_minus_vol_adaptive（-24.65% vs -8.54%）叠加下均明显跑输 B_S20，判 fail。',
+      'fq_crypto H2（K=18，三日重叠 Tranches，零自由参数）：合计 -26.14%（Sharpe -0.709, MaxDD -37.96%），成交笔数从 4,705 暴增至 15,086（3.2 倍），止损从 255 升至 407 次，配对增量 -1.19 bps/日（z_stat=-0.468 / z_week=-0.445 vs z_18=2.991），200 次安慰剂分位 48.5%，判 fail。Phase 0/1/2 三相位均值 -26.15%（Sharpe -0.729, 极差 10.60pp）几乎与 H2 -26.14% 重合，证明叠仓只去除了起始锚点离散度而无净 Alpha。',
+      'crypto_llm H3（K=12，P20 量价可信度入场闸门，NAS binance_um 1h 覆盖率 100.0% / 0 缺失，n=666）：剔除 128 笔（19.22%），总 R 变动 -2.97R；all_avg_r=+0.0444R → kept +0.0495R（被拒均 R +0.0232R，95% CI [-0.1651, +0.2114]），配对增量 +0.0051R（dev +0.0319R / holdout -0.0178R），z=+0.180（vs z_12=2.865），2,000 次安慰剂分位 42.1%，判 fail。分样本 mac-nofx（n=242, z=+0.933, placebo 91.2%, +6.70R）与 pooled_6_paper（n=424, z=-1.774, placebo 4.15%, -9.66R，被拒单均值 +0.1401R）呈反向分化，不足以推广。',
+    ],
+    table: {
+      head: ['假设 / Track', 'K', '变化类型', '收益 / R 对比', '配对增量 / z 值', '安慰剂分位', '结论'],
+      rows: [
+        ['H1 自排名 TS-Rank (fq_crypto)', '17', 'E', '-6.46% vs -21.17% (Sharpe -0.155 vs -0.542)', '+2.84 bps/d, z=+0.546 (z_w=+0.493)', '15.5% (n=200)', 'fail'],
+        ['H2 三日重叠 Tranche (fq_crypto)', '18', 'C', '-26.14% vs -21.17% (Sharpe -0.709 vs -0.542)', '-1.19 bps/d, z=-0.468 (z_w=-0.445)', '48.5% (n=200)', 'fail'],
+        ['H3 P20 操纵可信度闸门 (crypto_llm)', '12', 'B', '+0.0495R vs +0.0444R (n=666, -2.97R)', '+0.0051R, z=+0.180 (z_12=2.865)', '42.1% (n=2000)', 'fail'],
+      ],
+    },
+    conclusion:
+      'K=17/18（fq_crypto）与 K=12（crypto_llm）全部诚实记录至 data/evolution/ledger.jsonl 并判 fail。三项研究严格止步于 S1，零代码接入生产或模拟盘系统，现有线上配置、data/data.db 与 fq_us S2 对照组完全不动。洁净加密货币 YAML 库其余高优先独立线索（如 ssrn/7115459 崩溃态风险管理时序动量、ssrn/7157403 HRP 组合去噪）留待后续独立预注册评估。',
+    source:
+      'docs/research/2026-11-26-yaml-corpus-triage.md | docs/research/2026-11-26-fq-crypto-yaml-s1-report.md | docs/research/2026-11-26-crypto-llm-credibility-gate-s1-report.md',
+  },
+  {
     id: 'fq-us-stop-exit-s1',
     date: '2026-11-21',
     title: 'fq_us 单仓止损口径（K=14 无止损 / K=15 ±30% 宽止损）与出场开关 S1 检验',

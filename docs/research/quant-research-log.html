@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-21。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-26。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -70,6 +70,29 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <div id="log">
+
+<div class="day">2026-11-26</div>
+
+<article data-v="no" data-id="crypto-yaml-corpus-s1-2026-11-26">
+<h2>4,214 篇外部 YAML 语料分诊与加密货币双轨（<code>fq_crypto</code> K=17/18 + <code>crypto_llm</code> K=12）S1 检验 <span class="tag t-no">三项正交 S1 均 fail（H1 z=+0.546 / 15.5%; H2 z=-0.468 / 48.5%; H3 z=+0.180 / 42.1%）</span><span class="dom">加密货币 | fq_crypto &amp; crypto_llm | YAML 语料分诊 / S1</span></h2>
+<p class="k">思路：对 NAS 外部论文管线产出的 4,214 份策略 YAML 进行全量可复现性筛选与去重（122 份洁净加密货币纯 OHLCV/资金费策略中筛选 108 份新颖候选；1,388 份洁净美股候选保留不动以保护在跑 <code>fq_us</code> S2 对照组 <code>B_base vs B_volscale</code>），零前瞻冻结三项正交单因子 S1 预注册：<code>fq_crypto</code> H1（K=17，<code>ssrn/7301919</code> 364d TS-Rank）、<code>fq_crypto</code> H2（K=18，<code>ssrn/7115197</code> 三日重叠仓）、<code>crypto_llm</code> H3（K=12，<code>ssrn/7270348</code> 闭合 1h 线可信度 P20 闸门）。</p>
+<ul>
+<li><b>S0 全库分诊</b>：4,214 份 YAML 100% 含显式规则；筛出 <b>122</b> 份洁净加密货币纯 OHLCV+资金费策略（<b>108</b> 份非重复）与 <b>1,388</b> 份非重复洁净美股策略（留待本轮 <code>fq_us</code> S2 结束后开启）。</li>
+<li><b><code>fq_crypto</code> H1（K=17，TS-Rank w=364 / min_history=182，NT 1.222.0 537 天）</b>：基线 <code>B_S20</code> 合计 -21.17%（Sharpe -0.542, MaxDD -40.72%, Funding $9,211），H1 -6.46%（Sharpe -0.155, MaxDD -24.17%, Funding $2,923），配对差 <code>+2.84 bps/日</code>（<code>val -1.56 / holdout +11.71</code>），<code>z=+0.546</code> / <code>z_week=+0.493</code>（vs <code>z_17=2.974</code>）。但 200 次匹配置换安慰剂均值达 <b>+5.19 bps/日</b>，H1 仅处 <b>15.5% 分位</b>；且在 <code>ALL4_live_paper</code>（-20.47% vs -14.22%）与 <code>ALL4_minus_vol_adaptive</code>（-24.65% vs -8.54%）叠加下均跑输基线，判 <b>fail</b>。</li>
+<li><b><code>fq_crypto</code> H2（K=18，三日重叠 Tranches）</b>：合计 -26.14%（Sharpe -0.709, MaxDD -37.96%），成交笔数增至 3.2 倍（15,086 vs 4,705），止损升至 407 次，配对差 <code>-1.19 bps/日</code>，<code>z=-0.468</code> / <code>z_week=-0.445</code>，安慰剂分位 <b>48.5%</b>，判 <b>fail</b>。Phase 0/1/2 三相位均值 -26.15%（Sharpe -0.729, 极差 10.60pp）几乎与 H2 重合，说明叠仓仅去除起始锚点分散度而无净 Alpha。</li>
+<li><b><code>crypto_llm</code> H3（K=12，P20 量价可信度入场闸门，NAS 1h 覆盖 100.0%，n=666）</b>：拒掉 128 笔（19.22%），总 R 净降 -2.97R；<code>all_avg_r=+0.0444R → kept +0.0495R</code>（被拒 +0.0232R, 95% CI [-0.1651, +0.2114]），配对差 <code>+0.0051R</code>（<code>dev +0.0319R / holdout -0.0178R</code>），<code>z=+0.180</code>（vs <code>z_12=2.865</code>），2,000 次安慰剂分位 <b>42.1%</b>，判 <b>fail</b>（<code>mac-nofx</code> n=242 正效应 +6.70R 与 <code>pooled_6_paper</code> n=424 负效应 -9.66R 相抵）。</li>
+</ul>
+<table>
+<thead><tr><th>假设 / Track</th><th>K</th><th>类型</th><th>收益 / R 对比</th><th>配对增量 / z 值</th><th>安慰剂分位</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td>H1 自排名 TS-Rank (<code>fq_crypto</code>)</td><td>17</td><td>E</td><td>-6.46% vs -21.17% (Sharpe -0.155)</td><td>+2.84 bps/d, z=+0.546 (z_w=+0.493)</td><td>15.5% (n=200)</td><td>fail</td></tr>
+<tr><td>H2 三日重叠 Tranche (<code>fq_crypto</code>)</td><td>18</td><td>C</td><td>-26.14% vs -21.17% (Sharpe -0.709)</td><td>-1.19 bps/d, z=-0.468 (z_w=-0.445)</td><td>48.5% (n=200)</td><td>fail</td></tr>
+<tr><td>H3 P20 可信度闸门 (<code>crypto_llm</code>)</td><td>12</td><td>B</td><td>+0.0495R vs +0.0444R (n=666, -2.97R)</td><td>+0.0051R, z=+0.180 (z_12=2.865)</td><td>42.1% (n=2000)</td><td>fail</td></tr>
+</tbody>
+</table>
+<p><b>结论：</b>三项假设均已诚实写入 <code>data/evolution/ledger.jsonl</code> 判 <code>fail</code>，按门槛严格零代码落地、不改任何线上配置与 <code>data/data.db</code>。洁净加密 YAML 库后续正交线索（<code>ssrn/7115459</code> 崩溃态风险管理动量、<code>ssrn/7157403</code> HRP 去噪平价）待独立预注册检验。</p>
+<p class="src">来源：<code>docs/research/2026-11-26-yaml-corpus-triage.md</code> | <code>docs/research/2026-11-26-fq-crypto-yaml-s1-report.md</code> | <code>docs/research/2026-11-26-crypto-llm-credibility-gate-s1-report.md</code></p>
+</article>
 
 <div class="day">2026-11-21</div>
 
