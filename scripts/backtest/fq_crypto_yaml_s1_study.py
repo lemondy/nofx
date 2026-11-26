@@ -2,6 +2,8 @@
 
 All executions use nt_engine (NautilusTrader + QuantStats); importing this
 module performs no data access. CLI ledger writes are opt-in and sequential.
+CLI exits 1 for invalid primary backtests and 2 for the frozen split-metric
+escalation; the complete JSON report is still emitted before either exit.
 """
 from __future__ import annotations
 
@@ -43,6 +45,9 @@ ARM_SPECS = {
     "H1": (17, "E", "fq-crypto-yaml-ts-own-rank-v1"),
     "H2": (18, "C", "fq-crypto-yaml-overlapping-tranche-h3-v1"),
 }
+FROZEN_SNAPSHOT = dict(start="2019-09-08", end="2026-11-24", days=2635, symbols=100,
+                       windows={"val": ["2025-05-29", "2026-05-23", 360],
+                                "holdout": ["2026-05-29", "2026-11-23", 179]})
 
 
 def verify_prereg() -> bytes:
@@ -174,6 +179,11 @@ def h1_placebo_scores(panels_obj, z_base, s_ts, date, rng, *, vol30=None) -> pd.
 
 
 def generate_h1_placebo_targets(panels_obj, z_base, s_ts, dates, rng) -> pd.DataFrame:
+    """Exact §4.1 rank perturbation through the unmodified native target rule.
+
+    The native short guards may change realized counts/gross between draws;
+    post-filter exposure matching would change the frozen experiment.
+    """
     rows = {}
     vol = _vol30(panels_obj)
     for d in dates[::HORIZON]:
@@ -189,6 +199,7 @@ def generate_h2_placebo_daily_targets(daily_targets_by_date, eligible_syms, anch
 
     A single without-replacement sample for both sleeves guarantees that no
     replacement name can appear on both the long and short side of a tranche.
+    Weight/count preservation applies per tranche, before cross-day netting.
     """
     anchors = {_naive(d) for d in anchor_set}
     pools = {_naive(d): list(s) for d, s in eligible_syms.items()}
@@ -249,8 +260,11 @@ def run_split(frames, targets, dates, carry, *, risk_overlay=None) -> dict:
         raise ValueError("Empty evaluation split")
     overlay = risk_overlay if risk_overlay is not None else nt_engine.PortfolioRiskOverlay(
         long_stop_pct=STOP_PCT, short_stop_pct=STOP_PCT)
-    return squeeze._run_nt_with_overlay(
+    result = squeeze._run_nt_with_overlay(
         frames, targets, eval_start=dates[0], eval_end=dates[-1], carry=carry, risk_overlay=overlay)
+    if not result["equity"].index.equals(pd.DatetimeIndex([_utc(d) for d in dates])):
+        raise ValueError("Backtest did not produce every expected evaluation date")
+    return result
 
 
 def paired_statistics(r_cand_val, r_cand_ho, r_base_val, r_base_ho) -> dict:
@@ -276,3 +290,325 @@ def paired_statistics(r_cand_val, r_cand_ho, r_base_val, r_base_ho) -> dict:
                 z_stat=mean / se if se > 0 else 0.,
                 z_week=mean / wse if wse is not None and wse > 0 else None,
                 z_nw3=nw_z if math.isfinite(nw_z) else None, weekly=weekly)
+
+
+def load_frozen_factors(root=None) -> list[dict]:
+    root = Path(root) if root is not None else REPO / "data/factor_mining/crypto"
+    docs = {}
+    for filename, expected in ARTIFACT_SHA256.items():
+        raw = (root / filename).read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != expected:
+            raise ValueError(f"Frozen factor artifact SHA-256 mismatch: {filename}: {digest} != {expected}")
+        docs[filename] = json.loads(raw)
+    ids = docs["ensemble.json"]["horizons"]["3"]["factor_ids"]
+    # IDs can be reused across horizons: filter BEFORE constructing the lookup.
+    lookup = {f["id"]: f for f in docs["zoo.json"]["factors"] if f["horizon"] == HORIZON}
+    if not ids or any(fid not in lookup for fid in ids):
+        raise ValueError("Frozen h=3 ensemble contains missing factors")
+    return [{key: lookup[fid][key] for key in ("id", "horizon", "expr", "direction")} for fid in ids]
+
+
+def _returns(pair) -> list[pd.Series]:
+    result = []
+    for bt in pair:
+        equity = bt["equity"]
+        if bt.get("bankrupt") or len(equity) < 2 or not np.isfinite(equity).all() or (equity <= 0).any():
+            raise ValueError("Invalid/bankrupt portfolio equity")
+        result.append(equity.pct_change(fill_method=None).dropna())
+    return result
+
+
+def _summary(pair) -> dict:
+    result = squeeze._summarize_pair(*pair)
+    returns = pd.concat(_returns(pair))
+    combined = nt_engine.compute_metrics((1. + returns).cumprod() * INITIAL_CAPITAL,
+                                         periods_per_year=365, initial_capital=INITIAL_CAPITAL)
+    for label, bt in zip(("val", "holdout"), pair):
+        result[label].update(sortino=bt["metrics"]["sortino"], calmar=bt["metrics"]["calmar"],
+                             turnover=bt["turnover"])
+    result["combined"].update(sortino=combined["sortino"],
+                                total_turnover=sum(bt["turnover"] for bt in pair))
+    return result
+
+
+def _run_pair(frames, targets, splits, carry, overlays=None) -> list[dict]:
+    return [run_split(frames, target, dates, carry,
+                      risk_overlay=overlays[i] if overlays is not None else None)
+            for i, (target, dates) in enumerate(zip(targets, splits))]
+
+
+def needs_replan(paired) -> bool:
+    week = paired.get("z_week")
+    return paired.get("z_stat", 0.) >= 1. and week is not None and week < 1.
+
+
+def evaluate_arm(arm, candidate_pair, base_pair, candidate_targets, base_targets, placebo_deltas) -> dict:
+    k = ARM_SPECS[arm][0]
+    pct = None
+    result = dict(planned_k=k, z_k=incremental_filter.z_threshold(k), counts_toward_k=False,
+                  verdict="invalid", paired={}, candidate=None, requires_replan=False,
+                  placebo=dict(n=len(placebo_deltas), percentile=None, mean_deltas=placebo_deltas))
+    if all(c.equals(b) for c, b in zip(candidate_targets, base_targets)):
+        result["invalid_reason"] = "candidate_targets_identical_to_baseline"
+        return result
+    if candidate_pair is None or base_pair is None:
+        result["invalid_reason"] = "data_or_backtest_failed"
+        return result
+    try:
+        cand_r, base_r = _returns(candidate_pair), _returns(base_pair)
+        paired = paired_statistics(*cand_r, *base_r)
+        if not all(math.isfinite(d) for d in placebo_deltas):
+            raise ValueError("Nonfinite placebo outcome")
+        if placebo_deltas:
+            pct = sum(d < paired["mean_delta_raw"] for d in placebo_deltas) / len(placebo_deltas)
+        paired["placebo_pct"] = pct
+        result.update(paired=paired, candidate=_summary(candidate_pair), counts_toward_k=True,
+                      requires_replan=needs_replan(paired), placebo_pct=pct)
+        result["placebo"]["percentile"] = pct
+        result["verdict"] = ltw._compute_s1_verdict(
+            z_stat=paired["z_stat"], z_k=result["z_k"], val_delta=paired["val_delta_raw"],
+            ho_delta=paired["ho_delta_raw"], placebo_pct=pct, placebo_n=len(placebo_deltas),
+            min_placebo_n=MIN_PLACEBO_DRAWS)
+    except (ValueError, KeyError) as exc:
+        result.update(verdict="invalid", counts_toward_k=False, invalid_reason=str(exc))
+    return result
+
+
+_PLACEBO_CONTEXT: dict[str, Any] = {}
+
+
+def _init_placebo_worker(context) -> None:
+    global _PLACEBO_CONTEXT
+    _PLACEBO_CONTEXT = context
+
+
+def _run_placebo_draw(task) -> float:
+    arm, draw = task
+    ctx = _PLACEBO_CONTEXT
+    rng = np.random.default_rng((SEED_H1 if arm == "H1" else SEED_H2) + draw)
+    targets = []
+    for bundle in ctx["bundles"]:
+        dates = bundle["dates"]
+        if arm == "H1":
+            target = generate_h1_placebo_targets(ctx["panels"], ctx["z_base"], ctx["s_ts"], dates, rng)
+        else:
+            randomized = generate_h2_placebo_daily_targets(
+                bundle["base_daily"]["weights"], bundle["eligible"], set(dates[::HORIZON]), rng)
+            target = build_overlapping_tranche_targets(randomized, dates).reindex(
+                columns=ctx["columns"], fill_value=0.)
+        targets.append(target)
+    pair = _run_pair(ctx["frames"], targets, ctx["splits"], ctx["carry"])
+    return paired_statistics(*_returns(pair), *ctx["base_returns"])["mean_delta_raw"]
+
+
+def placebo_distributions(context, placebo_n, workers) -> dict[str, list[float]]:
+    tasks = [(arm, i) for arm in context.get("active_arms", ARM_SPECS) for i in range(placebo_n)]
+    result = {arm: [] for arm in ARM_SPECS}
+    if not tasks:
+        return result
+    if workers == 1:
+        _init_placebo_worker(context)
+        values = [_run_placebo_draw(task) for task in tasks]
+    else:
+        import multiprocessing
+        # Never fork a process containing an initialized native trading engine.
+        with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
+                                 initializer=_init_placebo_worker, initargs=(context,)) as pool:
+            values = list(pool.map(_run_placebo_draw, tasks))
+    for (arm, _), value in zip(tasks, values):
+        result[arm].append(value)
+    return result
+
+
+def _diagnostics(panels_obj, z_base, s_ts, frames, splits, carry, bundles, primary) -> dict:
+    phases = {"0": _summary(primary["B_S20"])}
+    for phase in (1, 2):
+        targets = [_anchor_targets(b["base_daily"], b["dates"], sorted(frames), phase) for b in bundles]
+        phases[str(phase)] = _summary(_run_pair(frames, targets, splits, carry))
+    phase_stats = {}
+    for field in ("total_return", "sharpe", "max_drawdown", "total_commission",
+                  "total_funding", "total_turnover", "total_fills"):
+        values = [s["combined"][field] for s in phases.values()]
+        phase_stats[field] = dict(mean=float(np.mean(values)), spread=float(max(values) - min(values)))
+    regimes = squeeze.compute_btc_regimes(frames["BTCUSDT"])
+    vol, atr = squeeze.precompute_causal_vol_atr(frames)
+    tilted = [build_split_targets(panels_obj, z_base, s_ts, dates, regimes=regimes) for dates in splits]
+    overlays = {}
+    for name, adaptive in (("ALL4_live_paper", True), ("ALL4_minus_vol_adaptive", False)):
+        summaries = {}
+        for arm in ("B_S20", "H1", "H2"):
+            risks = []
+            for b in tilted:
+                meta = b["h1_daily"] if arm == "H1" else b["base_daily"]
+                risks.append(nt_engine.PortfolioRiskOverlay(
+                    long_stop_pct=STOP_PCT, short_stop_pct=STOP_PCT, horizon=HORIZON,
+                    vol_adaptive_stop=adaptive, drawdown_scale=True, rolling_exit=True,
+                    daily_pct={d.date(): w for d, w in meta["pct"].items()},
+                    daily_targets={d.date(): w for d, w in meta["weights"].items()},
+                    daily_excluded={d.date(): w for d, w in meta["excluded"].items()},
+                    vol30=vol if adaptive else {}, atr14=atr if adaptive else {}))
+            summaries[arm] = _summary(_run_pair(frames, [b["targets"][arm] for b in tilted], splits, carry, risks))
+        overlays[name] = summaries
+    return dict(counts_toward_k=False, anchor_phases=dict(
+        phases=phases, phase_mean_spread=phase_stats, H2=_summary(primary["H2"])), overlays=overlays)
+
+
+def _nas_parity(frames, splits, bundles, carry) -> dict:
+    cap = pd.Timestamp("2026-11-17")
+    nas, _ = ltw._fetch_nas_crypto_frames(sorted(frames), start="2020-01-01", end="2026-11-18")
+    missing = sorted(set(frames) - set(nas))
+    if missing:
+        return dict(enabled=True, counts_toward_k=False, status="invalid", missing_symbols=missing)
+    cap = min(cap, _naive(max(f.index.max() for f in nas.values())) - dt.timedelta(days=1))
+    dates = [[d for d in s if d <= cap] for s in splits]
+    if any(len(s) < 2 for s in dates):
+        return dict(enabled=True, counts_toward_k=False, status="invalid", reason="insufficient_capped_dates")
+    books = {}
+    for arm in ("B_S20", "H1", "H2"):
+        targets = [b["targets"][arm].loc[:_utc(cap)] for b in bundles]
+        books[arm] = {label: _summary(_run_pair(source, targets, dates, carry))
+                      for label, source in (("local", frames), ("nas", nas))}
+    return dict(enabled=True, counts_toward_k=False, status="ok", decision_cap=str(cap.date()),
+                signal_source="frozen local panel; execution-price parity only", books=books)
+
+
+def write_ledger_results(result) -> list[dict]:
+    arms = result["arms"]
+    # An invalid H1 consumes no K; the fixed K=18 H2 cannot follow it. Reject
+    # both writes up front rather than leaving a knowingly incomplete pair.
+    if any(arms[a]["verdict"] == "invalid" or arms[a]["placebo"]["n"] < MIN_PLACEBO_DRAWS for a in ARM_SPECS):
+        raise ValueError("Sequential K=17/18 ledger writes require both valid arms and >=200 placebos each")
+    rows = []
+    for arm, (planned, change, idea) in ARM_SPECS.items():
+        info = arms[arm]
+        paired = info["paired"]
+
+        def build(k_now, _previous):
+            if k_now != planned:
+                raise ValueError(f"Expected fq_crypto next_k={planned}, got {k_now}")
+            return dict(stage="S1", change_type=change, idea_id=idea,
+                        baseline_version="ls_invvol_protected_v1_s20", verdict=info["verdict"],
+                        preregistered_K=planned, planned_arm_K=planned, actual_ledger_K=k_now,
+                        delta=paired["mean_delta_raw"], z=paired["z_stat"], daily_z=paired["z_stat"],
+                        z_week=paired["z_week"], z_nw3=paired["z_nw3"], n_days=paired["n_days"],
+                        z_threshold=incremental_filter.z_threshold(planned),
+                        val_delta=paired["val_delta_raw"], holdout_delta=paired["ho_delta_raw"],
+                        placebo_pct=info["placebo"]["percentile"], placebo_n=info["placebo"]["n"],
+                        requires_replan=info["requires_replan"],
+                        combined_sharpe_base=result["baseline"]["combined"]["sharpe"],
+                        combined_sharpe_cand=info["candidate"]["combined"]["sharpe"],
+                        combined_maxdd_base=result["baseline"]["combined"]["max_drawdown"],
+                        combined_maxdd_cand=info["candidate"]["combined"]["max_drawdown"],
+                        prereg_path=str(PREREG.relative_to(REPO)), prereg_sha256=PREREG_SHA256,
+                        engine=f"nautilus_trader {nt_engine.nt_version()}")
+
+        rows.append(evolution_ledger.append_event(LEDGER, "fq_crypto", build))
+    return rows
+
+
+def run_study(*, placebo_n=200, workers=6, write_ledger=False, nas_parity=False) -> dict:
+    verify_prereg()
+    if placebo_n < 0 or workers < 1:
+        raise ValueError("placebo_n must be nonnegative and workers must be positive")
+    if write_ledger and placebo_n < MIN_PLACEBO_DRAWS:
+        raise ValueError(f"Formal S1 ledger write requires placebo_n >= {MIN_PLACEBO_DRAWS}")
+    panels_obj = panel.load_panels("crypto", tier="all")
+    factors = load_frozen_factors()
+    frames = frames_from_panels(panels_obj)
+    carry = ltw._build_crypto_carry(panels_obj)
+    masks = panel.make_splits(panels_obj.mask.index, h=HORIZON, windows=panels_obj.windows)
+    val_dates = list(panels_obj.mask.index[masks["val"]])
+    max_decision_naive = panels_obj.mask.index.max() - dt.timedelta(days=1)
+    ho_dates = [d for d in panels_obj.mask.index[masks["holdout"]] if d <= max_decision_naive]
+    splits = [val_dates, ho_dates]
+    if any(len(s) < 2 for s in splits):
+        raise ValueError("Both evaluation splits require at least two decision dates")
+    windows = {label: [str(dates[0].date()), str(dates[-1].date()), len(dates)]
+               for label, dates in zip(("val", "holdout"), splits)}
+    snapshot = dict(start=str(panels_obj.mask.index.min().date()), end=str(panels_obj.mask.index.max().date()),
+                    days=len(panels_obj.mask), symbols=panels_obj.mask.shape[1], windows=windows)
+    if snapshot != FROZEN_SNAPSHOT:
+        raise ValueError(f"Frozen snapshot differs from preregistration: {snapshot} != {FROZEN_SNAPSHOT}")
+    z_base = ensemble.ensemble_scores(factors, panels_obj)
+    s_ts = compute_ts_own_rank_scores(factors, panels_obj)
+    bundles = [build_split_targets(panels_obj, z_base, s_ts, dates) for dates in splits]
+    primary, errors = {}, {}
+    for arm in ("B_S20", "H1", "H2"):
+        try:
+            primary[arm] = _run_pair(frames, [b["targets"][arm] for b in bundles], splits, carry)
+            _returns(primary[arm])
+        except Exception as exc:
+            # A failed native run is evidence of invalidity, never a zero return.
+            primary[arm] = None
+            errors[arm] = f"{type(exc).__name__}: {exc}"
+    base_targets = [b["targets"]["B_S20"] for b in bundles]
+    placebos = {arm: [] for arm in ARM_SPECS}
+    if primary["B_S20"] is not None:
+        context = dict(panels=panels_obj, z_base=z_base, s_ts=s_ts, frames=frames, carry=carry,
+                       splits=splits, columns=sorted(frames), bundles=bundles,
+                       base_returns=_returns(primary["B_S20"]), active_arms=[arm for arm in ARM_SPECS
+                       if primary[arm] is not None and not all(
+                           b["targets"][arm].equals(b["targets"]["B_S20"]) for b in bundles)])
+        try:
+            placebos = placebo_distributions(context, placebo_n, workers)
+        except Exception as exc:
+            for arm in context["active_arms"]:
+                primary[arm] = None
+                errors[arm] = f"Placebo failed: {type(exc).__name__}: {exc}"
+    arms = {arm: evaluate_arm(arm, primary[arm], primary["B_S20"],
+                             [b["targets"][arm] for b in bundles], base_targets, placebos[arm])
+            for arm in ARM_SPECS}
+    diagnostics = dict(counts_toward_k=False, status="invalid", reason="primary_backtest_failed")
+    if all(pair is not None for pair in primary.values()):
+        try:
+            diagnostics = _diagnostics(panels_obj, z_base, s_ts, frames, splits, carry, bundles, primary)
+        except Exception as exc:
+            diagnostics = dict(counts_toward_k=False, status="invalid", reason=f"{type(exc).__name__}: {exc}")
+    parity = dict(enabled=False)
+    if nas_parity:
+        try:
+            parity = _nas_parity(frames, splits, bundles, carry)
+        except Exception as exc:
+            parity = dict(enabled=True, counts_toward_k=False, status="invalid", reason=f"{type(exc).__name__}: {exc}")
+    result = dict(prereg_sha256=PREREG_SHA256, factor_artifact_sha256=ARTIFACT_SHA256,
+                  factor_ids=[f["id"] for f in factors], engine=f"nautilus_trader {nt_engine.nt_version()}",
+                  data_source="local panel.load_panels(crypto, tier=all)",
+                  data_snapshot=snapshot, windows=windows,
+                  parameters=dict(window=364, min_history=182, horizon=HORIZON, stop_pct=STOP_PCT,
+                                  seed_h1=SEED_H1, seed_h2=SEED_H2, placebo_n=placebo_n,
+                                  execution="next_open", commission=COMMISSION, slippage=SLIPPAGE,
+                                  initial_capital=INITIAL_CAPITAL, periods_per_year=365, rf=0.),
+                  baseline=_summary(primary["B_S20"]) if primary["B_S20"] is not None else None,
+                  arms=arms, backtest_errors=errors,
+                  requires_replan=any(info["requires_replan"] for info in arms.values()),
+                  diagnostics=diagnostics, nas_parity=parity)
+    if write_ledger:
+        result["ledger_rows"] = write_ledger_results(result)
+    return result
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--placebo-n", type=int, default=200)
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--write-ledger", action="store_true")
+    parser.add_argument("--nas-parity", action="store_true")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    result = run_study(placebo_n=args.placebo_n, workers=args.workers,
+                       write_ledger=args.write_ledger, nas_parity=args.nas_parity)
+    output = json.dumps(evolution_ledger.json_safe(result), indent=2, ensure_ascii=False, allow_nan=False)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(output + "\n", encoding="utf-8")
+    print(output)
+    if any(info.get("verdict") == "invalid" for info in result.get("arms", {}).values()):
+        return 1
+    if result.get("requires_replan"):
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

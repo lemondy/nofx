@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -29,8 +30,34 @@ def synthetic_panels(n=220, symbols=16):
     return panel.Panels(fields, close.notna(), windows=dict(train=175, val=22, holdout=13))
 
 
+def snapshot_signature(p):
+    split = panel.make_splits(p.mask.index, h=3, windows=p.windows)
+    windows = {}
+    for name in ("val", "holdout"):
+        dates = list(p.mask.index[split[name]])
+        if name == "holdout":
+            dates = [d for d in dates if d <= p.mask.index.max() - dt.timedelta(days=1)]
+        windows[name] = [str(dates[0].date()), str(dates[-1].date()), len(dates)]
+    return dict(start=str(p.mask.index.min().date()), end=str(p.mask.index.max().date()),
+                days=len(p.mask), symbols=p.mask.shape[1], windows=windows)
+
+
 FACTORS = [dict(id="a", horizon=3, expr="$close", direction=-1),
            dict(id="b", horizon=3, expr="$close / Ref($close, 7)", direction=-1)]
+
+
+def setUpModule():
+    # QuantStats 0.0.86 emits this NumPy compatibility warning per metric call.
+    # Keep unittest errors and every other warning visible.
+    global _warning_context
+    _warning_context = warnings.catch_warnings()
+    _warning_context.__enter__()
+    warnings.filterwarnings("ignore", message="The 'generic' unit for NumPy timedelta is deprecated.*",
+                            category=DeprecationWarning)
+
+
+def tearDownModule():
+    _warning_context.__exit__(None, None, None)
 
 
 class RankAndTrancheTests(unittest.TestCase):
@@ -109,6 +136,38 @@ class RankAndTrancheTests(unittest.TestCase):
 
 
 class PlaceboAndEngineTests(unittest.TestCase):
+    def test_h1_native_short_guard_can_change_realized_exposure(self):
+        # §4.1 freezes the permutation and the native rule, not post-filter
+        # exposure. This fixed example catches accidental exposure rematching.
+        p = synthetic_panels()
+        base = ensemble.ensemble_scores(FACTORS, p)
+        h1 = mod.compute_ts_own_rank_scores(FACTORS, p)
+        d = p.mask.index[195]
+        candidate = mod._target_from_scores(p, h1.loc[d], d)["weights"]
+        randomized = mod.h1_placebo_scores(p, base, h1, d, np.random.default_rng(0))
+        placebo = mod._target_from_scores(p, randomized, d)["weights"]
+        self.assertEqual((len(candidate), len(placebo)), (5, 6))
+        self.assertAlmostEqual(sum(abs(w) for w in candidate.values()), .5)
+        self.assertAlmostEqual(sum(abs(w) for w in placebo.values()), .6)
+
+    def test_placebo_pool_matches_serial_deterministically(self):
+        p = synthetic_panels()
+        splits = [list(p.mask.index[195:203]), list(p.mask.index[208:218])]
+        base = ensemble.ensemble_scores(FACTORS, p)
+        h1 = mod.compute_ts_own_rank_scores(FACTORS, p)
+        bundles = [mod.build_split_targets(p, base, h1, dates) for dates in splits]
+        frames = mod.frames_from_panels(p)
+        carry = mod.ltw._build_crypto_carry(p)
+        bts = mod._run_pair(frames, [b["targets"]["B_S20"] for b in bundles], splits, carry)
+        ctx = dict(panels=p, z_base=base, s_ts=h1, frames=frames, carry=carry,
+                   splits=splits, bundles=bundles, columns=sorted(frames), base_returns=mod._returns(bts))
+        serial = mod.placebo_distributions(ctx, 1, 1)
+        parallel = mod.placebo_distributions(ctx, 1, 2)
+        self.assertEqual(serial, parallel)
+        for values in parallel.values():
+            self.assertEqual(len(values), 1)
+            self.assertTrue(np.isfinite(values).all())
+
     def test_h1_placebo_exact_rank_delta_permutation_and_eligibility(self):
         p = synthetic_panels()
         dates = list(p.mask.index[195:205])
@@ -187,6 +246,8 @@ class PlaceboAndEngineTests(unittest.TestCase):
                 for key in ("total_return", "sharpe", "sortino", "calmar", "max_drawdown"):
                     self.assertTrue(np.isfinite(result["metrics"][key]))
         self.assertEqual(mod.nt_engine.nt_version(), "1.222.0")
+        import importlib.metadata
+        self.assertEqual(importlib.metadata.version("quantstats"), "0.0.86")
 
     def test_pair_statistics_daily_weekly_and_nw3(self):
         dates = pd.date_range("2025-01-01", periods=56, tz="UTC")
@@ -201,6 +262,162 @@ class PlaceboAndEngineTests(unittest.TestCase):
         self.assertAlmostEqual(got["mean_delta_daily_bps"], values.mean() * 1e4)
         with self.assertRaises(ValueError):
             mod.paired_statistics(v, h, v.iloc[1:], h * 0.)
+
+
+class StudyAndGovernanceTests(unittest.TestCase):
+    def test_nas_parity_uses_only_mocked_source_and_reports_missing_symbols(self):
+        p = synthetic_panels()
+        base = ensemble.ensemble_scores(FACTORS, p)
+        h1 = mod.compute_ts_own_rank_scores(FACTORS, p)
+        splits = [list(p.mask.index[195:203]), list(p.mask.index[208:218])]
+        bundles = [mod.build_split_targets(p, base, h1, dates) for dates in splits]
+        frames = mod.frames_from_panels(p)
+        carry = mod.ltw._build_crypto_carry(p)
+        with patch.object(mod.ltw, "_fetch_nas_crypto_frames", return_value=(frames, pd.DataFrame())):
+            got = mod._nas_parity(frames, splits, bundles, carry)
+        self.assertEqual(got["status"], "ok")
+        self.assertFalse(got["counts_toward_k"])
+        for book in got["books"].values():
+            self.assertEqual(book["local"], book["nas"])
+        with patch.object(mod.ltw, "_fetch_nas_crypto_frames", return_value=({}, pd.DataFrame())):
+            self.assertEqual(mod._nas_parity(frames, splits, bundles, carry)["status"], "invalid")
+
+    def test_native_failure_is_invalid_and_cannot_be_written(self):
+        p = synthetic_panels()
+        with patch.object(mod.panel, "load_panels", return_value=p), \
+                patch.object(mod, "FROZEN_SNAPSHOT", snapshot_signature(p)), \
+                patch.object(mod, "load_frozen_factors", return_value=FACTORS), \
+                patch.object(mod.nt_engine, "run_portfolio", side_effect=RuntimeError("engine failed")), \
+                patch.object(mod.evolution_ledger, "append_event", side_effect=AssertionError("ledger forbidden")):
+            got = mod.run_study(placebo_n=0, workers=1)
+        for arm in got["arms"].values():
+            self.assertEqual(arm["verdict"], "invalid")
+            self.assertFalse(arm["counts_toward_k"])
+        self.assertIn("engine failed", str(got["backtest_errors"]))
+
+    def test_frozen_factor_loader_selects_h3_and_rejects_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zoo = {"factors": FACTORS + [dict(FACTORS[0], horizon=7, expr="$open")]}
+            documents = {"zoo.json": zoo, "ensemble.json": {"horizons": {"3": {"factor_ids": ["a", "b"]}}}}
+            hashes = {}
+            import json
+            for name, doc in documents.items():
+                raw = json.dumps(doc).encode()
+                (root / name).write_bytes(raw)
+                hashes[name] = hashlib.sha256(raw).hexdigest()
+            with patch.object(mod, "ARTIFACT_SHA256", hashes):
+                self.assertEqual(mod.load_frozen_factors(root), FACTORS)
+                (root / "zoo.json").write_text("changed")
+                with self.assertRaises(ValueError):
+                    mod.load_frozen_factors(root)
+
+    def test_synthetic_run_study_and_default_off_nas(self):
+        p = synthetic_panels()
+        original = mod.nt_engine.run_portfolio
+        with patch.object(mod.panel, "load_panels", return_value=p), \
+                patch.object(mod, "FROZEN_SNAPSHOT", snapshot_signature(p)), \
+                patch.object(mod, "load_frozen_factors", return_value=FACTORS), \
+                patch.object(mod.ltw, "_fetch_nas_crypto_frames", side_effect=AssertionError("NAS forbidden")), \
+                patch.object(mod.nt_engine, "run_portfolio", wraps=original) as native:
+            result = mod.run_study(placebo_n=1, workers=1)
+        self.assertEqual(result["prereg_sha256"], mod.PREREG_SHA256)
+        self.assertFalse(result["nas_parity"]["enabled"])
+        self.assertEqual(result["windows"]["holdout"][1], str(p.mask.index[-2].date()))
+        self.assertEqual(set(result["arms"]), {"H1", "H2"})
+        self.assertEqual(set(result["diagnostics"]["anchor_phases"]["phases"]), {"0", "1", "2"})
+        self.assertEqual(set(result["diagnostics"]["overlays"]), {"ALL4_live_paper", "ALL4_minus_vol_adaptive"})
+        for arm, k in (("H1", 17), ("H2", 18)):
+            self.assertEqual(result["arms"][arm]["planned_k"], k)
+            self.assertEqual(result["arms"][arm]["placebo"]["n"], 1)
+            for name in ("z_stat", "z_week", "z_nw3", "mean_delta_daily_bps", "val_delta_daily_bps", "ho_delta_daily_bps"):
+                self.assertIn(name, result["arms"][arm]["paired"])
+        for call in native.call_args_list:
+            opts = call.kwargs
+            self.assertEqual((opts["market"], opts["initial_capital"], opts["execution"]),
+                             ("crypto", 100000., "next_open"))
+            self.assertEqual((opts["commission"], opts["slippage"], opts["periods_per_year"]), (.0005, .0003, 365))
+            self.assertEqual(opts["risk_overlay"].long_stop_pct, .2)
+            self.assertEqual(opts["risk_overlay"].short_stop_pct, .2)
+
+    def test_snapshot_drift_rejected_before_backtesting(self):
+        with patch.object(mod.panel, "load_panels", return_value=synthetic_panels()), \
+                patch.object(mod, "load_frozen_factors", return_value=FACTORS), \
+                patch.object(mod.nt_engine, "run_portfolio", side_effect=AssertionError("backtest forbidden")):
+            with self.assertRaisesRegex(ValueError, "Frozen snapshot"):
+                mod.run_study(placebo_n=0, workers=1)
+
+    def test_entry_sha_check_precedes_any_data_access_and_budget_guard(self):
+        with patch.object(mod, "verify_prereg", side_effect=ValueError("tampered")), \
+                patch.object(mod.panel, "load_panels", side_effect=AssertionError("data accessed")):
+            with self.assertRaisesRegex(ValueError, "tampered"):
+                mod.run_study()
+        with self.assertRaises(ValueError):
+            mod.run_study(placebo_n=199, write_ledger=True)
+
+    def test_invalid_identical_targets_and_split_metric_escalation(self):
+        p = synthetic_panels()
+        dates = list(p.mask.index[194:214])
+        bundle = mod.build_split_targets(p, ensemble.ensemble_scores(FACTORS, p),
+                                         mod.compute_ts_own_rank_scores(FACTORS, p), dates)
+        targets = [bundle["targets"]["B_S20"]] * 2
+        invalid = mod.evaluate_arm("H1", None, None, targets, targets, [])
+        self.assertEqual(invalid["verdict"], "invalid")
+        self.assertFalse(invalid["counts_toward_k"])
+        self.assertTrue(mod.needs_replan(dict(z_stat=1.1, z_week=.9)))
+        self.assertFalse(mod.needs_replan(dict(z_stat=.9, z_week=.1)))
+
+    def test_sequential_ledger_records_exact_k_and_statistics(self):
+        import json
+        paired = dict(z_stat=1.2, z_week=1.1, z_nw3=1.05, mean_delta_raw=.001,
+                      val_delta_raw=.002, ho_delta_raw=.0005, n_days=50)
+        result = {"arms": {arm: dict(verdict="screen_pass", counts_toward_k=True,
+                    paired=paired, placebo=dict(n=200, percentile=.95), requires_replan=False,
+                    candidate={"combined": dict(sharpe=1., max_drawdown=-.1)}) for arm in ("H1", "H2")},
+                  "baseline": {"combined": dict(sharpe=.5, max_drawdown=-.2)}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.jsonl"
+            path.write_text("".join(json.dumps(dict(track="fq_crypto", stage="S1", verdict="fail")) + "\n" for _ in range(16)))
+            with patch.object(mod, "LEDGER", path):
+                written = mod.write_ledger_results(result)
+            self.assertEqual([r["K"] for r in written], [17, 18])
+            self.assertEqual([r["change_type"] for r in written], ["E", "C"])
+            self.assertEqual([r["preregistered_K"] for r in written], [17, 18])
+            self.assertEqual([r["idea_id"] for r in written], [mod.ARM_SPECS[a][2] for a in ("H1", "H2")])
+            for row in written:
+                self.assertEqual(row["z_week"], paired["z_week"])
+                self.assertEqual(row["daily_z"], paired["z_stat"])
+                self.assertEqual(row["stage"], "S1")
+            before = path.read_bytes()
+            with patch.object(mod, "LEDGER", path), self.assertRaises(ValueError):
+                mod.write_ledger_results(result)
+            self.assertEqual(path.read_bytes(), before)
+            bad = copy.deepcopy(result)
+            bad["arms"]["H2"]["verdict"] = "invalid"
+            with patch.object(mod, "LEDGER", path), self.assertRaises(ValueError):
+                mod.write_ledger_results(bad)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_cli_defaults_and_flags(self):
+        import io
+        import json
+        with patch.object(mod, "run_study", return_value={"ok": True}) as run, \
+                patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(mod.main([]), 0)
+            run.assert_called_once_with(placebo_n=200, workers=6, write_ledger=False, nas_parity=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "out.json"
+            with patch.object(mod, "run_study", return_value={"ok": True}) as run, \
+                    patch("sys.stdout", new_callable=io.StringIO):
+                mod.main(["--placebo-n", "3", "--workers", "1", "--nas-parity", "--out", str(dest)])
+            self.assertEqual(json.loads(dest.read_text()), {"ok": True})
+            self.assertTrue(run.call_args.kwargs["nas_parity"])
+        with patch.object(mod, "run_study", return_value={"requires_replan": True}), \
+                patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(mod.main([]), 2)
+        with patch.object(mod, "run_study", return_value={"arms": {"H1": {"verdict": "invalid"}}}), \
+                patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(mod.main([]), 1)
 
 
 if __name__ == "__main__":
