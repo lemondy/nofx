@@ -1144,6 +1144,12 @@ class _PortfolioTargetStrategy(Strategy):
         )
 
 
+_BAR_INTERVAL_SPECS: dict[str, tuple[str, int, int, dict[str, int]]] = {
+    "1d": ("1-DAY-LAST-EXTERNAL", 23 * 3600 + 59 * 60 + 58, 23 * 3600 + 59 * 60 + 59, {"crypto": 365, "us": 252}),
+    "1h": ("1-HOUR-LAST-EXTERNAL", 59 * 60 + 58, 59 * 60 + 59, {"crypto": 8760, "us": 252 * 7}),
+}
+
+
 class PortfolioEngineSession:
     """Reusable NautilusTrader BacktestEngine session over fixed market data.
 
@@ -1157,6 +1163,7 @@ class PortfolioEngineSession:
         frames: dict[str, pd.DataFrame],
         *,
         market: str = "crypto",
+        bar_interval: str = "1d",
         initial_capital: float = DEFAULT_CAPITAL,
         execution: str = "next_open",
         commission: float = 0.0005,
@@ -1167,6 +1174,8 @@ class PortfolioEngineSession:
         periods_per_year: int | None = None,
         log_level: str = "ERROR",
     ) -> None:
+        if bar_interval not in _BAR_INTERVAL_SPECS:
+            raise ValueError(f"Unsupported bar_interval: {bar_interval}")
         if execution not in ("next_open", "close"):
             raise ValueError(f"Unsupported execution mode: {execution}")
         if not frames:
@@ -1176,13 +1185,16 @@ class PortfolioEngineSession:
         if commission < 0 or slippage < 0:
             raise ValueError("commission and slippage must be non-negative")
 
+        bar_spec_suffix, bar_sec, mark_sec, default_ppy_map = _BAR_INTERVAL_SPECS[bar_interval]
         self.market = market
+        self.bar_interval = bar_interval
         self.initial_capital = float(initial_capital)
         self.execution = execution
         self.currency = USDT if market == "crypto" else USD
         venue_name = "BINANCE" if market == "crypto" else "EQUITY"
         self.venue = Venue(venue_name)
-        self.ppy = periods_per_year or (365 if market == "crypto" else 252)
+        default_ppy = default_ppy_map.get(market, default_ppy_map["us"])
+        self.ppy = periods_per_year or default_ppy
 
         self.modules: list[SimulationModule] = []
         if carry is not None and carry.market != "none":
@@ -1220,8 +1232,8 @@ class PortfolioEngineSession:
             reject_stop_orders=False,
         )
 
-        self.bar_offset_ns = (23 * 3600 + 59 * 60 + 58) * 1_000_000_000 if execution == "next_open" else 0
-        close_mark_offset_ns = (23 * 3600 + 59 * 60 + 59) * 1_000_000_000 if execution == "next_open" else 0
+        self.bar_offset_ns = bar_sec * 1_000_000_000 if execution == "next_open" else 0
+        close_mark_offset_ns = mark_sec * 1_000_000_000 if execution == "next_open" else 0
 
         self.instruments: dict[str, Instrument] = {}
         self.bar_types: dict[str, BarType] = {}
@@ -1262,7 +1274,7 @@ class PortfolioEngineSession:
             self.engine.add_instrument(inst)
             self.instruments[sym] = inst
 
-            bt = BarType.from_str(f"{sym}.{venue_name}-1-DAY-LAST-EXTERNAL")
+            bt = BarType.from_str(f"{sym}.{venue_name}-{bar_spec_suffix}")
             self.bar_types[sym] = bt
 
             bar_df = df.copy()
@@ -1374,7 +1386,12 @@ class PortfolioEngineSession:
         self.engine.run()
         self._has_run = True
 
-        eq_index = pd.DatetimeIndex([t.normalize() if self.execution == "next_open" else t for t, _ in strat.equity_curve])
+        if self.execution == "next_open":
+            eq_index = pd.DatetimeIndex(
+                [t.floor("1h") if self.bar_interval == "1h" else t.normalize() for t, _ in strat.equity_curve]
+            )
+        else:
+            eq_index = pd.DatetimeIndex([t for t, _ in strat.equity_curve])
         eq_series = pd.Series([v for _, v in strat.equity_curve], index=eq_index, dtype=float)
         eq_series = eq_series[~eq_series.index.duplicated(keep="last")].sort_index()
 
@@ -1440,6 +1457,7 @@ def run_portfolio(
     targets: pd.DataFrame,
     *,
     market: str = "crypto",
+    bar_interval: str = "1d",
     initial_capital: float = DEFAULT_CAPITAL,
     execution: str = "next_open",  # 'next_open' | 'close'
     commission: float = 0.0005,
@@ -1461,6 +1479,8 @@ def run_portfolio(
         DataFrame indexed by bar timestamp (matching ``frames`` close dates), columns = symbols,
         values = signed target portfolio weights (fraction of current equity, e.g. ``+0.10`` / ``-0.10``).
         Only rebalance rows (or every date) need to be present; omitted dates keep prior positions.
+    bar_interval:
+        ``'1d'`` (daily bars, default) or ``'1h'`` (hourly bars).
     execution:
         ``'next_open'`` submits target at bar ``t`` close and fills at bar ``t+1`` open ± slippage;
         ``'close'`` fills at bar ``t`` close ± slippage.
@@ -1473,6 +1493,7 @@ def run_portfolio(
     with PortfolioEngineSession(
         frames,
         market=market,
+        bar_interval=bar_interval,
         initial_capital=initial_capital,
         execution=execution,
         commission=commission,
