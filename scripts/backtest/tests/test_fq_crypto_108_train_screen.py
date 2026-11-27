@@ -274,7 +274,7 @@ class SyntheticEndToEndTests(unittest.TestCase):
                     patch.object(mod, "TRAIN_END", train_end), \
                     patch.object(mod, "MAX_BAR_DATE", max_bar), \
                     patch.object(mod.panel, "load_panels", return_value=p), \
-                    patch.object(mod.fq_yaml, "load_frozen_factors", return_value=FACTORS), \
+                    patch.object(mod, "load_current_frozen_factors", return_value=FACTORS), \
                     patch.object(mod, "load_or_fetch_nas_1h_train_frames", return_value=f1h):
                 res = mod.run_screen(cache_dir=Path(tmp))
                 out_json.write_text("ok")

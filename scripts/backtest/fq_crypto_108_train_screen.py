@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -57,6 +58,27 @@ TOP20_PRETRAIN_1H = (
     "BNBUSDT", "DOTUSDT", "ZILUSDT", "LINKUSDT", "ETCUSDT",
     "LTCUSDT", "FILUSDT", "CRVUSDT", "AAVEUSDT", "OGNUSDT",
 )
+ARTIFACT_SHA256_20261127 = {
+    "zoo.json": "cf6731c0048bc0560323f19ecd6deee88d832001522c25cd9ef23c47d0b020e2",
+    "ensemble.json": "fa0ba38791ca7b46dbe25ec7dab199ec7879c04f435fb3cdd5afde99c2a17614",
+}
+
+
+def load_current_frozen_factors(root: Path | None = None) -> list[dict[str, Any]]:
+    """Load and SHA-256-verify the live 2026-11-27 crypto h=3 ensemble factors."""
+    base = Path(root) if root is not None else REPO / "data/factor_mining/crypto"
+    docs: dict[str, Any] = {}
+    for filename, expected in ARTIFACT_SHA256_20261127.items():
+        raw = (base / filename).read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != expected:
+            raise ValueError(f"Frozen 2026-11-27 factor artifact SHA-256 mismatch: {filename}: {digest} != {expected}")
+        docs[filename] = json.loads(raw)
+    ids = docs["ensemble.json"]["horizons"]["3"]["factor_ids"]
+    lookup = {f["id"]: f for f in docs["zoo.json"]["factors"] if f["horizon"] == HORIZON}
+    if not ids or any(fid not in lookup for fid in ids):
+        raise ValueError("Frozen 2026-11-27 h=3 ensemble contains missing factors")
+    return [{k: lookup[fid][k] for k in ("id", "horizon", "expr", "direction")} for fid in ids]
 
 
 def _utc(value: Any) -> pd.Timestamp:
@@ -1087,16 +1109,14 @@ def run_screen(
     del raw_panels
     assert train_panels.mask.index.max() <= pd.Timestamp(MAX_BAR_DATE)
 
-    masks = panel.make_splits(train_panels.mask.index, h=HORIZON, windows=train_panels.windows)
-    train_dates = [d for d in train_panels.mask.index[masks["train"]]
-                   if pd.Timestamp(TRAIN_START) <= d <= pd.Timestamp(TRAIN_END)]
-    if len(train_dates) < 400:
-        # Synthetic small tests can supply shorter train ranges inside make_splits.
-        train_dates = [d for d in train_panels.mask.index[masks["train"]] if d <= pd.Timestamp(TRAIN_END)]
+    train_dates = [
+        d for d in train_panels.mask.index
+        if pd.Timestamp(TRAIN_START) <= d <= pd.Timestamp(TRAIN_END)
+    ]
     if len(train_dates) < 30:
         raise ValueError(f"Insufficient train dates: {len(train_dates)}")
 
-    frozen_factors = factors if factors is not None else fq_yaml.load_frozen_factors()
+    frozen_factors = factors if factors is not None else load_current_frozen_factors()
     frames = fq_yaml.frames_from_panels(train_panels)
     carry = ltw._build_crypto_carry(train_panels)
     z_base = ensemble.ensemble_scores(frozen_factors, train_panels)
@@ -1254,6 +1274,8 @@ def run_screen(
             "val_or_holdout_touched": False,
         },
         "engine": f"nautilus_trader {nt_engine.nt_version()}",
+        "factor_ids": [f["id"] for f in frozen_factors],
+        "artifact_sha256": ARTIFACT_SHA256_20261127,
         "elapsed_sec": round(time.monotonic() - t0, 2),
         "baseline_B_S20": _summarize_daily_bt(bt_base, train_dates, bt_base["start_cap"]),
         "ref_ALL4_minus_vol_adaptive": {
