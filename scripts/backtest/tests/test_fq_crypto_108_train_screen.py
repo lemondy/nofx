@@ -258,6 +258,70 @@ class StrategyMathTests(unittest.TestCase):
         self.assertGreater(mod._eg_adf_tstat(rw), -3.04)
         self.assertLess(mod._kss_tstat(e), -1.92)
 
+    def test_zero_leakage_1h_loader_parses_epoch_ms_and_rejects_date_truncated(self) -> None:
+        import tempfile
+        from unittest import mock
+
+        base_ms = int(pd.Timestamp("2025-05-24 00:00:00", tz="UTC").timestamp() * 1000)
+
+        def _fake_rows(sym: str, **kwargs):
+            self.assertEqual(kwargs.get("fmt"), "market_cache")
+            self.assertEqual(kwargs.get("interval"), "1h")
+            return [
+                [base_ms + h * 3_600_000, 100.0 + h, 101.0 + h, 99.0 + h, 100.5 + h, 10.0, 1005.0]
+                for h in range(48)
+            ]
+
+        class _DummyCli:
+            def __init__(self, cfg):
+                self.cfg = cfg
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td) / "nas_1h.pkl.gz"
+            with (
+                mock.patch.object(mod.nas_klines, "load_config", return_value=object()),
+                mock.patch.object(mod.nas_klines, "ReadOnlyMysqlClient", _DummyCli),
+                mock.patch.object(mod.nas_klines, "fetch_crypto_bars", side_effect=_fake_rows),
+            ):
+                frames = mod.load_or_fetch_nas_1h_train_frames(
+                    ("BTCUSDT", "ETHUSDT"),
+                    cache_path=cache,
+                    start="2025-05-24",
+                    end="2025-05-25",
+                )
+            self.assertEqual(sorted(frames.keys()), ["BTCUSDT", "ETHUSDT"])
+            self.assertEqual(len(frames["BTCUSDT"]), 48)
+            self.assertTrue(frames["BTCUSDT"].index.is_unique)
+            self.assertEqual(
+                frames["BTCUSDT"].index.max(),
+                pd.Timestamp("2025-05-25 23:00:00", tz="UTC"),
+            )
+            self.assertEqual(
+                frames["BTCUSDT"].index[1] - frames["BTCUSDT"].index[0],
+                pd.Timedelta(hours=1),
+            )
+            cached = mod.load_or_fetch_nas_1h_train_frames(
+                ("BTCUSDT", "ETHUSDT"),
+                cache_path=cache,
+                start="2025-05-24",
+                end="2025-05-25",
+            )
+            self.assertEqual(len(cached["ETHUSDT"]), 48)
+
+        bad_idx = pd.to_datetime(["2025-05-24", "2025-05-24"], utc=True)
+        bad_df = pd.DataFrame(
+            {"open": [1.0, 1.0], "high": [1.0, 1.0], "low": [1.0, 1.0], "close": [1.0, 1.0], "volume": [1.0, 1.0]},
+            index=bad_idx,
+        )
+        with self.assertRaises(ValueError):
+            mod._validate_1h_frames({"BTCUSDT": bad_df}, pd.Timestamp("2025-05-25 23:59:59", tz="UTC"))
+
 
 class SyntheticEndToEndTests(unittest.TestCase):
     def test_run_screen_end_to_end_12_trials(self):

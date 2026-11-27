@@ -951,35 +951,62 @@ def fit_best_copula(u1: np.ndarray, u2: np.ndarray) -> tuple[str, int, tuple[flo
     return best[0], best[1], best[2]
 
 
+def _validate_1h_frames(frames: dict[str, pd.DataFrame], max_end_ts: pd.Timestamp) -> None:
+    """Ensure cached or fetched 1h OHLCV frames preserve exact hourly UTC cadence and zero leakage."""
+    if not frames:
+        raise ValueError("1h frames dictionary must be non-empty")
+    for sym, frame in frames.items():
+        if frame.empty:
+            raise ValueError(f"{sym}: 1h frame is empty")
+        if not frame.index.is_unique:
+            raise ValueError(f"{sym}: 1h index contains duplicate timestamps")
+        if not bool((frame.index.minute == 0).all() and (frame.index.second == 0).all()):
+            raise ValueError(f"{sym}: 1h timestamps must lie on top-of-hour boundaries")
+        if len(frame.index) >= 2:
+            diffs = frame.index.to_series().diff().dropna()
+            if diffs.median() != pd.Timedelta(hours=1):
+                raise ValueError(f"{sym}: median 1h step is {diffs.median()}, expected 1h")
+        if frame.index.max() > max_end_ts:
+            raise ValueError(f"{sym}: 1h max bar {frame.index.max()} exceeds {max_end_ts}")
+
+
 def load_or_fetch_nas_1h_train_frames(
     symbols: tuple[str, ...] = TOP20_PRETRAIN_1H, *, cache_path: Path | None = None,
     start: str = BAR_1H_WARMUP_START, end: str = BAR_1H_MAX_END,
 ) -> dict[str, pd.DataFrame]:
     """Fetch strictly <= BAR_1H_MAX_END Binance UM 1h OHLCV frames via nas_klines and cache."""
+    max_end_ts = pd.Timestamp(end + " 23:59:59", tz="UTC")
     if cache_path is not None and cache_path.is_file():
-        with gzip.open(cache_path, "rb") as fh:
-            frames = pickle.load(fh)
-        max_ts = max(f.index.max() for f in frames.values())
-        if max_ts <= pd.Timestamp(end + " 23:59:59", tz="UTC"):
+        try:
+            with gzip.open(cache_path, "rb") as fh:
+                frames = pickle.load(fh)
+            _validate_1h_frames(frames, max_end_ts)
             return frames
+        except (OSError, EOFError, pickle.PickleError, ValueError):
+            pass
 
     cfg = nas_klines.load_config(timeout=60.0)
-    end_ms = int(pd.Timestamp(end + " 23:59:59", tz="UTC").timestamp() * 1000)
-    with nas_klines.ReadOnlyMysqlClient(cfg) as cli:
-        raw_map = nas_klines.bulk_crypto_panel_rows(
-            symbols, start=start, end=end_ms, market="binance_um", interval="1h",
-            closed_only=True, now_ms=end_ms + 3_600_000, client=cli,
-        )
+    end_ms = int(max_end_ts.timestamp() * 1000)
     frames: dict[str, pd.DataFrame] = {}
-    for sym, rows in raw_map.items():
-        if not rows:
-            continue
-        df = pd.DataFrame([r[:6] for r in rows], columns=["date", "open", "high", "low", "close", "volume"])
-        df["date"] = pd.to_datetime(df["date"], utc=True)
-        df = df.set_index("date").sort_index()
-        df = df.loc[:pd.Timestamp(end + " 23:59:59", tz="UTC")].astype(float)
-        if not df.empty:
-            frames[sym] = df
+    with nas_klines.ReadOnlyMysqlClient(cfg) as cli:
+        for sym in symbols:
+            rows = nas_klines.fetch_crypto_bars(
+                sym, interval="1h", start=start, end=end_ms,
+                market="binance_um", closed_only=True,
+                now_ms=end_ms + 3_600_000, fmt="market_cache", client=cli,
+            )
+            if not rows:
+                continue
+            df = pd.DataFrame(
+                [r[:6] for r in rows],
+                columns=["open_ms", "open", "high", "low", "close", "volume"],
+            )
+            df["date"] = pd.to_datetime(df["open_ms"].astype("int64"), unit="ms", utc=True)
+            df = df.drop(columns=["open_ms"]).set_index("date").sort_index()
+            df = df.loc[:max_end_ts].astype(float)
+            if not df.empty:
+                frames[sym] = df
+    _validate_1h_frames(frames, max_end_ts)
     if cache_path is not None and frames:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         with gzip.open(cache_path, "wb") as fh:
@@ -1001,12 +1028,16 @@ def build_c6_1h_targets(
     if "BTCUSDT" not in frames_1h:
         raise ValueError("BTCUSDT 1h frame required for C6")
     closes = pd.DataFrame({s: f["close"] for s, f in frames_1h.items()}).sort_index()
+    if not closes.index.is_unique:
+        raise ValueError("C6 1h close matrix index must have unique timestamps")
     alt_syms = [s for s in sorted(closes.columns) if s != "BTCUSDT"]
     start_ts = _utc(train_dates[0])
     end_ts = _utc(train_dates[-1]) + dt.timedelta(hours=23)
     all_hours = closes.loc[start_ts:end_ts].index
     if len(all_hours) < trading_hours:
         raise ValueError("Insufficient 1h bars inside train window")
+    if (all_hours[1] - all_hours[0]) != pd.Timedelta(hours=1):
+        raise ValueError(f"Expected 1h bar step, got {all_hours[1] - all_hours[0]}")
 
     rows: dict[pd.Timestamp, dict[str, float]] = {}
     active_weeks = 0
