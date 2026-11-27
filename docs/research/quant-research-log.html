@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-26。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-27。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -70,6 +70,29 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <div id="log">
+
+<div class="day">2026-11-27</div>
+
+<article data-v="no" data-id="crypto-108-yaml-s1-2026-11-27">
+<h2>外部洁净加密货币 108 份 YAML 全量深审、<code>train</code> 预筛与 <code>fq_crypto</code> K=19/20 S1 检验 <span class="tag t-no">108/108 完结 | Top-2 S1 均 fail（H1 z=-0.360 / 99.5%; H2 z=-0.200 / 59.5%）</span><span class="dom">加密货币 | fq_crypto | 108 YAML 深审 / train / S1 (K=19, 20)</span></h2>
+<p class="k">思路：完成 NAS 论文库 108 份新颖洁净加密货币 YAML 逐篇深审（筛出 6 份仅依赖 OHLCV + 8h 资金费的可执行策略 C1..C6），严格零接触 <code>val/holdout</code> 在 <code>train</code> 窗口（2022-05-31 .. 2025-05-24，1,090 日 + NAS 26,160h）批量筛选 12 个变体，并冻结预注册（<code>PREREG_SHA256 f1f055c6...</code>）对正交 Top-2 进行正式 S1 验证：<code>fq_crypto</code> K=19（<code>ssrn/7115459</code> Majors-7 30d TSMOM）与 K=20（<code>arxiv/2305.06961</code> 1h BTC-EG Copula 配对）。</p>
+<ul>
+<li><b>Phase A 深审（108/108）</b>：6 篇可执行（C1..C6）；45 篇需链上/盘口/外数，30 篇缺关键公式，15 篇非交易策略，11 篇重复或作者自证失效，1 篇已在 K=12 验证。</li>
+<li><b>Phase B1 <code>train</code> 预筛（12 变体，NT 1.222.0，<code>B_S20</code> [f_25a5a0db, f_0ce8b2ee] -8.12% / SR -0.027）</b>：<code>T03_C1_tsmom30_majors7</code> 获 <b>+57.53%</b>（SR +0.835, MaxDD -32.74%, <code>z_week=+0.940</code>），<code>T11_C6_copula_1h_eg</code>（26,160h）获 <b>+51.07%</b>（日 SR +0.688 / 1h SR +0.933, MaxDD -11.47%, <code>z_week=+0.944</code>）；其余 10 组退化、被支配或亏损（+35.56% 至 -64.29%）。</li>
+<li><b><code>fq_crypto</code> H1（K=19，Majors-7 30d TSMOM + 回撤减半，<code>val+holdout</code> 537 天）</b>：基线 <code>B_S20</code> 合计 +3.45%（Sharpe +0.215, MaxDD -21.10%），H1 合计 -8.37%（Sharpe -0.277, MaxDD -27.05%），配对差 <code>-2.54 bps/日</code>（<code>val -3.43 / ho -0.76</code>），<code>z=-0.360</code> / <code>z_week=-0.345</code>（vs <code>z_19=3.008</code>），50/50 混合 -0.87%（SR +0.006, MaxDD -16.21%），判 <b>fail</b>。200 次循环移位安慰剂均值 <code>-6.20 bps/日</code>（H1 分位 <b>99.5%</b>），且同期静态买入持有 Majors-7 暴跌 <b>-62.26%</b>（减亏 +53.9pp），说明策略能有效管理多头 Beta 风险但跑输市场中性基线。</li>
+<li><b><code>fq_crypto</code> H2（K=20，1h BTC-EG Copula 配对，活跃 28/77 周，对齐 530 天 / 12,768h）</b>：合计 -5.75%（<code>val -12.30% / ho +6.36%</code>，日 SR -0.003 / 1h SR -0.076, MaxDD -35.55%），同日 <code>B_S20</code> 为 +4.87%（SR +0.259），配对差 <code>-1.58 bps/日</code>，<code>z=-0.200</code> / <code>z_week=-0.191</code>（vs <code>z_20=3.023</code>），200 次同活跃周随机配对与方向翻转安慰剂分位 <b>59.5%</b>，判 <b>fail</b>。三腿等权（B_S20 + H1 + H2）虽将 MaxDD 压至 -12.80%（相关性 -0.309 / -0.011 / +0.006），但全期收益跌至 -0.54%（SR +0.028）。</li>
+</ul>
+<table>
+<thead><tr><th>阶段 / 假设</th><th>K</th><th>类型</th><th>收益 / Sharpe / MaxDD</th><th>配对增量 / z 值</th><th>安慰剂分位 (n=200)</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td><code>B_S20</code> 基线 (537d)</td><td>-</td><td>-</td><td>+3.45% / +0.215 / -21.10%</td><td>-</td><td>-</td><td>基线</td></tr>
+<tr><td>H1 Majors-7 TSMOM (<code>fq_crypto</code>)</td><td>19</td><td>E</td><td>-8.37% / -0.277 / -27.05% (50/50 SR +0.006)</td><td>-2.54 bps/d, z=-0.360 (z_w=-0.345)</td><td>99.5% (均值 -6.20 bps/d)</td><td>fail</td></tr>
+<tr><td>H2 1h EG Copula (<code>fq_crypto</code>)</td><td>20</td><td>E</td><td>-5.75% / -0.003 / -35.55% (50/50 SR +0.163)</td><td>-1.58 bps/d, z=-0.200 (z_w=-0.191)</td><td>59.5% (均值 -2.37 bps/d)</td><td>fail</td></tr>
+</tbody>
+</table>
+<p><b>结论：</b><code>K=19/20</code> 均已诚实写入 <code>data/evolution/ledger.jsonl</code> 判 <code>fail</code>，严格零代码落地与零线上改动。108 份洁净加密新颖 YAML 库已完成全部闭环筛查，未发现可超越现有因子基线的增量候选；1,388 份洁净美股 YAML 保留待本轮 <code>fq_us</code> S2 结束后另行评估。</p>
+<p class="src">来源：<code>docs/research/2026-11-27-crypto-108-yaml-deep-audit.md</code> | <code>docs/research/2026-11-27-fq-crypto-108-winners-s1-prereg.md</code> | <code>docs/research/2026-11-27-fq-crypto-108-s1-report.md</code></p>
+</article>
 
 <div class="day">2026-11-26</div>
 

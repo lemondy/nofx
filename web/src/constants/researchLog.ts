@@ -30,6 +30,34 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'crypto-108-yaml-s1-2026-11-27',
+    date: '2026-11-27',
+    title: '外部洁净加密货币 108 份 YAML 全量深审、train 预筛与 fq_crypto K=19/20 S1 检验',
+    domain: '加密货币 | fq_crypto | 108 YAML 深审 / train 预筛 / S1 (K=19, K=20)',
+    verdict: 'none',
+    verdictText:
+      '108/108 深审 + 12 组 train 预筛 | Top-2 S1 均 fail（H1 z=-0.360 / placebo 99.5%; H2 z=-0.200 / placebo 59.5%）| 零生产改动',
+    idea: '完成 NAS 论文库 108 份新颖洁净加密货币 YAML 逐篇深审（筛出 6 份仅依赖 OHLCV + 8h 资金费的可执行策略 C1..C6），在严格零接触 val/holdout 的 train 窗口（2022-05-31 .. 2025-05-24，1,090 日 + NAS 26,160 条 1h K 线）批量预筛 12 个变体，并仅将正交 Top-2 冻结预注册（PREREG_SHA256 f1f055c6...）推进至 val+holdout S1 检验（fq_crypto K=19: C1 Majors-7 30d TSMOM; K=20: C6 1h BTC-EG Copula 配对）。',
+    bullets: [
+      'Phase A 深审（108/108 篇）：仅 6 篇可纯粹用交易所 OHLCV + 资金费复现（ssrn/7115459, arxiv/2303.02613, 1904.00890, 2604.00415, 2408.11739, 2305.06961）；其余 45 篇依赖链上/盘口/外数，30 篇缺关键公式，15 篇非交易策略，11 篇重复或作者自证失效，1 篇已在 K=12 测试。',
+      'Phase B1 train 预筛（12 变体，NT 1.222.0，B_S20 [f_25a5a0db, f_0ce8b2ee] -8.12% / SR -0.027）：T03_C1_tsmom30_majors7 获 +57.53%（SR +0.835, MaxDD -32.74%, zw=+0.940），T11_C6_copula_1h_eg（26,160h）获 +51.07%（日频 SR +0.688 / 小时 SR +0.933, MaxDD -11.47%, zw=+0.944）；T01（98.6% 调仓日固定半仓）与 T02（被 T03 严格支配）剔除，C2/C3/C4/C5 及 KSS 变体全数零收益或负收益（0.00% 至 -64.29%）。',
+      'fq_crypto H1（K=19，Majors-7 30d TSMOM + 回撤减半，val+holdout 537 天）：基线 B_S20 合计 +3.45%（Sharpe +0.215, MaxDD -21.10%），H1 合计 -8.37%（Sharpe -0.277, MaxDD -27.05%），配对日差 -2.54 bps/d（val -3.43 / holdout -0.76），z=-0.360 / z_week=-0.345 / z_nw3=-0.362（vs z_19=3.008），50/50 混合 -0.87%（Sharpe +0.006, MaxDD -16.21%），判 fail。200 次周期循环移位安慰剂均值 -6.20 bps/d（H1 分位 99.5%），且同窗口静态买入持有 Majors-7 暴跌 -62.26%（无止损 -54.02%），证明 H1 在多头 Beta 内部减亏 +53.9pp 但不构成市场中性基线的正向增量。',
+      'fq_crypto H2（K=20，1h BTC-EG Copula 配对，val 16/52 周 + holdout 12/25 周活跃，对齐 530 天 / 12,768 小时）：H2 合计 -5.75%（val -12.30%, holdout +6.36%, 日频 Sharpe -0.003 / 小时 -0.076, MaxDD -35.55%），对照同日期 B_S20 为 +4.87%（Sharpe +0.259），配对日差 -1.58 bps/d（val -1.82 / holdout -1.08），z=-0.200 / z_week=-0.191（vs z_20=3.023），200 次同活跃周随机配对与方向翻转安慰剂分位仅 59.5%，判 fail。三腿等权（B_S20 + H1 + H2）虽将 MaxDD 压至 -12.80%（两两相关 -0.309 / -0.011 / +0.006），但全期收益降为 -0.54%（SR +0.028）。',
+    ],
+    table: {
+      head: ['阶段 / 假设', 'K', '类型', '收益 / Sharpe / MaxDD', '配对增量 / z 值', '安慰剂分位 (n=200)', '结论'],
+      rows: [
+        ['B_S20 基线 (val+ho 537d)', '-', '-', '+3.45% / +0.215 / -21.10%', '-', '-', '基线'],
+        ['H1 Majors-7 TSMOM (fq_crypto)', '19', 'E', '-8.37% / -0.277 / -27.05% (50/50 SR +0.006)', '-2.54 bps/d, z=-0.360 (z_w=-0.345)', '99.5% (均值 -6.20 bps/d)', 'fail'],
+        ['H2 1h EG Copula (fq_crypto)', '20', 'E', '-5.75% / -0.003 / -35.55% (50/50 SR +0.163)', '-1.58 bps/d, z=-0.200 (z_w=-0.191)', '59.5% (均值 -2.37 bps/d)', 'fail'],
+      ],
+    },
+    conclusion:
+      '截至 K=20（fq_crypto），108/108 洁净新颖加密货币策略 YAML 已全部排查并完成闭环检验，无一候选通过增量 S1 门槛，严格零代码落地、不修改任何线上配置、data/data.db 或 fq_us S2 对照组。研究结论诚实归档为：108 份加密 YAML 中没有值得接入当前策略层的候选（1,388 份洁净美股候选保留至 fq_us S2 结束后独立评估）。',
+    source:
+      'docs/research/2026-11-27-crypto-108-yaml-deep-audit.md | docs/research/2026-11-27-fq-crypto-108-winners-s1-prereg.md | docs/research/2026-11-27-fq-crypto-108-s1-report.md',
+  },
+  {
     id: 'crypto-yaml-corpus-s1-2026-11-26',
     date: '2026-11-26',
     title: '4,214 篇外部 YAML 语料分诊与加密货币双轨（fq_crypto K=17/18 + crypto_llm K=12）S1 检验',
