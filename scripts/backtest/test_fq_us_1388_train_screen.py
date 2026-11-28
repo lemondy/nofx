@@ -94,6 +94,17 @@ class TestTrainScreen1388(unittest.TestCase):
         neg_bbm2, _ = ts.compute_bbm_signals(close_mod)
         self.assertAlmostEqual(float(neg_bbm.iloc[30]["U0"]), float(neg_bbm2.iloc[30]["U0"]), places=10)
 
+    def test_cross_sectional_rank_blend_shapes(self) -> None:
+        frames, dates = _make_synth_frames(n_days=50, n_stocks=18)
+        syms = [s for s in frames if s != "SPY"]
+        close_df = pd.DataFrame({s: frames[s]["close"] for s in syms}, index=dates)
+        sig_a = close_df.pct_change(5)
+        sig_b = -close_df.pct_change(1)
+        elig = close_df.notna()
+        blend = ts.build_cross_sectional_rank_blend(sig_a, sig_b, elig)
+        self.assertEqual(blend.shape, close_df.shape)
+        self.assertTrue(blend.iloc[10].notna().all())
+
     def test_convex_portfolio_solvers_satisfy_constraints(self) -> None:
         rng = np.random.default_rng(7)
         mat = rng.normal(0.0005, 0.015, size=(252, 12))

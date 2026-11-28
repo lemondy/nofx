@@ -506,9 +506,9 @@ def build_cross_sectional_rank_blend(sig_a: pd.DataFrame, sig_b: pd.DataFrame, e
     rb = sig_b.where(both_valid).rank(axis=1, pct=True)
     za = ra.sub(ra.mean(axis=1), axis=0).div(ra.std(axis=1, ddof=1).clip(lower=1e-8), axis=0)
     zb = rb.sub(rb.mean(axis=1), axis=0).div(rb.std(axis=1, ddof=1).clip(lower=1e-8), axis=0)
-    cnt_ok = both_valid.sum(axis=1) >= 15
+    cnt_ok = (both_valid.sum(axis=1) >= 15).to_numpy()[:, None]
     blend = 0.5 * za + 0.5 * zb
-    return blend.where(both_valid & cnt_ok[:, None])
+    return blend.where(both_valid & cnt_ok)
 
 
 def compute_spy_regime_maps(spy_frame: pd.DataFrame) -> tuple[dict[dt.date, bool], dict[dt.date, bool]]:
