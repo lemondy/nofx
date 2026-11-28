@@ -140,29 +140,27 @@ def ledoit_wolf_cov(x: np.ndarray) -> np.ndarray:
 
 
 def project_simplex_capped(weights: np.ndarray, target_sum: float = 1.0, max_w: float = 0.10) -> np.ndarray:
-    """Project non-negative weights onto sum(w) = target_sum with 0 <= w_i <= max_w."""
+    """Exact water-filling projection onto sum(w) = target_sum with 0 <= w_i <= max_w."""
     n = len(weights)
     if n == 0:
         return weights
-    eff_cap = max(max_w, target_sum / float(n) + 1e-9)
+    if n * max_w <= target_sum + 1e-12:
+        return np.full(n, target_sum / float(n), dtype=float)
     w = np.maximum(weights.astype(float), 0.0)
-    s = float(w.sum())
-    w = (w / s * target_sum) if s > 1e-12 else np.full(n, target_sum / float(n))
-    for _ in range(25):
-        over = w > eff_cap + 1e-10
-        if not over.any():
-            break
-        w[over] = eff_cap
-        free = ~over
-        rem = target_sum - float(w[over].sum())
+    fixed = np.zeros(n, dtype=bool)
+    for _ in range(n + 1):
+        free = ~fixed
+        rem = target_sum - float(fixed.sum()) * max_w
         if rem <= 1e-12 or not free.any():
             break
         free_sum = float(w[free].sum())
-        if free_sum > 1e-12:
-            w[free] = w[free] * (rem / free_sum)
-        else:
-            w[free] = rem / float(free.sum())
-    return np.maximum(w, 0.0)
+        w[free] = w[free] * (rem / free_sum) if free_sum > 1e-12 else rem / float(free.sum())
+        over = free & (w > max_w + 1e-12)
+        if not over.any():
+            break
+        fixed |= over
+        w[fixed] = max_w
+    return np.clip(w, 0.0, max_w)
 
 
 def solve_drvol0_weights(

@@ -125,6 +125,11 @@ class TestTrainScreen1388(unittest.TestCase):
         self.assertTrue((w_mvo >= -1e-9).all())
         self.assertLessEqual(float(w_mvo.sum()), 1.0 + 1e-6)
 
+        # Boundary check on n=5 equal cap (0.5 / 5 == 0.10)
+        w_eq5 = ts.project_simplex_capped(np.array([5.0, 1.0, 0.5, 0.2, 0.1]), target_sum=0.5, max_w=0.10)
+        self.assertAlmostEqual(float(w_eq5.sum()), 0.5, places=9)
+        self.assertLessEqual(float(w_eq5.max()), 0.10 + 1e-12)
+
     def test_etf_builders_emit_nonzero_causal_targets(self) -> None:
         frames, dates = _make_synth_frames(n_days=620, n_stocks=3)
         etf_map = {"SPY": frames["SPY"], "QQQ": frames["STK01"], "TLT": frames["STK02"], "GLD": frames["STK03"]}
