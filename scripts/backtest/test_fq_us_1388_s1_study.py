@@ -43,6 +43,8 @@ class TestFqUs1388S1Study(unittest.TestCase):
             bad.write_bytes(raw + b"\n# tampered\n")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 s1388.verify_prereg(bad, s1388.PREREG_SHA256)
+        hashes = s1388.vs.guard_hashes(("D1", "D2", "D3"), allow_input_drift=False)[0]
+        self.assertEqual(set(hashes), {"D1", "D2", "D3"})
 
     def test_build_arm_targets_and_matched_placebos_constraints(self) -> None:
         frames, universe, calendar = _make_synth_universe(n_days=340, n_stocks=25)

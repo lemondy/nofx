@@ -501,7 +501,7 @@ def _save_json(path: Path, obj: Any) -> None:
 def run_study(*, stage: str = "all", workers_d3: int = 4, workers_d2: int = 6, write_ledger: bool = False) -> dict[str, Any]:
     """Run staged frozen S1 evaluation and optionally append K=16, 17, 18 ledger rows."""
     verify_prereg()
-    input_hashes, _ = vs.guard_hashes(("D1", "D2", "D3"), allow_input_drift=False)
+    input_hashes = vs.guard_hashes(("D1", "D2", "D3"), allow_input_drift=False)[0]
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     main_cache_path = RUN_DIR / "main_cache.json"
     ckpt_path = RUN_DIR / "placebo_ckpt.json"
