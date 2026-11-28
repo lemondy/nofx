@@ -1117,6 +1117,7 @@ def run_train_screen(*, workers: int = 4) -> dict[str, Any]:
     cs_neg_vol_diff = -close_df.diff(1).rolling(20, min_periods=20).std(ddof=1)
     sigs["decay_lowvol_ret"] = compute_decay_linear_df(cs_neg_vol_ret.rank(axis=1, pct=True), 240)
     sigs["decay_lowvol_diff"] = compute_decay_linear_df(cs_neg_vol_diff.rank(axis=1, pct=True), 240)
+    sigs["decay_neg_price"] = compute_decay_linear_df((-close_df).rank(axis=1, pct=True), 240)
     sigs["decay_mom60"] = compute_decay_linear_df(sigs["mom12_1"].rank(axis=1, pct=True), 60)
     sigs["ema2_compsig"], _ = compute_ema2_compound_sigmoid_df(close_df, n_alpha=20, n_beta=40)
 
@@ -1144,6 +1145,7 @@ def run_train_screen(*, workers: int = 4) -> dict[str, Any]:
         ("H2d_7460480_MomBBM_VS", "mom_plus_negbbm", "volscale_126"),
         ("H3a_7498983_DecayLVret_S20", "decay_lowvol_ret", None),
         ("H3b_7498983_DecayLVdiff_S20", "decay_lowvol_diff", None),
+        ("H3e_NominalLowPrice_Ctrl_S20", "decay_neg_price", None),
         ("H3c_7498983_DecayMom60_S20", "decay_mom60", None),
         ("H3d_7498983_DecayMom60_VS", "decay_mom60", "volscale_126"),
         ("H10a_2101_01006_EMA2CS_S20", "ema2_compsig", None),
@@ -1223,8 +1225,12 @@ def run_train_screen(*, workers: int = 4) -> dict[str, Any]:
             entry["paired_vs_VS_S20"] = stop_exit.paired_period_stats(pr, vs_p)
         t1_results[nm] = entry
 
+    t1_ckpt = OUT_DIR / "pre_d3_track1_results.json"
+    t1_ckpt.write_text(json.dumps(t1_results, indent=2) + "\n", encoding="utf-8")
+    print(f"\n[pre-D3 screen] Saved Track 1 checkpoint -> {t1_ckpt}", flush=True)
+
     # Track 2: Standalone US ETF Sleeves on synchronized sub-universes
-    print("\n[pre-D3 screen] Evaluating Track 2 Standalone US ETF sleeves...")
+    print("\n[pre-D3 screen] Evaluating Track 2 Standalone US ETF sleeves...", flush=True)
     t2_results: dict[str, Any] = {}
 
     etf_groups = [
@@ -1269,7 +1275,7 @@ def run_train_screen(*, workers: int = 4) -> dict[str, Any]:
                 assert not tgt_df.empty, f"Empty targets for {arm_nm}"
                 sm, _, _ = run_nt_and_summarize(sess, tgt_df, g_start, g_end, rebal_dates=None)
                 grp_out[arm_nm] = sm
-                print(f"  [T2:{grp_name}] {arm_nm:32s} Ret={sm['total_return']*100:+6.1f}% Sh={sm['sharpe']:+.3f} MDD={sm['max_drawdown']*100:6.1f}%")
+                print(f"  [T2:{grp_name}] {arm_nm:32s} Ret={sm['total_return']*100:+6.1f}% Sh={sm['sharpe']:+.3f} MDD={sm['max_drawdown']*100:6.1f}%", flush=True)
         t2_results[grp_name] = grp_out
 
     payload = {
