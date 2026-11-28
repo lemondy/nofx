@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -101,16 +102,58 @@ def mutate(expr, rng, pool) -> list[str]:
     return valid
 
 
+def _resolve_repo_root(workdir):
+    """Find the NOFX repository root containing go.mod and cmd/fmprompt."""
+    env_root = os.environ.get('NOFX_REPO_ROOT')
+    if env_root:
+        cand = Path(env_root).expanduser().resolve()
+        if (cand / 'go.mod').is_file() and (cand / 'cmd' / 'fmprompt').is_dir():
+            return cand
+    module_root = Path(__file__).resolve().parents[2]
+    if (module_root / 'go.mod').is_file() and (module_root / 'cmd' / 'fmprompt').is_dir():
+        return module_root
+    work = Path(workdir).resolve()
+    for base in (work, *work.parents):
+        if (base / 'go.mod').is_file() and (base / 'cmd' / 'fmprompt').is_dir():
+            return base
+    return module_root
+
+
+def _build_model_command(repo_root, prompt_path, out_path):
+    """Build cmd/fmprompt invocation targeting the configured system AI provider."""
+    prompt_abs = str(Path(prompt_path).resolve())
+    out_abs = str(Path(out_path).resolve())
+    db_path = os.environ.get('NOFX_DB') or str(repo_root / 'data' / 'data.db')
+    provider = os.environ.get('FM_LLM_PROVIDER') or 'openai'
+    timeout = os.environ.get('FM_LLM_TIMEOUT') or '12m'
+    fmprompt_bin = os.environ.get('FM_PROMPT_BIN')
+    if fmprompt_bin:
+        cmd = [fmprompt_bin]
+    else:
+        go_bin = shutil.which('go') or ('/opt/homebrew/bin/go' if Path('/opt/homebrew/bin/go').is_file() else 'go')
+        cmd = [go_bin, 'run', './cmd/fmprompt']
+    cmd.extend(['--db', db_path, '--provider', provider,
+                '--prompt', prompt_abs, '--out', out_abs, '--timeout', timeout])
+    model_id = os.environ.get('FM_LLM_MODEL_ID')
+    if model_id:
+        cmd.extend(['--model-id', model_id])
+    user_id = os.environ.get('FM_LLM_USER_ID')
+    if user_id:
+        cmd.extend(['--user-id', user_id])
+    return cmd
+
+
 def model_call(workdir, prompt_path, out_path):
-    command = [str(Path.home() / '.local/bin/opencode-task'), str(workdir), str(prompt_path),
-               'zhipuai-coding-plan/glm-5.3-flash', str(out_path)]
-    process = subprocess.Popen(command, cwd=workdir, stdout=subprocess.PIPE,
+    out_path = Path(out_path)
+    repo_root = _resolve_repo_root(workdir)
+    command = _build_model_command(repo_root, prompt_path, out_path)
+    process = subprocess.Popen(command, cwd=str(repo_root), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True)
     captured = b''
     try:
         captured, _ = process.communicate(timeout=15 * 60)
         if process.returncode:
-            raise RuntimeError(f'opencode-task exited {process.returncode}')
+            raise RuntimeError(f'fmprompt exited {process.returncode}')
     finally:
         # Kill the complete process group, including grandchildren after early exit.
         try:

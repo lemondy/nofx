@@ -12,7 +12,10 @@ fi
 cd "$FM_REPO_DIR" || exit 1
 PYTHONPATH="$FM_REPO_DIR${PYTHONPATH:+:$PYTHONPATH}"
 PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH PYTHONDONTWRITEBYTECODE
+NOFX_REPO_ROOT=${NOFX_REPO_ROOT:-$FM_REPO_DIR}
+NOFX_DB=${NOFX_DB:-$FM_REPO_DIR/data/data.db}
+FM_LLM_PROVIDER=${FM_LLM_PROVIDER:-openai}
+export PYTHONPATH PYTHONDONTWRITEBYTECODE NOFX_REPO_ROOT NOFX_DB FM_LLM_PROVIDER
 # Data pre-flight: the Binance proxy occasionally drops for minutes. Before each market's
 # mining run, retry a fetch-only pass (incremental, so cheap) up to FM_FETCH_RETRIES rounds,
 # FM_FETCH_RETRY_SLEEP seconds apart. The extra waiting (sleeps plus later rounds) is capped

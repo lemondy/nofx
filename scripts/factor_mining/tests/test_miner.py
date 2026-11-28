@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import random
 import subprocess
@@ -179,6 +180,43 @@ class MinerTests(unittest.TestCase):
                 self.assertTrue(popen.call_args.kwargs['start_new_session'])
                 self.assertEqual(process.communicate.call_args.kwargs['timeout'], 900)
                 kill.assert_called_once()
+
+    def test_model_call_targets_system_openai_via_fmprompt(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            prompt = root_path / 'prompt.md'
+            out = root_path / 'out.md'
+            process = Mock(pid=54321, returncode=0)
+            process.communicate.return_value = (b'[fmprompt] ok\n', b'')
+            with patch.dict(os.environ, {}, clear=False):
+                for key in ('FM_LLM_PROVIDER', 'FM_LLM_MODEL_ID', 'FM_LLM_USER_ID', 'FM_PROMPT_BIN', 'NOFX_DB'):
+                    os.environ.pop(key, None)
+                with patch.object(miner.subprocess, 'Popen', return_value=process) as popen, \
+                     patch.object(miner.os, 'killpg'):
+                    miner.model_call(root_path, prompt, out)
+            cmd = popen.call_args.args[0]
+            self.assertIn('./cmd/fmprompt', cmd)
+            self.assertEqual(cmd[cmd.index('--provider') + 1], 'openai')
+            self.assertEqual(cmd[cmd.index('--prompt') + 1], str(prompt.resolve()))
+            self.assertEqual(cmd[cmd.index('--out') + 1], str(out.resolve()))
+            self.assertTrue(cmd[cmd.index('--db') + 1].endswith('data/data.db'))
+            self.assertTrue((Path(popen.call_args.kwargs['cwd']) / 'go.mod').is_file())
+            self.assertTrue(out.exists())
+
+            out.unlink()
+            bad = Mock(pid=54322, returncode=1)
+            bad.communicate.return_value = (b'fmprompt: failed detail', b'')
+            with patch.dict(os.environ, {'FM_PROMPT_BIN': '/usr/local/bin/fmprompt',
+                                         'FM_LLM_MODEL_ID': 'custom-id', 'NOFX_DB': '/tmp/custom.db'}):
+                with patch.object(miner.subprocess, 'Popen', return_value=bad) as popen2, \
+                     patch.object(miner.os, 'killpg'):
+                    with self.assertRaisesRegex(RuntimeError, 'fmprompt exited 1'):
+                        miner.model_call(root_path, prompt, out)
+            cmd2 = popen2.call_args.args[0]
+            self.assertEqual(cmd2[0], '/usr/local/bin/fmprompt')
+            self.assertEqual(cmd2[cmd2.index('--model-id') + 1], 'custom-id')
+            self.assertEqual(cmd2[cmd2.index('--db') + 1], '/tmp/custom.db')
+            self.assertEqual(out.read_bytes(), b'fmprompt: failed detail')
 
     def test_redundancy_dedup_and_history_reclassification(self):
         with tempfile.TemporaryDirectory() as root:
