@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-27。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-28。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -70,6 +70,32 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <div id="log">
+
+<div class="day">2026-11-28</div>
+
+<article data-v="no" data-id="fq-us-1388-yaml-s1-2026-11-28">
+<h2>外部洁净美股 1,388 份 YAML 全量审计、<code>pre-D3</code> 初筛与 <code>fq_us</code> K=16..18 S1 检验 <span class="tag t-no">1,388/1,388 完结 | Top-3 S1 均 fail（H1 z=+0.666; H2 z=+0.047; H3 z=+1.650）</span><span class="dom">美股 | fq_us | 1,388 YAML 深审 / pre-D3 / S1 (K=16..18)</span></h2>
+<p class="k">思路：完成 4,214 份 YAML 中剩余 1,388 份洁净美股/通用股票卡片的 Phase A 全量审计（117 项可执行、30 项抽检平反与 22 份原始 YAML 核查），严格零接触 <code>D1/D2/D3</code> 在 <code>pre-D3</code> 离线盘（1998-01-01..2012-10-31，461 标的）上用 NautilusTrader <code>next_open</code> 初筛 28 个个股组与 23 个美股 ETF 组，随后冻结预注册（<code>PREREG_SHA256 0e38dad7...</code>）检验正交 Top-3：K=16（<code>DRvol0</code> 最大分散度权重叠加 <code>VS_S20</code>）、K=17（<code>-BBM</code> 21 日符号失衡反转）、K=18（<code>Closed-Loop</code> 闭环反馈波动率控制）。</p>
+<ul>
+<li><b>Phase A 全量审计（1,388/1,388）</b>：S0.5 确定性剔除 730 项；658 项分 14 片并发深读校验通过，抽检平反 <code>arxiv/2609.07946</code>，合并 117 项可执行；原始 YAML 二次核查剔除前视插值、长预热缺口与高换手伪候选等 11 项，核准 11 项进入 <code>pre-D3</code>。</li>
+<li><b>Pre-<code>D3</code> 初筛与拆股偏差验证（2000-02-11..2012-10-02，445 股 159 期）</b>：<code>BASE_B_S20</code> -54.4%（SR -0.575），<code>BASE_VS_S20</code> -46.1%（SR -0.519）；<code>H4b_DRvol0_VS</code> 获 -20.6%（SR -0.178, vs B <code>z=+2.23</code> / vs VS <code>z=+1.91</code>），<code>H2a_negBBM_S20</code> 获 -11.3%（SR -0.147），<code>H9_ClosedLoop_S20</code> 获 -36.8%（SR -0.381, vs VS <code>z=+1.66</code>）；并用纯 <code>-close</code> 对照（+92.7% / SR +1.022）证伪了 <code>ssrn/7498983</code> <code>delta(close,1)</code>（+71.7% vs 百分比收益 -26.2%）源自向后拆股复权名义低价泄漏。</li>
+<li><b><code>fq_us</code> K=16（<code>H1_DRvol0_VS</code>，<code>arxiv/2312.09707</code>）</b>：<code>D3</code> +5.68% / SR +0.095 / MDD -23.30%（vs B +7.66 bps, <code>z=+0.666 &lt; 2.9552</code>；vs VS -0.55 bps），被同股池 40 次 Dirichlet 随机权重安慰剂（均值 +7.82 bps）超越（40.0% 分位）；虽在 <code>D2</code> 获 +153.95% / SR +1.100（100%）与 <code>D1</code> -10.66%，主验证仍判 <b>fail</b>。</li>
+<li><b><code>fq_us</code> K=17（<code>H2_negBBM_S20</code>，<code>ssrn/7460480</code>）</b>：<code>D3</code> -4.58% / SR -0.037（<code>z=+0.047 &lt; 2.9738</code>，下半段 -3.13 bps，佣金 2.5x），且在 <code>D2</code> 暴跌 -50.10% / SR -1.279（0.0% 安慰剂分位）触发部署否决，判 <b>fail</b>。</li>
+<li><b><code>fq_us</code> K=18（<code>H3_ClosedLoop_S20</code>，<code>arxiv/2603.01298</code>）</b>：<code>D3</code> <b>+14.80% / SR +0.197</b> / MDD -17.78%（全组最高收益与夏普，<code>h1=+5.73 / h2=+18.05 bps</code>，vs B +11.93 bps, <code>z=+1.650</code>；vs VS +3.72 bps, <code>z=+0.827</code>，<code>D3</code> 击败 40/40 时序置换安慰剂 <b>100.0%</b> 分位），<code>D2</code> +97.49% / SR +0.884 亦高于 <code>VS_S20</code>（+92.61%）；但低于严谨多重检验门槛（<code>z_18=2.9913</code>），判 <b>fail</b>。</li>
+</ul>
+<table>
+<thead><tr><th>假设 / 组合</th><th>K</th><th>类型</th><th>D3 收益 / SR / MaxDD</th><th>D3 配对 vs B / vs VS (z)</th><th>D2 收益 / SR (安慰剂)</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td><code>B_S20</code> 基线</td><td>-</td><td>-</td><td>-8.55% / -0.035 / -32.22%</td><td>-</td><td>+86.87% / +0.723</td><td>基线</td></tr>
+<tr><td><code>VS_S20</code> 在研 S2</td><td>-</td><td>-</td><td>+7.46% / +0.117 / -17.06%</td><td>+8.2 bps (+1.45) / 基线</td><td>+92.61% / +0.836</td><td>S2 对照</td></tr>
+<tr><td><code>H1_DRvol0_VS</code></td><td>16</td><td>E</td><td>+5.68% / +0.095 / -23.30%</td><td>+7.66 bps (+0.666) / -0.55 (-0.059)</td><td>+153.95% / +1.100 (100%)</td><td>fail (D3 40%)</td></tr>
+<tr><td><code>H2_negBBM_S20</code></td><td>17</td><td>E</td><td>-4.58% / -0.037 / -16.44%</td><td>+0.98 bps (+0.047) / -7.22 (-0.425)</td><td>-50.10% / -1.279 (0%)</td><td>fail (D2 否决)</td></tr>
+<tr><td><code>H3_ClosedLoop_S20</code></td><td>18</td><td>C</td><td>+14.80% / +0.197 / -17.78%</td><td>+11.93 bps (+1.650) / +3.72 (+0.827)</td><td>+97.49% / +0.884 (82%)</td><td>fail (z&lt;2.9913)</td></tr>
+</tbody>
+</table>
+<p><b>结论：</b><code>K=16..18</code> 均已诚实记入 <code>data/evolution/ledger.jsonl</code> 并全部判 <code>fail</code>，零生产/模拟盘代码与在跑 <code>fq_us</code> S2 配对改动；至此全库 1,388 份洁净美股 YAML（及 108 份加密 YAML）已完成完整闭环验证。</p>
+<p class="src">来源：<code>docs/research/2026-11-28-us-1388-yaml-deep-audit.md</code> | <code>docs/research/2026-11-28-fq-us-1388-winners-s1-prereg.md</code> | <code>docs/research/2026-11-28-fq-us-1388-s1-report.md</code></p>
+</article>
 
 <div class="day">2026-11-27</div>
 
