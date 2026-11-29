@@ -16,7 +16,7 @@ export const translations = {
         'Initial balance must be positive, fees and slippage must be 0–100 bps, and leverage must be an integer from 1 to 125.',
     },
     // Header
-    appTitle: 'NOFX',
+    appTitle: 'Qora',
     subtitle: 'Multi-AI Model Trading Platform',
     aiTraders: 'AI Traders',
     details: 'Details',
@@ -39,7 +39,7 @@ export const translations = {
     faqNav: 'FAQ',
 
     // Footer
-    footerTitle: 'NOFX - AI Trading System',
+    footerTitle: 'Qora - AI Trading System',
     footerWarning: '⚠️ Trading involves risk. Use at your own discretion.',
 
     // Stats Cards
@@ -1859,7 +1859,7 @@ export const translations = {
         '初始资金必须大于 0，手续费和滑点须在 0–100 bps 之间，杠杆须为 1–125 的整数。',
     },
     // Header
-    appTitle: 'NOFX',
+    appTitle: 'Qora',
     subtitle: '多AI模型交易平台',
     aiTraders: 'AI交易员',
     details: '详情',
@@ -1882,7 +1882,7 @@ export const translations = {
     faqNav: '常见问题',
 
     // Footer
-    footerTitle: 'NOFX - AI交易系统',
+    footerTitle: 'Qora - AI交易系统',
     footerWarning: '⚠️ 交易有风险，请谨慎使用。',
 
     // Stats Cards
@@ -3611,7 +3611,7 @@ export const translations = {
         'Saldo awal harus positif, biaya dan slippage 0–100 bps, serta leverage bilangan bulat 1–125.',
     },
     // Header
-    appTitle: 'NOFX',
+    appTitle: 'Qora',
     subtitle: 'Platform Trading Multi-AI',
     aiTraders: 'Trader AI',
     details: 'Detail',
@@ -3634,7 +3634,7 @@ export const translations = {
     faqNav: 'FAQ',
 
     // Footer
-    footerTitle: 'NOFX - Sistem Trading AI',
+    footerTitle: 'Qora - Sistem Trading AI',
     footerWarning: '⚠️ Trading memiliki risiko. Gunakan dengan bijak.',
 
     // Stats Cards

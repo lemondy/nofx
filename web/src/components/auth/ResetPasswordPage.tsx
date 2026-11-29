@@ -11,9 +11,9 @@ export function ResetPasswordPage() {
         <div className="w-full max-w-[400px]">
           <div className="mb-6 text-center">
             <img
-              src="/icons/nofx.svg"
-              alt="NOFX"
-              className="mx-auto mb-4 h-10 w-10"
+              src="/icons/qora.svg"
+              alt="Qora"
+              className="mx-auto mb-4 h-11 w-11 rounded-xl"
             />
             <h1 className="text-xl font-semibold text-fg">
               {language === 'zh' ? '账号恢复' : 'Account recovery'}

@@ -407,9 +407,9 @@ function App() {
       >
         <div className="text-center">
           <img
-            src="/icons/nofx.svg"
-            alt="NoFx Logo"
-            className="w-16 h-16 mx-auto mb-4 animate-pulse"
+            src="/icons/qora.svg"
+            alt="Qora Logo"
+            className="w-16 h-16 mx-auto mb-4 animate-pulse rounded-2xl"
           />
           <p style={{ color: 'var(--fg)' }}>{t('loading', language)}</p>
         </div>

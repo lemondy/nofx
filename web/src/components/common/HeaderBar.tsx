@@ -257,8 +257,8 @@ export default function HeaderBar({
           }}
           className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
         >
-          <img src="/icons/nofx.svg" alt="NOFX Logo" className="h-6 w-6" />
-          <span className="text-base font-semibold text-fg">NOFX</span>
+          <img src="/icons/qora.svg" alt="Qora Logo" className="h-6 w-6 rounded-md" />
+          <span className="text-base font-semibold tracking-tight text-fg">Qora</span>
         </button>
 
         {/* Desktop Main Nav */}

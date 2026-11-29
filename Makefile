@@ -65,6 +65,21 @@ build-frontend:
 	cd web && npm run build
 	@echo "✅ Frontend built: ./web/dist"
 
+# Build macOS desktop client (Qora.app)
+desktop: build build-frontend
+	@echo "🖥️  Building macOS desktop client..."
+	./scripts/build_macos_app.sh
+	@echo "✅ macOS client ready: ./Qora.app"
+
+web-start:
+	./start-web.sh start
+
+web-stop:
+	./start-web.sh stop
+
+web-status:
+	./start-web.sh status
+
 # =============================================================================
 # Development
 # =============================================================================

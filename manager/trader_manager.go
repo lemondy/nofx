@@ -637,6 +637,11 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 
 // LoadTradersFromStore loads all traders from store to memory (new API)
 func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
+	return tm.LoadTradersFromStoreContext(context.Background(), st)
+}
+
+// LoadTradersFromStoreContext loads all traders from store to memory, stopping early if ctx is canceled.
+func (tm *TraderManager) LoadTradersFromStoreContext(ctx context.Context, st *store.Store) error {
 	tm.loadMu.Lock()
 	defer tm.loadMu.Unlock()
 
@@ -664,6 +669,10 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 
 	// Get AI model and exchange configs for each trader
 	for _, traderCfg := range allTraders {
+		if ctx != nil && ctx.Err() != nil {
+			logger.Infof("⏹ Trader loading canceled before completion: %v", ctx.Err())
+			return nil
+		}
 		// Get AI model config
 		aiModels, err := st.AIModel().List(traderCfg.UserID)
 		if err != nil {

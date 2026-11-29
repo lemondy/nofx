@@ -16,6 +16,7 @@ import (
 	notify "nofx/telegram/notify"
 
 	"nofx/market/breakout"
+	"nofx/provider/eqnnews"
 	"nofx/provider/vergex"
 	"nofx/telemetry"
 	"os"
@@ -115,10 +116,35 @@ func main() {
 	traderManager := manager.NewTraderManager()
 	traderManager.SetStore(st)
 
-	// Load all traders from database to memory (may auto-start traders with IsRunning=true)
-	if err := traderManager.LoadTradersFromStore(st); err != nil {
-		logger.Fatalf("❌ Failed to load traders: %v", err)
-	}
+	// Register signal handler early so SIGTERM/SIGINT works even during trader startup.
+	quit := make(chan os.Signal, 2)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	// Start API server immediately so /api/health and the Web UI become reachable
+	// without waiting for all trader exchange syncs to finish.
+	server := api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort)
+
+	// Create hot-reload channel for Telegram bot; wire it to the API server
+	// so that POST /api/telegram can trigger a bot restart when the token changes.
+	telegramReloadCh := make(chan struct{}, 1)
+	server.SetTelegramReloadCh(telegramReloadCh)
+
+	go func() {
+		if err := server.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Fatalf("❌ Failed to start API server: %v", err)
+		}
+	}()
+
+	// Load all traders from database to memory asynchronously (may auto-start traders with IsRunning=true)
+	loadCtx, cancelLoad := context.WithCancel(context.Background())
+	defer cancelLoad()
+	loadDone := make(chan struct{})
+	go func() {
+		defer close(loadDone)
+		if err := traderManager.LoadTradersFromStoreContext(loadCtx, st); err != nil {
+			logger.Errorf("❌ Failed to load traders: %v", err)
+		}
+	}()
 
 	// Display loaded trader information
 	traders, err := st.Trader().List("default")
@@ -144,25 +170,15 @@ func main() {
 		}
 	}
 
-	// Start API server
-	server := api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort)
-
-	// Create hot-reload channel for Telegram bot; wire it to the API server
-	// so that POST /api/telegram can trigger a bot restart when the token changes.
-	telegramReloadCh := make(chan struct{}, 1)
-	server.SetTelegramReloadCh(telegramReloadCh)
-
-	go func() {
-		if err := server.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Fatalf("❌ Failed to start API server: %v", err)
-		}
-	}()
-
 	// Start Telegram bot (if TELEGRAM_BOT_TOKEN is configured)
 	go telegram.Start(cfg, st, telegramReloadCh)
 
 	// Trading event notifications (order fills, risk alerts) via Telegram
 	notify.Init(st)
+
+	// EquationNews public newswire -> Telegram alerts
+	newsCtx, cancelNews := context.WithCancel(context.Background())
+	go eqnnews.Start(newsCtx, st)
 
 	// Breakout/breakdown engine: refresh top signals every 5 minutes
 	breakout.StartDefault()
@@ -171,18 +187,11 @@ func main() {
 	// (Cloudflare blocks backend direct requests). Disable: VERGEX_HEADLESS=off
 	vergex.StartHeadlessRelay(context.Background(), time.Minute)
 
-	// Wait for interrupt signal
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-
 	logger.Info("✅ System started successfully, waiting for trading commands...")
 	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
 
 	<-quit
 	logger.Info("📴 Shutdown signal received, closing system...")
-	if err := server.Shutdown(); err != nil {
-		logger.Warnf("API shutdown: %v", err)
-	}
 
 	// Second Ctrl+C force-exits: a graceful shutdown can legitimately take a
 	// few seconds (finishing order sync, closing DB), but the operator should
@@ -193,8 +202,17 @@ func main() {
 		os.Exit(130)
 	}()
 
+	cancelLoad()
+	if err := server.Shutdown(); err != nil {
+		logger.Warnf("API shutdown: %v", err)
+	}
+
+	// Wait for any in-progress trader loading iteration to finish before StopAll.
+	<-loadDone
+
 	// AI calls are canceled by SignalStop; complete cancellation/receipt work
 	// before exiting. A second interrupt remains the explicit forced-exit escape.
+	cancelNews()
 	traderManager.StopAll()
 
 	// Stop background engines

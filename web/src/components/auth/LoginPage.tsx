@@ -65,14 +65,14 @@ export function LoginPage() {
           {/* Logo + Title */}
           <div className="mb-6 text-center">
             <img
-              src="/icons/nofx.svg"
-              alt="NOFX"
-              className="mx-auto mb-4 h-10 w-10"
+              src="/icons/qora.svg"
+              alt="Qora"
+              className="mx-auto mb-4 h-11 w-11 rounded-xl"
             />
             <h1 className="text-xl font-semibold text-fg">
               {t('signIn', language)}
             </h1>
-            <p className="mt-1 text-[13px] text-fg-3">NOFX</p>
+            <p className="mt-1 text-[13px] text-fg-3">Qora</p>
           </div>
 
           <Card className="p-6">

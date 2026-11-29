@@ -95,6 +95,10 @@ func Init() {
 		if port, err := strconv.Atoi(v); err == nil && port > 0 {
 			cfg.APIServerPort = port
 		}
+	} else if v := os.Getenv("NOFX_BACKEND_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil && port > 0 {
+			cfg.APIServerPort = port
+		}
 	}
 
 	// Transport encryption: default false for easier deployment

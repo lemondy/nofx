@@ -59,8 +59,8 @@ export default function FooterSection({ language }: FooterSectionProps) {
           {/* Brand */}
           <div className="md:col-span-1">
             <div className="mb-4 flex items-center gap-2.5">
-              <img src="/icons/nofx.svg" alt="NOFX Logo" className="h-7 w-7" />
-              <span className="text-lg font-semibold text-fg">NOFX</span>
+              <img src="/icons/qora.svg" alt="Qora Logo" className="h-7 w-7 rounded-md" />
+              <span className="text-lg font-semibold text-fg">Qora</span>
             </div>
             <p className="mb-5 text-[13px] text-fg-3">
               {t('futureStandardAI', language)}

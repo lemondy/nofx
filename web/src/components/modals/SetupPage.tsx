@@ -97,7 +97,7 @@ export function SetupPage() {
           {/* Logo + Title */}
           <div className="mb-6 text-center">
             <div className="mb-3 flex justify-center">
-              <img src="/icons/nofx.svg" alt="NOFX" className="h-12 w-12" />
+              <img src="/icons/qora.svg" alt="Qora" className="h-12 w-12 rounded-xl" />
             </div>
             <h1 className="mb-1 text-xl font-semibold text-fg">{l.welcome}</h1>
             <p className="text-[13px] text-fg-3">{l.subtitle}</p>

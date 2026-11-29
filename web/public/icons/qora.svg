@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="qora-bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E1729"/>
+      <stop offset="55%" stop-color="#070C17"/>
+      <stop offset="100%" stop-color="#04070E"/>
+    </linearGradient>
+    <radialGradient id="qora-glow" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#0EA5E9" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#04070E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="qora-ring" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="48%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="qora-tail" x1="68" y1="68" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#qora-bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#qora-glow)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.5"/>
+
+  <!-- Subtle precision HUD orbit -->
+  <circle cx="62" cy="60" r="42" stroke="#38BDF8" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="3 5"/>
+  <path d="M62 12V18M62 102V108M14 60H20M104 60H110" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Main Q cyber ring (open at bottom-right for tail) -->
+  <path d="M87.4 85.4 A36 36 0 1 1 94.8 45.2" stroke="url(#qora-ring)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M36 42 A31 31 0 0 1 82 36" stroke="#E0F2FE" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Ascending quant signal waveform inside core -->
+  <path d="M41 67 L51 57 L59 64 L71 48 L79 53" stroke="#E0F2FE" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="71" cy="48" r="3.2" fill="#22D3EE"/>
+
+  <!-- Laser-cut Q tail & alpha node -->
+  <path d="M72 70 L102 100" stroke="url(#qora-tail)" stroke-width="10.5" stroke-linecap="round"/>
+  <circle cx="102" cy="100" r="4.5" fill="#FEF08A"/>
+</svg>

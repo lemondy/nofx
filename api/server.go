@@ -68,6 +68,7 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 
 	// Setup routes
 	s.setupRoutes()
+	s.registerWebUI()
 
 	return s
 }
@@ -268,6 +269,10 @@ Both fields are required. After saving, the user must obtain a one-time code fro
 			s.routeWithSchema(protected, "DELETE", "/telegram/binding", "Unbind Telegram account",
 				`No body needed. Clears the Telegram chat_id binding so the user can re-bind with a new /start CODE.`,
 				s.handleUnbindTelegram)
+			protected.GET("/telegram/news", s.handleGetTelegramNewsConfig)
+			protected.POST("/telegram/news", s.handleUpdateTelegramNewsConfig)
+			protected.POST("/telegram/news/test", s.handleTestTelegramNews)
+			protected.GET("/telegram/history", s.handleGetTelegramHistory)
 
 			// Strategy management
 			s.routeWithSchema(protected, "GET", "/strategies", "List user's strategies",
