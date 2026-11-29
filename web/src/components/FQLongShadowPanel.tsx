@@ -130,6 +130,58 @@ function Asset({
   )
 }
 
+function pairDifference(seat: Seat) {
+  return seat.alternate &&
+    finite(seat.original_net_usdt) &&
+    finite(seat.alternate_net_usdt)
+    ? seat.alternate_net_usdt - seat.original_net_usdt
+    : null
+}
+
+function PeriodComparison({
+  signal,
+  lang,
+}: {
+  signal: FQLongShadowSignal
+  lang: Lang
+}) {
+  const zh = lang === 'zh'
+  const seats = signal.seats ?? []
+  const paired = seats.filter((s) => s.alternate)
+  const deltas = paired.map(pairDifference).filter(finite)
+  let result = zh ? '结算数据不完整' : 'Incomplete settlement'
+  if (signal.status === 'entering' || signal.status === 'open') {
+    result = zh ? '等待整期结算' : 'Awaiting period settlement'
+  } else if (signal.status === 'closed') {
+    if (!paired.length) result = zh ? '无配对' : 'No pairs'
+    else if (paired.length === deltas.length)
+      result = money(
+        deltas.reduce((sum, delta) => sum + delta, 0),
+        true
+      )
+  }
+  return (
+    <div
+      role="group"
+      aria-label={zh ? '本期配对比较' : 'Period comparison'}
+      className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-3 text-xs"
+    >
+      <span className="text-fg-2">
+        {zh
+          ? '本期 72 小时净收益差合计（替补 − 原币）'
+          : 'Period 72h net P&L difference (alternates − originals)'}{' '}
+        <strong className="num text-fg">{result}</strong>
+      </span>
+      <span className="text-fg-3">
+        {zh ? '已结算配对 / 总席位' : 'Settled pairs / total seats'}{' '}
+        <span className="num">
+          {deltas.length} / {seats.length}
+        </span>
+      </span>
+    </div>
+  )
+}
+
 function SeatComparison({
   seat,
   lang,
@@ -151,10 +203,7 @@ function SeatComparison({
     : zh
       ? '数据缺失'
       : 'Unavailable'
-  const delta =
-    finite(seat.original_net_usdt) && finite(seat.alternate_net_usdt)
-      ? seat.alternate_net_usdt - seat.original_net_usdt
-      : null
+  const delta = pairDifference(seat)
   return (
     <li className="min-w-0 rounded-lg border border-line p-3">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-xs">
@@ -319,6 +368,7 @@ export function FQLongShadowPanel({
           {signal.error && (
             <p className="mt-2 break-words text-xs text-warn">{signal.error}</p>
           )}
+          <PeriodComparison signal={signal} lang={language} />
           {signal.seats?.length ? (
             <ul className="mt-3 grid gap-3 lg:grid-cols-2">
               {signal.seats.map((s) => (

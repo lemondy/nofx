@@ -118,3 +118,67 @@ test('renders an empty publication history', () => {
   render(<FQLongShadowPanel signals={[]} language="zh" />)
   expect(screen.getByText('暂无影子观察记录。')).toBeVisible()
 })
+
+const secondSeat = {
+  ...signal.seats[0],
+  original: 'BTCUSDT',
+  alternate: 'BNBUSDT',
+  original_net_usdt: 0.9,
+  alternate_net_usdt: 0.4,
+}
+const noPair = {
+  ...signal.seats[0],
+  original: 'SOLUSDT',
+  alternate: null,
+  original_net_usdt: 8,
+  alternate_net_usdt: null,
+}
+
+test('sums settled pair differences across the period and excludes unpaired seats', () => {
+  render(
+    <FQLongShadowPanel
+      signals={[{ ...signal, seats: [...signal.seats, secondSeat, noPair] }]}
+      language="en"
+    />
+  )
+  const summary = within(
+    screen.getByRole('group', { name: 'Period comparison' })
+  )
+  expect(summary.getByText('+0.75 USDT')).toBeVisible()
+  expect(summary.getByText('2 / 3')).toBeVisible()
+})
+
+test.each([
+  ['closed', [noPair], '无配对', '0 / 1'],
+  ['open', [signal.seats[0], secondSeat], '等待整期结算', '2 / 2'],
+  [
+    'incomplete',
+    [signal.seats[0], { ...secondSeat, alternate_net_usdt: null }],
+    '结算数据不完整',
+    '1 / 2',
+  ],
+  [
+    'closed',
+    [signal.seats[0], { ...secondSeat, original_net_usdt: null }],
+    '结算数据不完整',
+    '1 / 2',
+  ],
+  [
+    'closed',
+    [{ ...secondSeat, original_net_usdt: 0.4 }, noPair],
+    '0.00 USDT',
+    '1 / 2',
+  ],
+] as const)('handles period %s / %s', (status, seats, expected, count) => {
+  render(
+    <FQLongShadowPanel
+      signals={[{ ...signal, status, seats: [...seats] }]}
+      language="zh"
+    />
+  )
+  const summary = within(screen.getByRole('group', { name: '本期配对比较' }))
+  expect(summary.getByText(expected)).toBeVisible()
+  expect(summary.getByText(count)).toBeVisible()
+  if (expected !== '0.00 USDT')
+    expect(summary.queryByText('0.00 USDT')).not.toBeInTheDocument()
+})
