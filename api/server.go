@@ -172,6 +172,7 @@ func (s *Server) setupRoutes() {
 				`Returns: [{"trader_id":"<EXACT id — use this as trader_id in all ?trader_id= queries and POST /traders/:id/start|stop>","trader_name":"<string>","is_running":<bool>}]
 NOTE: The id field is "trader_id" (NOT "id"). Always read trader_id from this endpoint before querying data.`,
 				s.handleTraderList)
+			s.route(protected, "GET", "/traders/:id/long-shadow", "Get long-side shadow observations for an owned trader", s.handleFQLongShadow)
 			s.routeWithSchema(protected, "GET", "/traders/:id/config", "Get full trader configuration",
 				`:id = trader_id from GET /api/my-traders`,
 				s.handleGetTraderConfig)

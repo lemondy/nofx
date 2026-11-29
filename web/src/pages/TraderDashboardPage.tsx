@@ -1,6 +1,7 @@
 import { PaperBadge } from '../components/trader/PaperBadge'
 import { useEffect, useState, useRef } from 'react'
-import { mutate } from 'swr'
+import useSWR, { mutate } from 'swr'
+import { FQLongShadowPanel } from '../components/FQLongShadowPanel'
 import { api } from '../lib/api'
 import { ChartTabs } from '../components/charts/ChartTabs'
 import { DecisionCard } from '../components/trader/DecisionCard'
@@ -173,6 +174,21 @@ export function TraderDashboardPage({
   const [copiedAddress, setCopiedAddress] = useState<boolean>(false)
   const [bottomTab, setBottomTab] = useState<'positions' | 'history'>(
     'positions'
+  )
+
+  const shadowTraderId =
+    selectedTrader?.trader_id === selectedTraderId &&
+    (!status?.strategy_type || status.strategy_type === 'factor_quant')
+      ? selectedTraderId
+      : undefined
+  const { data: shadow, error: shadowError } = useSWR(
+    shadowTraderId ? ['fq-long-shadow', shadowTraderId] : null,
+    ([, id]: [string, string]) => api.getLongShadow(id),
+    {
+      refreshInterval: (report) =>
+        report?.available === false ? 120000 : 30000,
+      keepPreviousData: false,
+    }
   )
 
   // Current positions pagination
@@ -767,6 +783,26 @@ export function TraderDashboardPage({
           )}
         </CardBody>
       </Card>
+
+      {shadowTraderId && shadow?.available && (
+        <FQLongShadowPanel
+          key={shadowTraderId}
+          signals={shadow.signals}
+          language={language === 'zh' ? 'zh' : 'en'}
+        />
+      )}
+      {shadowTraderId &&
+        shadowError &&
+        status?.strategy_type === 'factor_quant' && (
+          <div
+            role="status"
+            className="rounded-lg border border-line bg-surface p-3 text-xs text-fg-3"
+          >
+            {language === 'zh'
+              ? '多头影子验证暂时无法更新。'
+              : 'Long shadow observations could not be refreshed.'}
+          </div>
+        )}
 
       {/* Program-enforced risk state (AI strategies) */}
       {status?.strategy_type !== 'grid_trading' && selectedTraderId && (

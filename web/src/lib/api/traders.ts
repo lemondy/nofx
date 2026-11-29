@@ -3,6 +3,7 @@ import type {
   TraderConfigData,
   CreateTraderRequest,
 } from '../../types'
+import type { FQLongShadowReport } from '../../types/fqLongShadow'
 import { API_BASE, httpClient } from './helpers'
 import { ApiError } from '../httpClient'
 
@@ -105,6 +106,19 @@ export const traderApi = {
       { custom_prompt: customPrompt }
     )
     if (!result.success) throw new Error('Failed to update custom prompt')
+  },
+
+  async getLongShadow(traderId: string): Promise<FQLongShadowReport> {
+    const result = await httpClient.request<FQLongShadowReport>(
+      `${API_BASE}/traders/${encodeURIComponent(traderId)}/long-shadow`,
+      { silent: true }
+    )
+    if (!result.success || !result.data) {
+      throw new Error(
+        result.message || 'Failed to fetch long shadow observations'
+      )
+    }
+    return result.data
   },
 
   async getTraderConfig(traderId: string): Promise<TraderConfigData> {
