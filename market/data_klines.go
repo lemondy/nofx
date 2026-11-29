@@ -77,10 +77,11 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 
 	// Call CoinAnk free/open API (no authentication required)
 	ctx := context.Background()
-	// Stable latest-data cursor within each 15s window. Explicit historical
-	// CoinAnk queries keep their exact timestamps; keys still include all query
-	// parameters. The cursor is at most 15s behind the sampling clock.
-	ts := time.Now().Truncate(pubcache.KlineTTL).UnixMilli()
+	// Stable latest-data cursor aligned to the interval's pubcache TTL window.
+	// Explicit historical queries keep their exact timestamps; keys still include
+	// all query parameters.
+	ttl := pubcache.KlineTTLForInterval(interval)
+	ts := time.Now().Truncate(ttl).UnixMilli()
 	// Use "To" side to search backward from current time (get historical klines)
 	coinankKlines, err := coinank_api.Kline(ctx, symbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
 	if err != nil || len(coinankKlines) == 0 {

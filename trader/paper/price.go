@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/adshao/go-binance/v2/futures"
+	"golang.org/x/sync/singleflight"
 	"nofx/market"
 	"nofx/market/bnweight"
 )
@@ -55,7 +57,10 @@ type FundingSource interface {
 	FundingEvents(symbol string, from, to time.Time) ([]FundingEvent, error)
 }
 
-type marketPriceSource struct{ client *futures.Client }
+type marketPriceSource struct {
+	client *futures.Client
+	nowFn  func() time.Time
+}
 
 // getFundingSettlements is a seam so tests can observe the bnweight priority.
 var getFundingSettlements = market.GetFundingSettlementsPriority
@@ -86,15 +91,102 @@ func NewMarketPriceSource() PriceSource {
 	return &marketPriceSource{client: c}
 }
 
-func (s *marketPriceSource) Price(symbol string) (float64, error) {
-	rows, err := s.client.NewListPricesService().Symbol(symbol).Do(context.Background())
+const paperPriceCacheTTL = 5 * time.Second
+
+type paperPriceEntry struct {
+	mu        sync.Mutex
+	flight    singleflight.Group
+	prices    map[string]float64
+	fetchedAt time.Time
+}
+
+var sharedPaperPrices = struct {
+	sync.Mutex
+	entries map[string]*paperPriceEntry
+}{entries: make(map[string]*paperPriceEntry)}
+
+func paperPricesFor(baseURL string) *paperPriceEntry {
+	sharedPaperPrices.Lock()
+	defer sharedPaperPrices.Unlock()
+	e := sharedPaperPrices.entries[baseURL]
+	if e == nil {
+		e = &paperPriceEntry{}
+		sharedPaperPrices.entries[baseURL] = e
+	}
+	return e
+}
+
+func (e *paperPriceEntry) get(s *marketPriceSource, symbol string) (float64, error) {
+	now := s.now()
+	e.mu.Lock()
+	if e.prices != nil && !now.Before(e.fetchedAt) && now.Sub(e.fetchedAt) < paperPriceCacheTTL {
+		p, ok := e.prices[symbol]
+		e.mu.Unlock()
+		if ok {
+			return p, nil
+		}
+		return 0, fmt.Errorf("price not found: %s", symbol)
+	}
+	e.mu.Unlock()
+
+	val, err, _ := e.flight.Do("all", func() (interface{}, error) {
+		now := s.now()
+		e.mu.Lock()
+		if e.prices != nil && !now.Before(e.fetchedAt) && now.Sub(e.fetchedAt) < paperPriceCacheTTL {
+			prices := e.prices
+			e.mu.Unlock()
+			return prices, nil
+		}
+		e.mu.Unlock()
+
+		rows, err := s.client.NewListPricesService().Do(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return map[string]float64(nil), nil
+		}
+		prices := make(map[string]float64, len(rows))
+		for _, r := range rows {
+			if r == nil || r.Symbol == "" {
+				continue
+			}
+			if p, perr := strconv.ParseFloat(r.Price, 64); perr == nil {
+				prices[r.Symbol] = p
+			}
+		}
+		e.mu.Lock()
+		e.prices = prices
+		e.fetchedAt = s.now()
+		e.mu.Unlock()
+		return prices, nil
+	})
 	if err != nil {
 		return 0, err
 	}
-	if len(rows) == 0 {
-		return 0, fmt.Errorf("price not found: %s", symbol)
+	prices, _ := val.(map[string]float64)
+	if len(prices) == 0 {
+		// Fallback if a non-Binance endpoint requires an explicit symbol param.
+		rows, err := s.client.NewListPricesService().Symbol(symbol).Do(context.Background())
+		if err != nil {
+			return 0, err
+		}
+		if len(rows) == 0 {
+			return 0, fmt.Errorf("price not found: %s", symbol)
+		}
+		return strconv.ParseFloat(rows[0].Price, 64)
 	}
-	return strconv.ParseFloat(rows[0].Price, 64)
+	if p, ok := prices[symbol]; ok {
+		return p, nil
+	}
+	return 0, fmt.Errorf("price not found: %s", symbol)
+}
+
+func (s *marketPriceSource) Price(symbol string) (float64, error) {
+	if symbol == "" {
+		return 0, fmt.Errorf("empty symbol")
+	}
+	return paperPricesFor(s.baseURL()).get(s, symbol)
 }
 
 func (s *marketPriceSource) Candles1m(symbol string, since time.Time) ([]Candle, error) {
@@ -117,36 +209,29 @@ func (s *marketPriceSource) Candles1m(symbol string, since time.Time) ([]Candle,
 	return out, nil
 }
 
-// QuantityRules mirrors Binance's LOT_SIZE and MIN_NOTIONAL filter lookup.
-// Binance's getSymbolOrderRules is private, so share its public SDK endpoint
-// and filter semantics without adding a dependency on an authenticated trader.
+// QuantityRules mirrors Binance's LOT_SIZE and MIN_NOTIONAL filter lookup
+// using a process-wide 24h (plus 7d stale-grace) cache shared per endpoint.
 func (s *marketPriceSource) QuantityRules(symbol string) (QuantityRule, error) {
-	info, err := s.client.NewExchangeInfoService().Do(context.Background())
-	if err != nil {
+	if symbol == "" {
+		return QuantityRule{}, fmt.Errorf("empty futures symbol")
+	}
+	e := paperRulesFor(s.baseURL())
+	if err := e.refresh(s, false); err != nil {
 		return QuantityRule{}, err
 	}
-	for _, sym := range info.Symbols {
-		if sym.Symbol != symbol {
-			continue
-		}
-		r := QuantityRule{MinNotional: 10}
-		for _, f := range sym.Filters {
-			switch f["filterType"] {
-			case "PRICE_FILTER":
-				r.TickSize, _ = f["tickSize"].(string)
-			case "LOT_SIZE":
-				r.StepSize, _ = f["stepSize"].(string)
-				min, _ := f["minQty"].(string)
-				r.MinQty, _ = strconv.ParseFloat(min, 64)
-				max, _ := f["maxQty"].(string)
-				r.MaxQty, _ = strconv.ParseFloat(max, 64)
-			case "MIN_NOTIONAL", "NOTIONAL":
-				n, _ := f["notional"].(string)
-				if v, e := strconv.ParseFloat(n, 64); e == nil && v > 0 {
-					r.MinNotional = v
-				}
-			}
-		}
+	e.mu.Lock()
+	r, ok := e.rules[symbol]
+	e.mu.Unlock()
+	if ok {
+		return r, nil
+	}
+	if err := e.refresh(s, true); err != nil {
+		return QuantityRule{}, err
+	}
+	e.mu.Lock()
+	r, ok = e.rules[symbol]
+	e.mu.Unlock()
+	if ok {
 		return r, nil
 	}
 	return QuantityRule{}, fmt.Errorf("%s trading rules not found", symbol)

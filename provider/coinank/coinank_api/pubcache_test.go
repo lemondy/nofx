@@ -49,7 +49,7 @@ func TestKlinePubCacheFailureRetryAndIndependentParsing(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("failed response cached or success not shared: calls=%d", calls)
 	}
-	now = now.Add(pubcache.KlineTTL)
+	now = now.Add(pubcache.KlineTTLForInterval(string(coinank_enum.Hour1)))
 	fetch()
 	if calls != 3 {
 		t.Fatalf("expired response reused: calls=%d", calls)

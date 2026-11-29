@@ -15,7 +15,10 @@ import (
 // and the order planner. No I/O, no clocks: everything is a parameter so the
 // rules are unit-testable.
 
-// ------------------------------------------------------------ rebalance decision
+const (
+	fqUSLiveOpenBuffer  = 15 * time.Minute
+	fqUSLiveCloseBuffer = 15 * time.Minute
+)
 
 // Decision codes (also used as skip-record keys).
 const (
@@ -104,7 +107,7 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 		}
 		if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
 			return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-				Reason: "美股非盘前/正盘时段（仅美东交易日 04:00–16:00 执行），实盘跳过调仓以避免薄盘口滑点，下一盘前/正盘窗口自动执行"}
+				Reason: "美股非正盘流动性时段（仅美东交易日 09:45–15:45 执行，半日市 09:45–12:45），实盘跳过调仓以避免盘前薄盘口与开盘跳空滑点，下一正盘窗口自动执行"}
 		}
 		return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon, Reason: "首次调仓（账户空仓）"}
 	}
@@ -118,19 +121,25 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 	}
 	if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
 		return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-			Reason: "美股非盘前/正盘时段（仅美东交易日 04:00–16:00 执行），实盘跳过调仓以避免薄盘口滑点，下一盘前/正盘窗口自动执行"}
+			Reason: "美股非正盘流动性时段（仅美东交易日 09:45–15:45 执行，半日市 09:45–12:45），实盘跳过调仓以避免盘前薄盘口与开盘跳空滑点，下一正盘窗口自动执行"}
 	}
 	return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon,
 		Reason: fmt.Sprintf("距上次调仓 as_of=%s 已 %d 天 ≥ horizon=%d", lastAsOf, fqDaysBetween(last, t.asOfDate), horizon)}
 }
 
-// fqUSLiveRebalanceOpen reports whether US equity pre-market or regular session
-// is currently active (04:00–16:00 ET, or 04:00–13:00 ET on NYSE half-days).
-// Restricting live Binance TradFi equity perpetual rebalances to this window
-// avoids thin overnight/weekend/holiday order books and wide spreads.
+// fqUSLiveRebalanceOpen reports whether US equity regular trading session is
+// active with a 15-minute open/close buffer (09:45–15:45 ET, or 09:45–12:45 ET
+// on NYSE half-days). Restricting live Binance TradFi equity perpetual
+// rebalances to liquid regular hours avoids pre-market thin order books and
+// opening-gap whipsaws.
 func fqUSLiveRebalanceOpen(now time.Time) bool {
-	s := usstock.SessionAt(now)
-	return s == usstock.SessionPre || s == usstock.SessionRegular
+	open, close, ok := usstock.SessionBounds(now)
+	if !ok {
+		return false
+	}
+	start := open.Add(fqUSLiveOpenBuffer)
+	end := close.Add(-fqUSLiveCloseBuffer)
+	return !now.Before(start) && now.Before(end)
 }
 
 // ------------------------------------------------------------ order planner
@@ -446,4 +455,273 @@ func fqPlanOrders(in fqPlanInput) fqPlan {
 // fqSummaryLine renders one order for logs and records.
 func (o fqOrder) summary() string {
 	return fmt.Sprintf("%s %s %s qty=%.8g @%.6g 名义=%.2f", o.Action(), o.Symbol, strings.ToUpper(o.Side), o.Qty, o.Price, o.Notional)
+}
+
+// fqRedistributeUntradableWeights drops new-entry symbols whose target notional
+// or quantized lot falls below minOrder/exchange minimums on small accounts and
+// redistributes their weight across tradable same-side symbols up to maxNameWeight.
+// If one leg still cannot absorb its target gross after redistribution, the
+// opposite leg is scaled proportionally to preserve the intended long/short ratio.
+func fqRedistributeUntradableWeights(
+	positions []fqPosition,
+	budget float64,
+	prices map[string]float64,
+	weights map[string]float64,
+	minOrder float64,
+	longOnly bool,
+	maxNameWeight float64,
+	format func(symbol string, qty, price float64) (float64, error),
+) (map[string]float64, []fqSkip, []string) {
+	if budget <= 0 || len(weights) == 0 {
+		return weights, nil, nil
+	}
+	baseCap := maxNameWeight
+	if baseCap <= 0 {
+		baseCap = fqRegimeMaxNameWeight
+	}
+	heldMap := make(map[string]fqPosition, len(positions))
+	for _, p := range positions {
+		if p.Qty > 0 {
+			heldMap[p.Symbol] = p
+		}
+	}
+
+	origLong := map[string]float64{}
+	origShort := map[string]float64{}
+	untouched := map[string]float64{}
+	heldSameSide := map[string]bool{}
+	priceMap := map[string]float64{}
+	var longNames, shortNames []string
+	origLongGross, origShortGross := 0.0, 0.0
+
+	names := make([]string, 0, len(weights))
+	for sym := range weights {
+		names = append(names, sym)
+	}
+	sort.Strings(names)
+	for _, sym := range names {
+		w := weights[sym]
+		if w == 0 {
+			continue
+		}
+		if longOnly && w < 0 {
+			untouched[sym] = w
+			continue
+		}
+		side := fqSideOf(fqSign(w))
+		pos, isHeld := heldMap[sym]
+		sameSide := isHeld && pos.Side == side
+		price := prices[sym]
+		if price <= 0 && isHeld {
+			price = pos.Mark
+		}
+		if price <= 0 {
+			untouched[sym] = w
+			continue
+		}
+		heldSameSide[sym] = sameSide
+		priceMap[sym] = price
+		if w > 0 {
+			origLong[sym] = w
+			origLongGross += w
+			longNames = append(longNames, sym)
+		} else {
+			origShort[sym] = -w
+			origShortGross += -w
+			shortNames = append(shortNames, sym)
+		}
+	}
+
+	waterFillSide := func(active []string, origAbs, symCap map[string]float64, targetGross float64) (map[string]float64, float64) {
+		alloc := make(map[string]float64, len(active))
+		if len(active) == 0 || targetGross <= 0 {
+			return alloc, 0
+		}
+		unlocked := make([]string, len(active))
+		copy(unlocked, active)
+		rem := targetGross
+		for len(unlocked) > 0 && rem > 1e-12 {
+			sumOrig := 0.0
+			for _, s := range unlocked {
+				sumOrig += origAbs[s]
+			}
+			if sumOrig <= 0 {
+				break
+			}
+			iterRem := rem
+			var nextUnlocked []string
+			cappedAny := false
+			for _, s := range unlocked {
+				share := iterRem * (origAbs[s] / sumOrig)
+				if cap := symCap[s]; share >= cap-1e-12 {
+					alloc[s] = cap
+					rem -= cap
+					cappedAny = true
+				} else {
+					alloc[s] = share
+					nextUnlocked = append(nextUnlocked, s)
+				}
+			}
+			if rem < 0 {
+				rem = 0
+			}
+			if !cappedAny {
+				break
+			}
+			unlocked = nextUnlocked
+		}
+		achieved := 0.0
+		for _, v := range alloc {
+			achieved += v
+		}
+		return alloc, achieved
+	}
+
+	isTradable := func(sym string, wAbs float64) bool {
+		if heldSameSide[sym] {
+			return true
+		}
+		notional := wAbs * budget
+		if notional < minOrder {
+			return false
+		}
+		if format != nil {
+			qty, err := format(sym, notional/priceMap[sym], priceMap[sym])
+			if err != nil {
+				// Preserve format-error symbols so fqPlanOrders surfaces the original error skip.
+				return true
+			}
+			if qty <= 0 || qty*priceMap[sym] < minOrder {
+				return false
+			}
+		}
+		return true
+	}
+
+	resolveSide := func(sideNames []string, origAbs map[string]float64, targetGross float64) (map[string]float64, float64, []fqSkip) {
+		if len(sideNames) == 0 || targetGross <= 0 {
+			return map[string]float64{}, 0, nil
+		}
+		symCap := make(map[string]float64, len(sideNames))
+		for _, s := range sideNames {
+			symCap[s] = math.Max(baseCap, origAbs[s])
+		}
+		active := make([]string, len(sideNames))
+		copy(active, sideNames)
+		var skips []fqSkip
+
+		for len(active) > 0 {
+			alloc, achieved := waterFillSide(active, origAbs, symCap, targetGross)
+			var impossible []string
+			for _, s := range active {
+				if !heldSameSide[s] && !isTradable(s, symCap[s]) {
+					impossible = append(impossible, s)
+				}
+			}
+			if len(impossible) > 0 {
+				dropSet := make(map[string]bool, len(impossible))
+				for _, s := range impossible {
+					dropSet[s] = true
+					skips = append(skips, fqSkip{Symbol: s, Reason: "低于下单下限（名义/步长不足），已按同侧重分配权重"})
+				}
+				var next []string
+				for _, s := range active {
+					if !dropSet[s] {
+						next = append(next, s)
+					}
+				}
+				active = next
+				continue
+			}
+
+			var worst string
+			worstAlloc := math.Inf(1)
+			for _, s := range active {
+				if !heldSameSide[s] && !isTradable(s, alloc[s]) {
+					if alloc[s] < worstAlloc-1e-12 || (math.Abs(alloc[s]-worstAlloc) <= 1e-12 && (worst == "" || s < worst)) {
+						worst = s
+						worstAlloc = alloc[s]
+					}
+				}
+			}
+			if worst == "" {
+				return alloc, achieved, skips
+			}
+			skips = append(skips, fqSkip{Symbol: worst, Reason: "低于下单下限（名义/步长不足），已按同侧重分配权重"})
+			var next []string
+			for _, s := range active {
+				if s != worst {
+					next = append(next, s)
+				}
+			}
+			active = next
+		}
+		return map[string]float64{}, 0, skips
+	}
+
+	targetLongGross := origLongGross
+	targetShortGross := origShortGross
+	var longAlloc, shortAlloc map[string]float64
+	var achievedLong, achievedShort float64
+	var longSkips, shortSkips []fqSkip
+	var warnings []string
+
+	for iter := 0; iter < 4; iter++ {
+		longAlloc, achievedLong, longSkips = resolveSide(longNames, origLong, targetLongGross)
+		shortAlloc, achievedShort, shortSkips = resolveSide(shortNames, origShort, targetShortGross)
+
+		if len(longSkips) == 0 && len(shortSkips) == 0 && iter == 0 {
+			return weights, nil, nil
+		}
+		if origLongGross <= 0 || origShortGross <= 0 || longOnly {
+			break
+		}
+		lRatio := achievedLong / origLongGross
+		sRatio := achievedShort / origShortGross
+		if lRatio < sRatio-1e-6 {
+			newShortTarget := origShortGross * (lRatio / sRatio)
+			if math.Abs(newShortTarget-targetShortGross) <= 1e-6 {
+				break
+			}
+			targetShortGross = newShortTarget
+			continue
+		}
+		if sRatio < lRatio-1e-6 {
+			newLongTarget := origLongGross * (sRatio / lRatio)
+			if math.Abs(newLongTarget-targetLongGross) <= 1e-6 {
+				break
+			}
+			targetLongGross = newLongTarget
+			continue
+		}
+		break
+	}
+
+	if len(longSkips) > 0 || len(shortSkips) > 0 {
+		if origLongGross > 0 && origShortGross > 0 && !longOnly {
+			if achievedLong < origLongGross-1e-4 || achievedShort < origShortGross-1e-4 {
+				warnings = append(warnings, fmt.Sprintf("小资金下限重分配与对称降仓：多头目标 %.1f%%→%.1f%%（跳过 %d 只），空头目标 %.1f%%→%.1f%%（跳过 %d 只）",
+					origLongGross*100, achievedLong*100, len(longSkips), origShortGross*100, achievedShort*100, len(shortSkips)))
+			} else {
+				warnings = append(warnings, fmt.Sprintf("小资金下限同侧重分配：跳过多头 %d 只、空头 %d 只，权重已按同侧重分配（多 %.1f%% / 空 %.1f%%）",
+					len(longSkips), len(shortSkips), achievedLong*100, achievedShort*100))
+			}
+		} else {
+			warnings = append(warnings, fmt.Sprintf("小资金下限同侧重分配：跳过 %d 只不可下单标的", len(longSkips)+len(shortSkips)))
+		}
+	}
+
+	out := make(map[string]float64, len(longAlloc)+len(shortAlloc)+len(untouched))
+	for s, w := range untouched {
+		out[s] = w
+	}
+	for s, w := range longAlloc {
+		out[s] = w
+	}
+	for s, w := range shortAlloc {
+		out[s] = -w
+	}
+	allSkips := append(longSkips, shortSkips...)
+	sort.Slice(allSkips, func(i, j int) bool { return allSkips[i].Symbol < allSkips[j].Symbol })
+	return out, allSkips, warnings
 }

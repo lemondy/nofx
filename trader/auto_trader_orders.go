@@ -816,11 +816,12 @@ func (at *AutoTrader) placeProtectiveOrdersTPDone(decision *kernel.Decision, pos
 	// grid (the very grid the adapter floors to), so the planned quantity, the
 	// coverage check and the placed order are the SAME number — a rounding
 	// tail can no longer read as "missing protection".
-	tpQty := at.quantizedTPQty(decision.Symbol, quantity, tpFractionForMode(mode, at.effectiveTPCloseFraction()))
+	lotStep, lotMinQty := quantityStepOf(at.trader, decision.Symbol)
+	tpQty := quantizeTPQty(quantity, tpFractionForMode(mode, at.effectiveTPCloseFraction()), lotStep, lotMinQty)
 	if tpDone > 0 {
 		tpQty = math.Max(0, tpQty-tpDone)
-		if step, _ := quantityStepOf(at.trader, decision.Symbol); step > 0 {
-			tpQty = math.Floor(tpQty/step+1e-9) * step
+		if lotStep > 0 {
+			tpQty = math.Floor(tpQty/lotStep+1e-9) * lotStep
 		}
 	}
 	tpNeeded := decision.TakeProfit > 0 && (tpDone <= 0 || tpQty > math.Max(1e-9, quantity*1e-6))
@@ -945,8 +946,13 @@ func (at *AutoTrader) quantizedTPQty(symbol string, posQty, frac float64) float6
 // tpCoverageTolerance: a TP shortfall smaller than one lot step is a rounding
 // tail, not missing protection (the adapter can neither place nor need it).
 func tpCoverageTolerance(t Trader, symbol string, quantity float64) float64 {
+	step, _ := quantityStepOf(t, symbol)
+	return tpCoverageToleranceForStep(quantity, step)
+}
+
+func tpCoverageToleranceForStep(quantity, step float64) float64 {
 	tol := math.Max(1e-9, quantity*1e-6)
-	if step, _ := quantityStepOf(t, symbol); step > 0 {
+	if step > 0 {
 		tol = math.Max(tol, step*(1-1e-6))
 	}
 	return tol

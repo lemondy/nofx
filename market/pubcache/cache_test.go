@@ -130,6 +130,34 @@ func TestPubCacheCanonicalQueryIsolation(t *testing.T) {
 	}
 }
 
+func TestPubCacheKlineIntervalTTL(t *testing.T) {
+	now := time.Unix(1000, 0)
+	c := New(Options{Now: func() time.Time { return now }})
+	calls := 0
+	rt := c.Wrap(roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return response(200, `[]`), nil
+	}))
+	url1h := "https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=100"
+	if _, _, err := read(t, rt, request(t, "GET", url1h)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(3 * time.Minute)
+	if _, _, err := read(t, rt, request(t, "GET", url1h)); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1h klines cache hit after 3m, calls=%d", calls)
+	}
+	now = now.Add(time.Minute)
+	if _, _, err := read(t, rt, request(t, "GET", url1h)); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected 1h klines expiry after 4m, calls=%d", calls)
+	}
+}
+
 func TestPubCacheBypassesPrivateAndUnlistedRequests(t *testing.T) {
 	for _, tc := range []struct{ name, method, url, header string }{
 		{"post", "POST", klineURL, ""}, {"delete", "DELETE", klineURL, ""},
@@ -289,7 +317,7 @@ func TestPubCacheCapacityCleanupAndStatsIsolation(t *testing.T) {
 	if !strings.Contains(summary(c.Stats()), "/fapi/v1/klines hit=") {
 		t.Fatal("missing endpoint hit rate")
 	}
-	now = now.Add(KlineTTL)
+	now = now.Add(KlineTTLForInterval("5m"))
 	if s := c.Stats(); s.Entries != 0 || s.Bytes != 0 {
 		t.Fatalf("expired entries not cleaned: %+v", s)
 	}

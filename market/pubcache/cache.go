@@ -51,6 +51,26 @@ var endpointTTLs = map[string]time.Duration{
 // TTL returns the policy for an exact path; zero means bypass the cache.
 func TTL(path string) time.Duration { return endpointTTLs[path] }
 
+// KlineTTLForInterval scales kline cache duration with bar size while still
+// keeping 1m/3m (and unspecified intervals) at the conservative 15s default.
+// Callers' forming-bar close caps still truncate expiry at bar close.
+func KlineTTLForInterval(interval string) time.Duration {
+	switch strings.TrimSpace(interval) {
+	case "5m":
+		return 45 * time.Second
+	case "15m":
+		return 2 * time.Minute
+	case "30m":
+		return 3 * time.Minute
+	case "1h", "2h":
+		return 4 * time.Minute
+	case "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M":
+		return 10 * time.Minute
+	default:
+		return KlineTTL
+	}
+}
+
 const (
 	defaultMaxEntries = 2000
 	defaultMaxBytes   = 64 << 20
@@ -217,6 +237,10 @@ func requestKey(req *http.Request) (string, time.Duration) {
 		case "signature", "listenkey", "apikey", "api_key", "timestamp", "recvwindow":
 			return "", 0
 		}
+	}
+	switch u.Path {
+	case "/fapi/v1/klines", "/api/kline/list/open", "/api/kline/lists":
+		ttl = KlineTTLForInterval(query.Get("interval"))
 	}
 	// Encode sorts parameter names. Preserve repeated-value order: upstreams
 	// may interpret the first value, so reversing duplicates is not equivalent.

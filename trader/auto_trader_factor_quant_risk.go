@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	fqHaltDrawdown = "drawdown"
-	fqHaltDaily    = "daily"
+	fqHaltDrawdown           = "drawdown"
+	fqHaltDaily              = "daily"
+	fqRiskFailAlertThreshold = 3
 )
 
 // fqCopyRiskState keeps the risk snapshot independent of rebalance markers.
@@ -57,6 +58,20 @@ func fqClearHalt(state *store.FactorQuantState) {
 func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (ready, halted bool) {
 	acct, err := broker.Account()
 	if err != nil {
+		var streak int
+		var shouldAlert bool
+		at.fq.mu.Lock()
+		at.fq.riskFailStreak++
+		streak = at.fq.riskFailStreak
+		if at.exchange != "paper" && streak >= fqRiskFailAlertThreshold && !at.fq.riskFailAlerted {
+			at.fq.riskFailAlerted = true
+			shouldAlert = true
+		}
+		at.fq.mu.Unlock()
+		if shouldAlert {
+			logger.Warnf("⚠️ [%s] factor_quant 实盘风控连续 %d 次读取账户失败（约 %d 分钟）：%v", at.name, streak, streak*5, err)
+			notify.Notify("RISK", at.name, fmt.Sprintf("<b>⚠️ 因子量化实盘风控连续失败</b>\n已连续 %d 次读取实盘账户失败（约 %d 分钟），组合回撤/单日熔断巡检暂停，请检查代理或网络：%s", streak, streak*5, notify.Escape(err.Error())))
+		}
 		at.fqNote("risk_skip", fmt.Sprintf("组合风控读取账户失败，本轮跳过：%v", err))
 		at.fqLogOnce(fmt.Sprintf("组合风控读取账户失败，本轮跳过：%v", err))
 		return false, false
@@ -66,9 +81,19 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 		at.fqLogOnce("组合风控账户权益无效，本轮跳过")
 		return false, false
 	}
+	var wasAlerted bool
 	at.fq.mu.Lock()
+	if at.fq.riskFailStreak > 0 {
+		wasAlerted = at.fq.riskFailAlerted
+		at.fq.riskFailStreak = 0
+		at.fq.riskFailAlerted = false
+	}
 	at.fq.currentTick.Equity = acct.Equity
 	at.fq.mu.Unlock()
+	if wasAlerted {
+		logger.Infof("📐 [%s] factor_quant 实盘风控账户读取已恢复正常", at.name)
+		notify.Notify("RISK", at.name, "<b>✅ 因子量化实盘风控巡检已恢复</b>\n账户读取恢复正常。")
+	}
 	state, err := at.fqState()
 	if err != nil {
 		at.fqNote("risk_skip", fmt.Sprintf("组合风控读取状态失败，本轮跳过：%v", err))

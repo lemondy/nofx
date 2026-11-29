@@ -1825,9 +1825,9 @@ func (at *AutoTrader) processProtectionWatchdog() {
 		if mode := at.ExitModeFor(symbol, side); mode != "" {
 			tpFrac = tpFractionForMode(mode, at.effectiveTPCloseFraction())
 		}
-		tpQty := at.quantizedTPQty(symbol, qty, tpFrac)
-		lotStep, _ := quantityStepOf(at.trader, symbol)
-		tpTol := tpCoverageTolerance(at.trader, symbol, tpQty)
+		lotStep, lotMinQty := quantityStepOf(at.trader, symbol)
+		tpQty := quantizeTPQty(qty, tpFrac, lotStep, lotMinQty)
+		tpTol := tpCoverageToleranceForStep(tpQty, lotStep)
 		tpCover := 0.0
 		if tp > 0 {
 			tpCover = protectiveCoverage(orders, positionSide, "TP", tp)

@@ -3,6 +3,7 @@ package trader
 import (
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -146,6 +147,10 @@ type fakeLiveBinanceFutures struct {
 	marginErr       error
 	openLongErr     error
 	closeLongErr    error
+	balanceErr      error
+	equity          float64
+	prices          map[string]float64
+	multiPos        bool
 	marginCross     bool
 	cachedPositions []map[string]interface{}
 	livePositions   []map[string]interface{}
@@ -158,7 +163,14 @@ type fakeLiveBinanceFutures struct {
 }
 
 func (f *fakeLiveBinanceFutures) GetBalance() (map[string]interface{}, error) {
-	return map[string]interface{}{"totalWalletBalance": 500.0, "totalUnrealizedProfit": 0.0}, nil
+	if f.balanceErr != nil {
+		return nil, f.balanceErr
+	}
+	eq := 500.0
+	if f.equity > 0 {
+		eq = f.equity
+	}
+	return map[string]interface{}{"totalWalletBalance": eq, "totalUnrealizedProfit": 0.0}, nil
 }
 
 func (f *fakeLiveBinanceFutures) GetPositions() ([]map[string]interface{}, error) {
@@ -188,30 +200,59 @@ func (f *fakeLiveBinanceFutures) SetLeverage(symbol string, leverage int) error 
 	return nil
 }
 
+func (f *fakeLiveBinanceFutures) priceOf(symbol string) float64 {
+	if p := f.prices[symbol]; p > 0 {
+		return p
+	}
+	return 100.0
+}
+
+func (f *fakeLiveBinanceFutures) upsertPos(symbol, side string, signedAmt float64) {
+	px := f.priceOf(symbol)
+	if !f.multiPos {
+		f.livePositions = []map[string]interface{}{{
+			"symbol": symbol, "side": side, "positionAmt": signedAmt, "entryPrice": px, "markPrice": px,
+		}}
+		return
+	}
+	for _, p := range f.livePositions {
+		if p["symbol"] == symbol && p["side"] == side {
+			p["positionAmt"] = p["positionAmt"].(float64) + signedAmt
+			return
+		}
+	}
+	f.livePositions = append(f.livePositions, map[string]interface{}{
+		"symbol": symbol, "side": side, "positionAmt": signedAmt, "entryPrice": px, "markPrice": px,
+	})
+}
+
+func (f *fakeLiveBinanceFutures) removePos(symbol, side string) {
+	if !f.multiPos {
+		f.livePositions = nil
+		return
+	}
+	var kept []map[string]interface{}
+	for _, p := range f.livePositions {
+		if p["symbol"] == symbol && p["side"] == side {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	f.livePositions = kept
+}
+
 func (f *fakeLiveBinanceFutures) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
 	f.calls = append(f.calls, fmt.Sprintf("OpenLong:%s", symbol))
 	if f.openLongErr != nil {
 		return nil, f.openLongErr
 	}
-	f.livePositions = []map[string]interface{}{{
-		"symbol":      symbol,
-		"side":        "long",
-		"positionAmt": quantity,
-		"entryPrice":  100.0,
-		"markPrice":   100.0,
-	}}
+	f.upsertPos(symbol, "long", quantity)
 	return map[string]interface{}{"orderId": 42}, nil
 }
 
 func (f *fakeLiveBinanceFutures) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
 	f.calls = append(f.calls, fmt.Sprintf("OpenShort:%s", symbol))
-	f.livePositions = []map[string]interface{}{{
-		"symbol":      symbol,
-		"side":        "short",
-		"positionAmt": -quantity,
-		"entryPrice":  100.0,
-		"markPrice":   100.0,
-	}}
+	f.upsertPos(symbol, "short", -quantity)
 	return map[string]interface{}{"orderId": 43}, nil
 }
 
@@ -220,17 +261,19 @@ func (f *fakeLiveBinanceFutures) CloseLong(symbol string, quantity float64) (map
 	if f.closeLongErr != nil {
 		return nil, f.closeLongErr
 	}
-	f.livePositions = nil
+	f.removePos(symbol, "long")
 	return map[string]interface{}{"orderId": 44}, nil
 }
 
 func (f *fakeLiveBinanceFutures) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
 	f.calls = append(f.calls, fmt.Sprintf("CloseShort:%s", symbol))
-	f.livePositions = nil
+	f.removePos(symbol, "short")
 	return map[string]interface{}{"orderId": 45}, nil
 }
 
-func (f *fakeLiveBinanceFutures) GetMarketPrice(symbol string) (float64, error) { return 100.0, nil }
+func (f *fakeLiveBinanceFutures) GetMarketPrice(symbol string) (float64, error) {
+	return f.priceOf(symbol), nil
+}
 
 func (f *fakeLiveBinanceFutures) SetStopLoss(symbol, positionSide string, quantity, stopPrice float64) error {
 	f.calls = append(f.calls, fmt.Sprintf("SetStopLoss:%s:%s:%.2f", symbol, positionSide, stopPrice))
@@ -671,15 +714,23 @@ func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
 		// Keep us_short_mode empty to verify US live allows shorts without paper short switch.
 	}
 
-	// Blocked: Saturday, Sunday, Monday overnight (00:00 & 03:59 ET), Monday after-hours (16:00 ET),
-	// Thanksgiving holiday (Thu 2026-11-26 10:00 ET), and half-day post-close (Fri 2026-11-27 13:00 ET).
+	// Blocked: Saturday, Sunday, Monday overnight/pre-market (00:00, 03:59, 04:00, 09:30, 09:44 ET),
+	// Monday close buffer/after-hours (15:45, 15:59, 16:00 ET), Thanksgiving holiday (Thu 2026-11-26 10:00 ET),
+	// and half-day close buffer/post-close (Fri 2026-11-27 12:45, 12:59, 13:00 ET).
 	blocked := []time.Time{
 		time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC),  // Sat 10:00 EST
 		time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC),  // Sun 10:00 EST
 		time.Date(2026, 11, 23, 5, 0, 0, 0, time.UTC),   // Mon 00:00 EST (Beijing 13:00)
 		time.Date(2026, 11, 23, 8, 59, 0, 0, time.UTC),  // Mon 03:59 EST (1 min before pre-market)
+		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),   // Mon 04:00 EST (pre-market)
+		time.Date(2026, 11, 23, 14, 30, 0, 0, time.UTC), // Mon 09:30 EST (regular open)
+		time.Date(2026, 11, 23, 14, 44, 0, 0, time.UTC), // Mon 09:44 EST (1 min before buffer ends)
+		time.Date(2026, 11, 23, 20, 45, 0, 0, time.UTC), // Mon 15:45 EST (close buffer start)
+		time.Date(2026, 11, 23, 20, 59, 0, 0, time.UTC), // Mon 15:59 EST
 		time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC),  // Mon 16:00 EST (after-hours start)
 		time.Date(2026, 11, 26, 15, 0, 0, 0, time.UTC),  // Thu Thanksgiving 10:00 EST
+		time.Date(2026, 11, 27, 17, 45, 0, 0, time.UTC), // Fri half-day 12:45 EST (close buffer start)
+		time.Date(2026, 11, 27, 17, 59, 0, 0, time.UTC), // Fri half-day 12:59 EST
 		time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC),  // Fri Black Friday half-day 13:00 EST
 	}
 	for _, ts := range blocked {
@@ -695,13 +746,12 @@ func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
 		}
 	}
 
-	// Allowed: Monday pre-market start (04:00 EST), Monday regular (10:00 EST),
-	// Monday 15:59 EST, and Black Friday half-day 12:59 EST.
+	// Allowed: Monday 09:45 EST, Monday 10:00 EST, Monday 15:44 EST, and Black Friday half-day 12:44 EST.
 	allowed := []time.Time{
-		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),   // Mon 04:00 EST (Beijing 17:00)
+		time.Date(2026, 11, 23, 14, 45, 0, 0, time.UTC), // Mon 09:45 EST
 		time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC),  // Mon 10:00 EST (Beijing 23:00)
-		time.Date(2026, 11, 23, 20, 59, 0, 0, time.UTC), // Mon 15:59 EST
-		time.Date(2026, 11, 27, 17, 59, 0, 0, time.UTC), // Fri half-day 12:59 EST
+		time.Date(2026, 11, 23, 20, 44, 0, 0, time.UTC), // Mon 15:44 EST
+		time.Date(2026, 11, 27, 17, 44, 0, 0, time.UTC), // Fri half-day 12:44 EST
 	}
 	for _, ts := range allowed {
 		tCopy := *targets
@@ -729,5 +779,294 @@ func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
 	}
 	if dec := fqShouldRebalance(cryptoTargets, cryptoLive, "", false, sun); !dec.Rebalance {
 		t.Fatalf("expected crypto live rebalance on Sunday not to be weekend-gated, got %+v", dec)
+	}
+}
+
+func TestFQSmallAccountRedistributesUntradableLongs(t *testing.T) {
+	// 1. $500 equity, bear tilt (+40% across 8 longs including BTCUSDT $100 floor & ETHUSDT $20 floor,
+	//    -60% across 10 small-cap shorts), MinOrder=6, MaxNameWeight=0.10.
+	//    BTCUSDT fails even at 0.10 * 500 = $50 (<$100), so its weight redistributes across the
+	//    remaining 7 longs — lifting ETHUSDT from $18 (0.036*500) above its $20 minNotional so it opens!
+	f := &fakeLiveBinanceFutures{
+		equity:   500,
+		multiPos: true,
+		prices: map[string]float64{
+			"BTCUSDT": 60000, "ETHUSDT": 2000, "SOLUSDT": 100, "BNBUSDT": 500,
+			"XRPUSDT": 1, "PAXGUSDT": 3000, "DOGEUSDT": 0.1, "HBARUSDT": 0.1,
+			"S1USDT": 1, "S2USDT": 1, "S3USDT": 1, "S4USDT": 1, "S5USDT": 1,
+			"S6USDT": 1, "S7USDT": 1, "S8USDT": 1, "S9USDT": 1, "S10USDT": 1,
+		},
+		minNotional: map[string]float64{
+			"BTCUSDT": 100,
+			"ETHUSDT": 20,
+		},
+	}
+	b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+	b.live = true
+	tg := &quantTargets{
+		AsOf:    "2026-11-26",
+		Horizon: 3,
+		Rule:    quantRule{Name: "ls_invvol_protected_v1", MaxNameWeight: 0.10},
+		Weights: map[string]float64{
+			"BTCUSDT": 0.080, "ETHUSDT": 0.036, "SOLUSDT": 0.045, "BNBUSDT": 0.048,
+			"XRPUSDT": 0.048, "PAXGUSDT": 0.065, "DOGEUSDT": 0.039, "HBARUSDT": 0.039,
+			"S1USDT": -0.06, "S2USDT": -0.06, "S3USDT": -0.06, "S4USDT": -0.06, "S5USDT": -0.06,
+			"S6USDT": -0.06, "S7USDT": -0.06, "S8USDT": -0.06, "S9USDT": -0.06, "S10USDT": -0.06,
+		},
+	}
+	rep := fqRunRebalance(b, tg, fqPlanConfig{CapitalFraction: 1, Band: 0.1, MinOrder: 6})
+	if rep.Err != nil {
+		t.Fatalf("unexpected error: %v", rep.Err)
+	}
+	longNotional, shortNotional := 0.0, 0.0
+	ethOpened := false
+	btcOpened := false
+	for _, o := range rep.Plan.Orders {
+		if o.Side == fqSideLong {
+			longNotional += o.Notional
+			if o.Notional > 50.5 {
+				t.Fatalf("long order %s exceeded 10%% name cap: %.2f", o.Symbol, o.Notional)
+			}
+			if o.Symbol == "ETHUSDT" {
+				ethOpened = true
+			}
+			if o.Symbol == "BTCUSDT" {
+				btcOpened = true
+			}
+		} else {
+			shortNotional += o.Notional
+		}
+	}
+	if btcOpened {
+		t.Fatal("BTCUSDT should have been skipped below $100 minNotional")
+	}
+	if !ethOpened {
+		t.Fatalf("ETHUSDT should have been lifted above $20 minNotional and opened; orders=%+v skips=%+v", rep.Plan.Orders, rep.Plan.Skips)
+	}
+	if math.Abs(longNotional-200.0) > 10.0 {
+		t.Fatalf("expected long notional ~200 (40%% of $500), got %.2f", longNotional)
+	}
+	if math.Abs(shortNotional-300.0) > 5.0 {
+		t.Fatalf("expected short notional ~300 (60%% of $500), got %.2f", shortNotional)
+	}
+	btcSkipped := false
+	for _, s := range rep.Plan.Skips {
+		if s.Symbol == "BTCUSDT" && strings.Contains(s.Reason, "重分配") {
+			btcSkipped = true
+		}
+	}
+	if !btcSkipped {
+		t.Fatalf("expected BTCUSDT redistribution skip entry, got skips=%+v", rep.Plan.Skips)
+	}
+
+	// 2. Large account ($10,000): zero redistribution, exact original weights preserved.
+	largeOut, largeSkips, largeWarns := fqRedistributeUntradableWeights(nil, 10000, f.prices, tg.Weights, 10, false, 0.10, b.FormatQty)
+	if len(largeSkips) != 0 || len(largeWarns) != 0 {
+		t.Fatalf("expected no redistribution on $10,000 account, got skips=%+v warns=%v", largeSkips, largeWarns)
+	}
+	if largeOut["BTCUSDT"] != tg.Weights["BTCUSDT"] || largeOut["ETHUSDT"] != tg.Weights["ETHUSDT"] {
+		t.Fatalf("expected exact original weights on $10,000 account, got BTC=%v ETH=%v", largeOut["BTCUSDT"], largeOut["ETHUSDT"])
+	}
+}
+
+func TestFQSmallAccountCrossLegScaleWhenOneSideDepleted(t *testing.T) {
+	// $500 equity: 4 longs targeting 40%, but L3 & L4 require $100 minNotional (impossible at 10% cap = $50).
+	// Remaining 2 longs cap at 10% each => max 20% achieved (half of 40%).
+	// 10 shorts targeting 60% must automatically scale down to 30% so 2:3 long:short ratio is preserved!
+	f := &fakeLiveBinanceFutures{
+		equity:   500,
+		multiPos: true,
+		prices: map[string]float64{
+			"L1USDT": 10, "L2USDT": 10, "L3USDT": 60000, "L4USDT": 2000,
+			"S1USDT": 1, "S2USDT": 1, "S3USDT": 1, "S4USDT": 1, "S5USDT": 1,
+			"S6USDT": 1, "S7USDT": 1, "S8USDT": 1, "S9USDT": 1, "S10USDT": 1,
+		},
+		minNotional: map[string]float64{
+			"L3USDT": 100,
+			"L4USDT": 100,
+		},
+	}
+	b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+	b.live = true
+	tg := &quantTargets{
+		AsOf:    "2026-11-26",
+		Horizon: 3,
+		Rule:    quantRule{Name: "ls_invvol_protected_v1", MaxNameWeight: 0.10},
+		Weights: map[string]float64{
+			"L1USDT": 0.10, "L2USDT": 0.10, "L3USDT": 0.10, "L4USDT": 0.10,
+			"S1USDT": -0.06, "S2USDT": -0.06, "S3USDT": -0.06, "S4USDT": -0.06, "S5USDT": -0.06,
+			"S6USDT": -0.06, "S7USDT": -0.06, "S8USDT": -0.06, "S9USDT": -0.06, "S10USDT": -0.06,
+		},
+	}
+	rep := fqRunRebalance(b, tg, fqPlanConfig{CapitalFraction: 1, Band: 0.1, MinOrder: 6})
+	if rep.Err != nil {
+		t.Fatalf("unexpected error: %v", rep.Err)
+	}
+	longNotional, shortNotional := 0.0, 0.0
+	for _, o := range rep.Plan.Orders {
+		if o.Side == fqSideLong {
+			longNotional += o.Notional
+		} else {
+			shortNotional += o.Notional
+		}
+	}
+	if math.Abs(longNotional-100.0) > 2.0 {
+		t.Fatalf("expected long notional ~100 (20%% cap of 2 tradable longs), got %.2f", longNotional)
+	}
+	if math.Abs(shortNotional-150.0) > 5.0 {
+		t.Fatalf("expected short notional scaled down to ~150 (30%% to match 2:3 L:S ratio), got %.2f", shortNotional)
+	}
+	if len(rep.Warnings) == 0 || !strings.Contains(rep.Warnings[0], "对称降仓") {
+		t.Fatalf("expected cross-leg scaling warning, got %v", rep.Warnings)
+	}
+}
+
+func TestFQRollingSmallAccountConsolidatesReplacements(t *testing.T) {
+	st := fqTestStore(t)
+	f := &fakeLiveBinanceFutures{
+		equity:   500,
+		multiPos: true,
+		prices: map[string]float64{
+			"BTCUSDT": 60000, "HBARUSDT": 1, "DOGEUSDT": 1, "LINKUSDT": 10,
+			"L1USDT": 10, "L2USDT": 10, "S1USDT": 10, "S2USDT": 10, "DECAYUSDT": 10,
+		},
+		minNotional: map[string]float64{
+			"BTCUSDT": 100,
+		},
+		livePositions: []map[string]interface{}{
+			{"symbol": "L1USDT", "side": "long", "positionAmt": 5.0, "entryPrice": 10.0, "markPrice": 10.0},
+			{"symbol": "L2USDT", "side": "long", "positionAmt": 5.0, "entryPrice": 10.0, "markPrice": 10.0},
+			{"symbol": "S1USDT", "side": "short", "positionAmt": -15.0, "entryPrice": 10.0, "markPrice": 10.0},
+			{"symbol": "S2USDT", "side": "short", "positionAmt": -15.0, "entryPrice": 10.0, "markPrice": 10.0},
+			{"symbol": "DECAYUSDT", "side": "short", "positionAmt": -2.2, "entryPrice": 10.0, "markPrice": 10.0},
+		},
+	}
+	b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+	b.live = true
+
+	dir := t.TempDir()
+	off := false
+	at := &AutoTrader{
+		id:             "fq-rolling-small",
+		name:           "fq-rolling-small",
+		exchange:       "binance",
+		initialBalance: 500,
+		store:          st,
+		config: AutoTraderConfig{
+			ID:             "fq-rolling-small",
+			Exchange:       "binance",
+			InitialBalance: 500,
+			StrategyConfig: &store.StrategyConfig{
+				StrategyType: store.StrategyTypeFactorQuant,
+				FactorQuantConfig: &store.FactorQuantConfig{
+					Market:          store.FactorQuantMarketCrypto,
+					AllowLive:       true,
+					MinOrderUSDT:    6,
+					RegimeTilt:      &off,
+					VolAdaptiveStop: &off,
+				},
+			},
+		},
+	}
+	b.at = at
+	if err := st.FactorQuant().SetRebalanced(at.id, "2026-11-24", "r0", "rule-0", fqDay("2026-11-24")); err != nil {
+		t.Fatal(err)
+	}
+	// Day +1 targets (within horizon=3): DECAYUSDT has decayed (pct=0.75 > 0.50);
+	// 4 replacement candidates have small 1/3 tranches (< $6), plus BTCUSDT ($100 floor) that must be skipped.
+	// Released = $22, surviving = $400, allowed = min(22, 500-400) = $22.
+	// Longs are underweight (surviving $100 vs target $250), so HBARUSDT/DOGEUSDT/LINKUSDT should open!
+	targetsPath := fqWriteTargetsMap(t, dir, "crypto", "2026-11-25", 3, map[string]float64{
+		"L1USDT": 0.10, "L2USDT": 0.10, "BTCUSDT": 0.09, "HBARUSDT": 0.03, "DOGEUSDT": 0.03, "LINKUSDT": 0.03,
+		"S1USDT": -0.30, "S2USDT": -0.30,
+	}, map[string]float64{
+		"L1USDT": 0.90, "L2USDT": 0.90, "BTCUSDT": 0.98, "HBARUSDT": 0.95, "DOGEUSDT": 0.93, "LINKUSDT": 0.91,
+		"S1USDT": 0.10, "S2USDT": 0.10, "DECAYUSDT": 0.75,
+	}, nil)
+	at.config.StrategyConfig.FactorQuantConfig.TargetsPath = targetsPath
+
+	at.factorQuantTick(b, fqDay("2026-11-26"))
+
+	// DECAYUSDT must be closed, BTCUSDT skipped, and >=2 affordable underweight LONG replacements opened.
+	openedLongs := 0
+	decayStillOpen := false
+	totalOpenNotional := 0.0
+	for _, p := range f.livePositions {
+		sym := p["symbol"].(string)
+		amt := math.Abs(p["positionAmt"].(float64))
+		px := p["markPrice"].(float64)
+		totalOpenNotional += amt * px
+		if sym == "DECAYUSDT" {
+			decayStillOpen = true
+		}
+		if sym == "BTCUSDT" {
+			t.Fatal("BTCUSDT should not be opened below $100 minNotional")
+		}
+		if sym == "HBARUSDT" || sym == "DOGEUSDT" || sym == "LINKUSDT" {
+			openedLongs++
+		}
+	}
+	if decayStillOpen {
+		t.Fatal("expected decayed DECAYUSDT to be closed")
+	}
+	if openedLongs < 2 {
+		t.Fatalf("expected consolidated rolling replacements to open >=2 longs, got %d (positions=%+v calls=%v)", openedLongs, f.livePositions, f.calls)
+	}
+	if totalOpenNotional > 422.01 {
+		t.Fatalf("replacement exceeded allowed budget (400 + 22): got %.2f", totalOpenNotional)
+	}
+}
+
+func TestFQLiveRiskCheckConsecutiveFailureStreak(t *testing.T) {
+	st := fqTestStore(t)
+	f := &fakeLiveBinanceFutures{balanceErr: fmt.Errorf("proxyconnect tcp: connection refused")}
+	b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+	at := &AutoTrader{
+		id:             "fq-risk-streak",
+		name:           "fq-risk-streak",
+		exchange:       "binance",
+		initialBalance: 500,
+		store:          st,
+		config: AutoTraderConfig{
+			ID:             "fq-risk-streak",
+			Exchange:       "binance",
+			InitialBalance: 500,
+			StrategyConfig: &store.StrategyConfig{
+				StrategyType:      store.StrategyTypeFactorQuant,
+				FactorQuantConfig: &store.FactorQuantConfig{Market: store.FactorQuantMarketCrypto, AllowLive: true},
+			},
+		},
+	}
+	b.at = at
+	now := fqDay("2026-11-27")
+
+	for i := 1; i <= 2; i++ {
+		ready, halted := at.factorQuantRiskCheck(b, now)
+		if ready || halted {
+			t.Fatalf("tick %d: expected (false, false), got (%v, %v)", i, ready, halted)
+		}
+		if at.fq.riskFailStreak != i || at.fq.riskFailAlerted {
+			t.Fatalf("tick %d: streak=%d alerted=%v", i, at.fq.riskFailStreak, at.fq.riskFailAlerted)
+		}
+	}
+	// Tick 3 crosses threshold -> marks riskFailAlerted = true.
+	at.factorQuantRiskCheck(b, now)
+	if at.fq.riskFailStreak != 3 || !at.fq.riskFailAlerted {
+		t.Fatalf("tick 3: expected streak=3 alerted=true, got streak=%d alerted=%v", at.fq.riskFailStreak, at.fq.riskFailAlerted)
+	}
+	// Tick 4 stays alerted without resetting.
+	at.factorQuantRiskCheck(b, now)
+	if at.fq.riskFailStreak != 4 || !at.fq.riskFailAlerted {
+		t.Fatalf("tick 4: expected streak=4 alerted=true, got streak=%d alerted=%v", at.fq.riskFailStreak, at.fq.riskFailAlerted)
+	}
+
+	// Recovery resets both streak and alerted flag.
+	f.balanceErr = nil
+	ready, halted := at.factorQuantRiskCheck(b, now)
+	if !ready || halted {
+		t.Fatalf("recovery tick: expected (true, false), got (%v, %v)", ready, halted)
+	}
+	if at.fq.riskFailStreak != 0 || at.fq.riskFailAlerted {
+		t.Fatalf("after recovery: expected streak=0 alerted=false, got streak=%d alerted=%v", at.fq.riskFailStreak, at.fq.riskFailAlerted)
 	}
 }

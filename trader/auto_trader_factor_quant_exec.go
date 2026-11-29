@@ -1133,6 +1133,24 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 	if bandCfg.CostRate > 0 {
 		planEquity /= 1 + bandCfg.CostRate
 	}
+	weights := t.Weights
+	var redistSkips []fqSkip
+	if !bandCfg.Flatten && !bandCfg.Rolling && len(t.Weights) > 0 && planEquity > 0 {
+		cf := bandCfg.CapitalFraction
+		if cf <= 0 || cf > 1 {
+			cf = 1
+		}
+		var redistWarnings []string
+		weights, redistSkips, redistWarnings = fqRedistributeUntradableWeights(
+			before.Positions, planEquity*cf, prices, t.Weights, bandCfg.MinOrder, bandCfg.LongOnly, t.Rule.MaxNameWeight, b.FormatQty,
+		)
+		if len(redistWarnings) > 0 {
+			rep.Warnings = append(rep.Warnings, redistWarnings...)
+			for _, w := range redistWarnings {
+				logger.Infof("📐 factor_quant %s", w)
+			}
+		}
+	}
 	planOrders := fqPlanOrders
 	twoSided := fqTwoSidedSymbols(before.Positions)
 	if len(twoSided) > 0 {
@@ -1147,7 +1165,7 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 		Positions:       before.Positions,
 		Equity:          planEquity,
 		Prices:          prices,
-		Weights:         t.Weights,
+		Weights:         weights,
 		CapitalFraction: bandCfg.CapitalFraction,
 		Band:            bandCfg.Band,
 		MinOrder:        bandCfg.MinOrder,
@@ -1155,6 +1173,19 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 		Flatten:         bandCfg.Flatten,
 		Format:          b.FormatQty,
 	})
+	if len(redistSkips) > 0 {
+		seen := make(map[string]bool, len(rep.Plan.Skips))
+		for _, s := range rep.Plan.Skips {
+			seen[s.Symbol] = true
+		}
+		for _, s := range redistSkips {
+			if !seen[s.Symbol] {
+				rep.Plan.Skips = append(rep.Plan.Skips, s)
+				seen[s.Symbol] = true
+			}
+		}
+		sort.Slice(rep.Plan.Skips, func(i, j int) bool { return rep.Plan.Skips[i].Symbol < rep.Plan.Skips[j].Symbol })
+	}
 	liveBroker := false
 	if fb, ok := b.(*fqFuturesBroker); ok && fb.live {
 		liveBroker = true
@@ -1219,6 +1250,7 @@ type fqPlanConfig struct {
 	LongOnly        bool
 	Flatten         bool // risk reduction only: close all sides even with nonpositive equity
 	Retry           bool // reconcile both sides left by a partially failed direction flip
+	Rolling         bool // intra-horizon rolling replacement pass (skip full-book redistribution)
 	// CostRate (fraction) is the round-trip-ish cost buffer of fee-charging
 	// venues: the planner sizes against equity/(1+CostRate) so a fully invested
 	// target is still affordable once slippage and fees are paid from cash.

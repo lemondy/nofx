@@ -38,7 +38,8 @@ var (
 
 // quantRule is the portfolio rule description (informational for the trader).
 type quantRule struct {
-	Name string `json:"name"`
+	Name          string  `json:"name"`
+	MaxNameWeight float64 `json:"max_name_weight,omitempty"`
 }
 
 // quantTargets is quant_targets.json schema v1.

@@ -57,6 +57,8 @@ type factorQuantRuntime struct {
 	entries         map[string]float64 // sym:side -> entry price at peak anchor
 	ddScale         float64            // tiered drawdown capital multiplier (0 = unset -> 1.0)
 	lastRollingAsOf string             // last intermediate as_of evaluated for rolling exit
+	riskFailStreak  int                // consecutive live risk-check account read failures
+	riskFailAlerted bool               // whether a streak alert has been emitted for current outage
 
 	// UI read-only cache for US paper ledger (coalesces /account, /positions,
 	// /risk-status bursts so switching to a US factor_quant trader fetches live
@@ -849,6 +851,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 	}
 	alpha := 1.0 / float64(h)
 	planCfg := at.fqPlanConfig(fq)
+	planCfg.Rolling = true
 	budget := acct.Equity * planCfg.CapitalFraction
 	if planCfg.CostRate > 0 {
 		budget /= 1 + planCfg.CostRate
@@ -896,6 +899,18 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 			}
 		}
 	}
+	needsConsolidation := false
+	if allowed >= planCfg.MinOrder && planCfg.MinOrder > 0 {
+		for sym, w := range rollingWeights {
+			if !surviving[sym] && math.Abs(w)*budget < planCfg.MinOrder {
+				needsConsolidation = true
+				break
+			}
+		}
+	}
+	if needsConsolidation {
+		fqConsolidateRollingReplacements(broker, acct.Positions, surviving, decayedMap, targets.Weights, rollingWeights, budget, allowed, alpha, planCfg)
+	}
 
 	rollingTargets := *targets
 	// Close decayed risk first. A failed close must not fund new exposure.
@@ -935,6 +950,143 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 	at.fqNote("rolling_rebalance", rep.withWarnings(fmt.Sprintf("滚动调仓完成 as_of=%s（提前平仓 %d 只）：%d 笔下单，%d 笔失败，%d 个跳过", targets.AsOf, len(decayedList), len(rep.Results), rep.failedCount(), len(rep.Plan.Skips))))
 	logger.Infof("📐 [%s] factor_quant 滚动调仓完成 as_of=%s（提前平仓 %d 只）：%d 笔下单，%d 笔失败，%d 个跳过", at.name, targets.AsOf, len(decayedList), len(rep.Results), rep.failedCount(), len(rep.Plan.Skips))
 	return true
+}
+
+// fqConsolidateRollingReplacements concentrates diluted 1/H rolling weights
+// into affordable, tradable replacement orders on small accounts so released
+// margin actually opens underweight positions instead of skipping all candidates.
+func fqConsolidateRollingReplacements(
+	broker fqBroker,
+	positions []fqPosition,
+	surviving map[string]bool,
+	decayedMap map[string]bool,
+	targetWeights map[string]float64,
+	rollingWeights map[string]float64,
+	budget, allowed, alpha float64,
+	planCfg fqPlanConfig,
+) {
+	survLong, survShort := 0.0, 0.0
+	for _, p := range positions {
+		if decayedMap[p.Symbol] || p.Qty <= 0 || p.Mark <= 0 {
+			continue
+		}
+		notl := p.Qty * p.Mark
+		if p.Side == fqSideLong {
+			survLong += notl
+		} else {
+			survShort += notl
+		}
+	}
+	tgtLong, tgtShort := 0.0, 0.0
+	var candidates []string
+	for sym, tw := range targetWeights {
+		if tw > 0 {
+			tgtLong += tw * budget
+		} else if tw < 0 && !planCfg.LongOnly {
+			tgtShort += -tw * budget
+		}
+		if tw != 0 && !surviving[sym] && (!planCfg.LongOnly || tw > 0) {
+			candidates = append(candidates, sym)
+		}
+	}
+	sort.Strings(candidates)
+	for sym := range rollingWeights {
+		if !surviving[sym] {
+			delete(rollingWeights, sym)
+		}
+	}
+
+	sided, hasSidePrices := broker.(interface {
+		PriceForSide(string, string) (float64, error)
+	})
+	used := make(map[string]bool, len(candidates))
+	remaining := allowed
+	for remaining >= planCfg.MinOrder {
+		var hasLong, hasShort bool
+		for _, sym := range candidates {
+			if used[sym] {
+				continue
+			}
+			if targetWeights[sym] > 0 {
+				hasLong = true
+			} else {
+				hasShort = true
+			}
+		}
+		if !hasLong && !hasShort {
+			break
+		}
+		wantSide := fqSideLong
+		if hasLong && hasShort {
+			longDef := tgtLong - survLong
+			shortDef := tgtShort - survShort
+			if shortDef > longDef {
+				wantSide = fqSideShort
+			}
+		} else if !hasLong {
+			wantSide = fqSideShort
+		}
+
+		bestSym := ""
+		bestAbsW := -1.0
+		for _, sym := range candidates {
+			if used[sym] {
+				continue
+			}
+			tw := targetWeights[sym]
+			if fqSideOf(fqSign(tw)) != wantSide {
+				continue
+			}
+			aw := math.Abs(tw)
+			if aw > bestAbsW+1e-12 || (math.Abs(aw-bestAbsW) <= 1e-12 && (bestSym == "" || sym < bestSym)) {
+				bestSym = sym
+				bestAbsW = aw
+			}
+		}
+		if bestSym == "" {
+			break
+		}
+		used[bestSym] = true
+		tw := targetWeights[bestSym]
+		fullNotional := math.Abs(tw) * budget
+		want := math.Max(alpha*fullNotional, planCfg.MinOrder)
+		want = math.Min(want, fullNotional)
+		want = math.Min(want, remaining)
+		if want < planCfg.MinOrder {
+			continue
+		}
+
+		var px float64
+		var perr error
+		if hasSidePrices {
+			px, perr = sided.PriceForSide(bestSym, wantSide)
+		} else {
+			px, perr = broker.Price(bestSym)
+		}
+		if perr != nil || px <= 0 || math.IsNaN(px) || math.IsInf(px, 0) {
+			continue
+		}
+		qty, ferr := broker.FormatQty(bestSym, want/px, px)
+		if ferr != nil || qty <= 0 || qty*px < planCfg.MinOrder {
+			continue
+		}
+		actualNotional := qty * px
+		wAbs := fqRound6(actualNotional / budget)
+		if wAbs*budget < planCfg.MinOrder {
+			wAbs = math.Ceil((planCfg.MinOrder/budget)*1e6) / 1e6
+		}
+		sign := 1.0
+		if tw < 0 {
+			sign = -1.0
+		}
+		rollingWeights[bestSym] = sign * wAbs
+		remaining -= actualNotional
+		if tw > 0 {
+			survLong += actualNotional
+		} else {
+			survShort += actualNotional
+		}
+	}
 }
 
 // factorQuantRetry is reached only through too_soon: the gate has already
