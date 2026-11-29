@@ -30,6 +30,17 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'fq-crypto-side-confirm-2026-11-29',
+    date: '2026-11-29',
+    title: '加密因子多空选币：用一日因子确认三日排名的边缘席位',
+    domain: '加密 | fq_crypto | S1（K=21、22）',
+    verdict: 'partial',
+    verdictText: '多头通过探索性筛选，空头未通过',
+    idea: '分别替换原多头或空头最后三个席位中的部分币，与同日、同数量的随机替换比较。',
+    conclusion: '536 个配对收益日，多头净增量 +1.31 bp/日，两段均正，周聚类 z=1.45，胜 20/20 随机对照。空头 −0.57 bp/日，胜 4/20。已为加密实盘交易员启用多头影子验证，按实际发布时间与账户资金记录成交能力和净收益。',
+    source: 'docs/research/2026-11-29-fq-crypto-side-confirm-study.md',
+  },
+  {
     id: 'fq-us-1388-yaml-s1-2026-11-28',
     date: '2026-11-28',
     title: '外部洁净美股 1,388 份 YAML 全量审计、pre-D3 初筛与 fq_us K=16..18 S1 检验',
