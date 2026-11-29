@@ -18,7 +18,7 @@ MODULE_CACHE="${BUILD_TMP}/module-cache"
 mkdir -p "${MODULE_CACHE}"
 export CLANG_MODULE_CACHE_PATH="${MODULE_CACHE}"
 
-# 1. Generate high-tech Qora AppIcon.icns directly via CoreGraphics + ImageIO
+# 1. Generate Qora AppIcon.icns (Apple macOS 824x824 grid, anodized obsidian + brushed platinum + champagne gold)
 swift -module-cache-path "${MODULE_CACHE}" - "${RES_DIR}/AppIcon.icns" <<'SWIFT'
 import CoreGraphics
 import Foundation
@@ -41,189 +41,161 @@ func renderIcon(_ size: Int) -> CGImage? {
     let s = CGFloat(size) / 1024.0
     ctx.scaleBy(x: s, y: s)
 
-    // 1. Deep space obsidian squircle base
-    let rect = CGRect(x: 44, y: 44, width: 936, height: 936)
-    let bgPath = CGPath(roundedRect: rect, cornerWidth: 216, cornerHeight: 216, transform: nil)
+    // Standard Apple macOS icon proportions: 824x824 centered on 1024x1024 canvas
+    let iconRect = CGRect(x: 100, y: 100, width: 824, height: 824)
+    let cornerRadius: CGFloat = 185
+    let squircle = CGPath(roundedRect: iconRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+
+    // Subtle macOS icon drop shadow
     ctx.saveGState()
-    ctx.addPath(bgPath)
-    ctx.clip()
-
-    let baseColors = [
-        CGColor(red: 0.055, green: 0.090, blue: 0.165, alpha: 1.0),
-        CGColor(red: 0.027, green: 0.047, blue: 0.090, alpha: 1.0),
-        CGColor(red: 0.016, green: 0.024, blue: 0.047, alpha: 1.0),
-    ] as CFArray
-    if let grad = CGGradient(colorsSpace: cs, colors: baseColors, locations: [0.0, 0.55, 1.0]) {
-        ctx.drawLinearGradient(grad, start: CGPoint(x: 120, y: 980), end: CGPoint(x: 904, y: 44), options: [])
-    }
-
-    // 2. Ambient cyber-cyan radial aura behind the Q core
-    let auraCenter = CGPoint(x: 496, y: 536)
-    let auraColors = [
-        CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 0.30),
-        CGColor(red: 0.055, green: 0.647, blue: 0.914, alpha: 0.10),
-        CGColor(red: 0.016, green: 0.024, blue: 0.047, alpha: 0.0),
-    ] as CFArray
-    if let aura = CGGradient(colorsSpace: cs, colors: auraColors, locations: [0.0, 0.48, 1.0]) {
-        ctx.drawRadialGradient(aura, startCenter: auraCenter, startRadius: 10, endCenter: auraCenter, endRadius: 430, options: [])
-    }
-
-    // 3. Subtle precision coordinate micro-grid
-    ctx.setStrokeColor(CGColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 0.06))
-    ctx.setLineWidth(2)
-    let step: CGFloat = 96
-    var gx: CGFloat = 128
-    while gx < 920 {
-        ctx.move(to: CGPoint(x: gx, y: 60))
-        ctx.addLine(to: CGPoint(x: gx, y: 964))
-        gx += step
-    }
-    var gy: CGFloat = 128
-    while gy < 920 {
-        ctx.move(to: CGPoint(x: 60, y: gy))
-        ctx.addLine(to: CGPoint(x: 964, y: gy))
-        gy += step
-    }
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // 4. Metallic cyan rim highlight
-    ctx.setStrokeColor(CGColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 0.42))
-    ctx.setLineWidth(10)
-    ctx.addPath(bgPath)
-    ctx.strokePath()
-
-    // 5. Outer dashed HUD orbital ring + cardinal reticle ticks (Note: CG y=0 is bottom)
-    let center = CGPoint(x: 496, y: 536)
-    ctx.saveGState()
-    ctx.setStrokeColor(CGColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 0.24))
-    ctx.setLineWidth(6)
-    ctx.setLineDash(phase: 0, lengths: [18, 22])
-    ctx.addArc(center: center, radius: 334, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    ctx.setStrokeColor(CGColor(red: 0.404, green: 0.910, blue: 0.976, alpha: 0.45))
-    ctx.setLineWidth(8)
-    ctx.setLineCap(.round)
-    let ticks: [(CGPoint, CGPoint)] = [
-        (CGPoint(x: center.x, y: center.y + 356), CGPoint(x: center.x, y: center.y + 392)),
-        (CGPoint(x: center.x, y: center.y - 356), CGPoint(x: center.x, y: center.y - 392)),
-        (CGPoint(x: center.x - 356, y: center.y), CGPoint(x: center.x - 392, y: center.y)),
-        (CGPoint(x: center.x + 356, y: center.y), CGPoint(x: center.x + 392, y: center.y)),
-    ]
-    for (p0, p1) in ticks {
-        ctx.move(to: p0)
-        ctx.addLine(to: p1)
-    }
-    ctx.strokePath()
-
-    // 6. Main luminous Q-ring (open gap at bottom-right where tail shoots out)
-    let ringPath = CGMutablePath()
-    ringPath.addArc(
-        center: center,
-        radius: 266,
-        startAngle: -0.10 * .pi,
-        endAngle: 1.62 * .pi,
-        clockwise: false
-    )
-    let strokedRing = ringPath.copy(strokingWithWidth: 74, lineCap: .round, lineJoin: .round, miterLimit: 4)
-
-    // Soft cyan outer bloom under the ring
-    ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 42, color: CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 0.60))
-    ctx.setFillColor(CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 0.25))
-    ctx.addPath(strokedRing)
+    ctx.setShadow(offset: CGSize(width: 0, height: -14), blur: 28, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.48))
+    ctx.setFillColor(CGColor(red: 0.05, green: 0.055, blue: 0.07, alpha: 1.0))
+    ctx.addPath(squircle)
     ctx.fillPath()
     ctx.restoreGState()
 
+    // Anodized matte obsidian base
     ctx.saveGState()
-    ctx.addPath(strokedRing)
+    ctx.addPath(squircle)
     ctx.clip()
-    let ringColors = [
-        CGColor(red: 0.404, green: 0.910, blue: 0.976, alpha: 1.0), // #67E8F9
-        CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 1.0), // #22D3EE
-        CGColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 1.0), // #10B981
+
+    let bgColors = [
+        CGColor(red: 0.110, green: 0.118, blue: 0.145, alpha: 1.0), // #1C1E25 top
+        CGColor(red: 0.067, green: 0.071, blue: 0.090, alpha: 1.0), // #111217 mid
+        CGColor(red: 0.039, green: 0.043, blue: 0.055, alpha: 1.0), // #0A0B0E bottom
     ] as CFArray
-    if let ringGrad = CGGradient(colorsSpace: cs, colors: ringColors, locations: [0.0, 0.52, 1.0]) {
+    if let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: [0.0, 0.55, 1.0]) {
         ctx.drawLinearGradient(
-            ringGrad,
-            start: CGPoint(x: center.x - 310, y: center.y + 310),
-            end: CGPoint(x: center.x + 310, y: center.y - 310),
+            bgGrad,
+            start: CGPoint(x: 512, y: 924),
+            end: CGPoint(x: 512, y: 100),
             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+        )
+    }
+
+    // Whisper-soft top studio light falloff (startRadius 0 so no center hole artifact)
+    let topLightColors = [
+        CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.06),
+        CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.0),
+    ] as CFArray
+    if let topLight = CGGradient(colorsSpace: cs, colors: topLightColors, locations: [0.0, 1.0]) {
+        ctx.drawRadialGradient(
+            topLight,
+            startCenter: CGPoint(x: 512, y: 940),
+            startRadius: 0,
+            endCenter: CGPoint(x: 512, y: 780),
+            endRadius: 560,
+            options: []
         )
     }
     ctx.restoreGState()
 
-    // Specular inner rim on upper-left arc
-    ctx.setStrokeColor(CGColor(red: 0.878, green: 0.949, blue: 0.996, alpha: 0.55))
-    ctx.setLineWidth(10)
-    ctx.setLineCap(.round)
-    ctx.addArc(center: center, radius: 242, startAngle: 0.45 * .pi, endAngle: 1.05 * .pi, clockwise: false)
-    ctx.strokePath()
-
-    // 7. Ascending quant signal waveform inside the Q core
+    // Crisp hairline inner rim (milled metal edge)
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 18, color: CGColor(red: 0.404, green: 0.910, blue: 0.976, alpha: 0.75))
-    ctx.setStrokeColor(CGColor(red: 0.902, green: 0.969, blue: 1.0, alpha: 0.96))
-    ctx.setLineWidth(28)
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    let wavePts = [
-        CGPoint(x: 336, y: 472),
-        CGPoint(x: 416, y: 556),
-        CGPoint(x: 478, y: 500),
-        CGPoint(x: 576, y: 634),
-        CGPoint(x: 642, y: 590),
-    ]
-    ctx.move(to: wavePts[0])
-    for pt in wavePts.dropFirst() {
-        ctx.addLine(to: pt)
-    }
+    let rimRect = iconRect.insetBy(dx: 3, dy: 3)
+    let rimPath = CGPath(roundedRect: rimRect, cornerWidth: cornerRadius - 3, cornerHeight: cornerRadius - 3, transform: nil)
+    ctx.addPath(rimPath)
+    ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.11))
+    ctx.setLineWidth(5)
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Signal peak node
-    ctx.setFillColor(CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 1.0))
-    ctx.fillEllipse(in: CGRect(x: 576 - 20, y: 634 - 20, width: 40, height: 40))
+    // Optical center for the Q mark (balanced for bottom-right tail)
+    let center = CGPoint(x: 492, y: 532)
+    let ringRadius: CGFloat = 216
+    let strokeWidth: CGFloat = 94
+    let tailAngle: CGFloat = -0.25 * .pi
+    let u = CGPoint(x: cos(tailAngle), y: sin(tailAngle))   // unit along tail (+x, -y)
+    let n = CGPoint(x: -sin(tailAngle), y: cos(tailAngle)) // unit perpendicular (+x, +y)
 
-    // 8. Laser-cut Q vector tail shooting bottom-right with golden alpha node
-    let tailStart = CGPoint(x: 572, y: 460)
-    let tailEnd = CGPoint(x: 824, y: 208)
-    let tailPath = CGMutablePath()
-    tailPath.move(to: tailStart)
-    tailPath.addLine(to: tailEnd)
-    let strokedTail = tailPath.copy(strokingWithWidth: 74, lineCap: .round, lineJoin: .round, miterLimit: 4)
+    func pt(_ along: CGFloat, _ perp: CGFloat) -> CGPoint {
+        CGPoint(x: center.x + along * u.x + perp * n.x, y: center.y + along * u.y + perp * n.y)
+    }
 
-    // Warm amber bloom behind tail
+    // Full geometric ring + parallel 45-degree negative-space channel mask (even-odd)
+    let fullCircle = CGMutablePath()
+    fullCircle.addArc(center: center, radius: ringRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
+    let strokedRing = fullCircle.copy(strokingWithWidth: strokeWidth, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+
+    let channelHalfW: CGFloat = 70
+    let channelStart: CGFloat = 20
+    let channelEnd: CGFloat = 420
+    let channel = CGMutablePath()
+    channel.move(to: pt(channelStart, channelHalfW))
+    channel.addLine(to: pt(channelEnd, channelHalfW))
+    channel.addLine(to: pt(channelEnd, -channelHalfW))
+    channel.addLine(to: pt(channelStart, -channelHalfW))
+    channel.closeSubpath()
+
+    // Render Q-ring inside a transparency layer so the parallel negative-space cut + shadow are razor-clean
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 34, color: CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 0.55))
-    ctx.setFillColor(CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 0.25))
-    ctx.addPath(strokedTail)
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 20, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.55))
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+
+    // Clip to ring minus parallel diagonal channel using even-odd rule
+    let ringClip = CGMutablePath()
+    ringClip.addRect(iconRect)
+    ringClip.addPath(channel)
+    ctx.addPath(ringClip)
+    ctx.clip(using: .evenOdd)
+
+    ctx.addPath(strokedRing)
+    ctx.clip()
+
+    let metalColors = [
+        CGColor(red: 0.985, green: 0.990, blue: 1.000, alpha: 1.0), // crisp platinum highlight
+        CGColor(red: 0.886, green: 0.902, blue: 0.925, alpha: 1.0), // brushed silver
+        CGColor(red: 0.678, green: 0.710, blue: 0.760, alpha: 1.0), // cool slate steel
+    ] as CFArray
+    if let metalGrad = CGGradient(colorsSpace: cs, colors: metalColors, locations: [0.0, 0.55, 1.0]) {
+        ctx.drawLinearGradient(
+            metalGrad,
+            start: CGPoint(x: center.x - 160, y: center.y + 260),
+            end: CGPoint(x: center.x + 180, y: center.y - 260),
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+        )
+    }
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
+
+    // Precision diagonal blade (Q tail): clean crisp rectangular bar with parallel clearance in the channel
+    let halfW: CGFloat = 44
+    let rIn: CGFloat = 62
+    let rOut: CGFloat = 336
+
+    let blade = CGMutablePath()
+    blade.move(to: pt(rIn, halfW))
+    blade.addLine(to: pt(rOut, halfW))
+    blade.addLine(to: pt(rOut, -halfW))
+    blade.addLine(to: pt(rIn, -halfW))
+    blade.closeSubpath()
+
+    // Elevation shadow for blade
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 18, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.55))
+    ctx.setFillColor(CGColor(red: 0.88, green: 0.72, blue: 0.36, alpha: 1.0))
+    ctx.addPath(blade)
     ctx.fillPath()
     ctx.restoreGState()
 
+    // Muted brushed champagne-gold finish on blade
     ctx.saveGState()
-    ctx.addPath(strokedTail)
+    ctx.addPath(blade)
     ctx.clip()
-    let tailColors = [
-        CGColor(red: 0.133, green: 0.827, blue: 0.933, alpha: 1.0), // #22D3EE
-        CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 1.0), // #F59E0B
-        CGColor(red: 0.992, green: 0.878, blue: 0.278, alpha: 1.0), // #FDE047
+    let goldColors = [
+        CGColor(red: 0.961, green: 0.855, blue: 0.588, alpha: 1.0), // #F5DA96 light champagne
+        CGColor(red: 0.863, green: 0.678, blue: 0.322, alpha: 1.0), // #DCAD52 brushed gold
+        CGColor(red: 0.698, green: 0.506, blue: 0.184, alpha: 1.0), // #B2812F deep bronze-gold
     ] as CFArray
-    if let tailGrad = CGGradient(colorsSpace: cs, colors: tailColors, locations: [0.0, 0.56, 1.0]) {
+    if let goldGrad = CGGradient(colorsSpace: cs, colors: goldColors, locations: [0.0, 0.52, 1.0]) {
         ctx.drawLinearGradient(
-            tailGrad,
-            start: tailStart,
-            end: tailEnd,
+            goldGrad,
+            start: pt(rIn, halfW),
+            end: pt(rOut, -halfW),
             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
         )
     }
     ctx.restoreGState()
-
-    // Glowing core dot on Q tail tip
-    ctx.setFillColor(CGColor(red: 1.0, green: 0.969, blue: 0.720, alpha: 1.0))
-    ctx.fillEllipse(in: CGRect(x: tailEnd.x - 16, y: tailEnd.y - 16, width: 32, height: 32))
 
     return ctx.makeImage()
 }
