@@ -182,7 +182,7 @@ func SendCoT(html string) {
 		return
 	}
 	select {
-	case queue <- html:
+	case queue <- outgoingMsg{text: html}:
 	default:
 		droppedMu.Lock()
 		dropped++

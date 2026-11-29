@@ -127,8 +127,8 @@ var trustedPublicDomains = []string{
 	// exchanges
 	"binance.com", "hyperliquid.xyz", "bybit.com", "okx.com", "bitget.com",
 	"gateio.ws", "gate.io", "kucoin.com", "asterdex.com", "zklighter.elliot.ai",
-	// market data
-	"nofxos.ai", "coinank.com", "alternative.me", "twelvedata.com", "alpaca.markets",
+	// market data & news
+	"nofxos.ai", "coinank.com", "alternative.me", "twelvedata.com", "alpaca.markets", "eqn.news",
 }
 
 func isTrustedPublicHost(host string) bool {

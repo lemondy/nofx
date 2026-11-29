@@ -17,6 +17,41 @@ export interface TelegramConfig {
   model_id?: string // AI model selected for Telegram replies
 }
 
+export interface TelegramNewsChannel {
+  key: string
+  label_zh: string
+  label_en: string
+}
+
+export interface TelegramNewsConfig {
+  enabled: boolean
+  channels: string // "all" or comma-separated channel keys
+  poll_seconds: number
+  include_ai: boolean
+  running: boolean
+  last_no: number
+  last_poll_at?: string
+  last_push_at?: string
+  last_error?: string
+  pushed_count: number
+  available_channels: TelegramNewsChannel[]
+}
+
+export interface TelegramPushHistoryItem {
+  id: number
+  kind: string
+  title: string
+  body: string
+  status: 'sent' | 'failed' | string
+  error?: string
+  created_at: string
+}
+
+export interface TelegramPushHistoryResponse {
+  days: number
+  items: TelegramPushHistoryItem[]
+}
+
 export interface PaperConfig {
   initial_balance: number
   taker_fee_bps: number

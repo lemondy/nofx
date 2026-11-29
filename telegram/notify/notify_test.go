@@ -3,6 +3,8 @@ package notify
 import (
 	"strings"
 	"testing"
+
+	"nofx/store"
 )
 
 // formatMessage must produce the HTML envelope (bold badge+trader, dim stamp)
@@ -30,10 +32,52 @@ func TestEscape(t *testing.T) {
 }
 
 func TestKindBadge(t *testing.T) {
-	cases := map[string]string{"ORDER": "📊", "RISK": "🛡️", "ALERT": "🚨", "WHATEVER": "📣"}
+	cases := map[string]string{"ORDER": "📊", "RISK": "🛡️", "ALERT": "🚨", "COT": "💭", "NEWS": "📰", "WHATEVER": "📣"}
 	for kind, want := range cases {
 		if got := kindBadge(kind); got != want {
 			t.Fatalf("kindBadge(%q) = %q, want %q", kind, got, want)
 		}
+	}
+}
+
+func TestNotifyNewsUsesIsolatedQueueWithPreviewDisabled(t *testing.T) {
+	mu.Lock()
+	oldSt := st
+	oldQueue := queue
+	oldNewsQueue := newsQueue
+	st = &store.Store{}
+	queue = make(chan outgoingMsg, 2)
+	newsQueue = make(chan outgoingMsg, 2)
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		st = oldSt
+		queue = oldQueue
+		newsQueue = oldNewsQueue
+		mu.Unlock()
+	})
+
+	NotifyNews("方程式新闻", "测试正文")
+	select {
+	case <-queue:
+		t.Fatal("news must not use trading alert queue")
+	default:
+	}
+	select {
+	case got := <-newsQueue:
+		if !got.disablePreview || !strings.Contains(got.text, "📰 方程式新闻") || !strings.Contains(got.text, "测试正文") {
+			t.Fatalf("unexpected news item: %+v", got)
+		}
+	default:
+		t.Fatal("expected item in newsQueue")
+	}
+}
+
+func TestFormatHistoryBody(t *testing.T) {
+	raw := "<b>来源:</b> CoinDesk\n<a href=\"https://eqn.news/s/1?a=1&amp;b=2\">查看原文</a> · <code>BTC &lt; 100k</code>"
+	got := formatHistoryBody(raw)
+	want := "来源: CoinDesk\n查看原文 (https://eqn.news/s/1?a=1&b=2) · BTC < 100k"
+	if got != want {
+		t.Fatalf("formatHistoryBody = %q, want %q", got, want)
 	}
 }

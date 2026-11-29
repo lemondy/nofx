@@ -10,7 +10,11 @@ import {
 import { toast } from 'sonner'
 import { httpClient } from '../../lib/httpClient'
 import { api } from '../../lib/api'
-import type { TelegramConfig, AIModel } from '../../types'
+import type {
+  TelegramConfig,
+  TelegramNewsConfig,
+  AIModel,
+} from '../../types'
 import { t, type Language } from '../../i18n/translations'
 import { NofxSelect } from '../ui/select'
 
@@ -210,9 +214,9 @@ export function TelegramConfigModal({
   )
 
   return (
-    <div className="fixed inset-0 bg-surface-hover flex items-center justify-center z-50 p-4 overflow-y-auto ">
+    <div className="fixed inset-0 bg-surface-hover flex justify-center z-50 p-4 overflow-y-auto">
       <div
-        className="rounded-2xl w-full max-w-lg relative my-8 shadow-2xl"
+        className="rounded-2xl w-full max-w-lg relative my-auto shadow-2xl"
         style={{
           background:
             'linear-gradient(180deg, var(--surface-hover) 0%, var(--surface-hover) 100%)',
@@ -541,6 +545,9 @@ export function TelegramConfigModal({
                     }}
                   />
 
+                  {/* EquationNews newswire alert settings */}
+                  <EquationNewsPanel language={language} />
+
                   {/* What you can do */}
                   <div
                     className="p-4 rounded-xl space-y-2"
@@ -699,6 +706,381 @@ function BoundModelSelector({
           {isSaving ? '...' : t('telegram.save', language)}
         </button>
       </div>
+    </div>
+  )
+}
+
+const DEFAULT_CHANNEL_OPTIONS = [
+  { key: 'main', label_zh: '方程式新闻', label_en: 'EquationNews' },
+  { key: 'tradfi', label_zh: '方程式财经', label_en: 'Equation TradFi' },
+  { key: 'binance', label_zh: '币安公告', label_en: 'Binance Monitor' },
+  { key: 'major', label_zh: '重大行情', label_en: 'Crypto Big Moves' },
+  { key: 'tfmoves', label_zh: '美股异动', label_en: 'US Stock Big Moves' },
+  { key: 'pricechange', label_zh: '价格异动', label_en: 'Price Moves' },
+  { key: 'oi', label_zh: 'OI异动', label_en: 'OI & Price Moves' },
+  { key: 'korea', label_zh: '韩所监控', label_en: 'Korean Exchanges' },
+  { key: 'alpha', label_zh: '币安Alpha', label_en: 'Binance Alpha' },
+  { key: 'cz', label_zh: 'CZ&何一', label_en: 'CZ & Yi He Watch' },
+  { key: 'elon', label_zh: '马斯克', label_en: 'Elon Musk Tweets' },
+  { key: 'hl', label_zh: 'Hyperliquid', label_en: 'Hyperliquid' },
+  { key: 'tier2', label_zh: '二线交易所', label_en: 'Tier-2 Exchanges' },
+  { key: 'tier3', label_zh: '三线交易所', label_en: 'Tier-3 Exchanges' },
+  { key: 'earn', label_zh: '理财提醒', label_en: 'Earn Alerts' },
+]
+
+function formatIsoTime(raw?: string): string {
+  if (!raw) return '-'
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return '-'
+  return d.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+function EquationNewsPanel({ language }: { language: Language }) {
+  const isZh = language === 'zh'
+  const [status, setStatus] = useState<TelegramNewsConfig | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [enabled, setEnabled] = useState(true)
+  const [includeAI, setIncludeAI] = useState(true)
+  const [pollSeconds, setPollSeconds] = useState(15)
+  const [channels, setChannels] = useState('all')
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+
+  const syncFromStatus = (s: TelegramNewsConfig) => {
+    setStatus(s)
+    setEnabled(s.enabled)
+    setIncludeAI(s.include_ai)
+    setPollSeconds(s.poll_seconds || 15)
+    setChannels(s.channels || 'all')
+  }
+
+  const loadStatus = async () => {
+    try {
+      const s = await api.getTelegramNewsConfig()
+      syncFromStatus(s)
+    } catch {
+      // keep existing UI state if refresh fails transiently
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadStatus()
+  }, [])
+
+  const channelOptions =
+    status?.available_channels?.length
+      ? status.available_channels
+      : DEFAULT_CHANNEL_OPTIONS
+
+  const isAllChannels = channels.trim().toLowerCase() === 'all'
+  const selectedSet = new Set(
+    isAllChannels
+      ? []
+      : channels
+          .split(',')
+          .map((c) => c.trim().toLowerCase())
+          .filter(Boolean)
+  )
+
+  const toggleChannel = (key: string) => {
+    if (key === 'all') {
+      setChannels('all')
+      return
+    }
+    const next = new Set(selectedSet)
+    if (next.has(key)) {
+      next.delete(key)
+    } else {
+      next.add(key)
+    }
+    if (next.size === 0 || next.size === channelOptions.length) {
+      setChannels('all')
+    } else {
+      setChannels(
+        channelOptions
+          .map((c) => c.key)
+          .filter((k) => next.has(k))
+          .join(',')
+      )
+    }
+  }
+
+  const dirty =
+    !status ||
+    enabled !== status.enabled ||
+    includeAI !== status.include_ai ||
+    pollSeconds !== status.poll_seconds ||
+    channels !== status.channels
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const updated = await api.updateTelegramNewsConfig({
+        enabled,
+        channels,
+        poll_seconds: pollSeconds,
+        include_ai: includeAI,
+      })
+      syncFromStatus(updated)
+      toast.success(
+        isZh ? '方程式新闻提醒配置已保存并立即生效' : 'EquationNews alert settings saved'
+      )
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : isZh
+            ? '保存新闻提醒配置失败'
+            : 'Failed to save news settings'
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTest = async () => {
+    setTesting(true)
+    try {
+      const res = await api.testTelegramNews()
+      toast.success(
+        isZh
+          ? `已将最新快讯 #${res.no} 推送到你的 Telegram`
+          : `Sent test news story #${res.no} to Telegram`
+      )
+      loadStatus()
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : isZh
+            ? '发送测试快讯失败'
+            : 'Failed to send test news'
+      )
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <div
+      className="p-4 rounded-xl space-y-3"
+      style={{
+        background: 'var(--surface-2)',
+        border: '1px solid var(--line)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+            📰 {isZh ? '方程式新闻提醒 (eqn.news)' : 'EquationNews Alerts (eqn.news)'}
+          </span>
+          {status && (
+            <span
+              className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+              style={{
+                background: status.running ? 'var(--up-soft)' : 'var(--surface-hover)',
+                color: status.running ? 'var(--up)' : 'var(--fg-3)',
+              }}
+            >
+              {status.running
+                ? isZh
+                  ? '运行中'
+                  : 'Running'
+                : isZh
+                  ? '已暂停'
+                  : 'Paused'}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={loadStatus}
+          className="text-xs px-2 py-1 rounded-lg hover:bg-fg/5 transition-colors"
+          style={{ color: 'var(--fg-3)' }}
+        >
+          {isZh ? '刷新状态' : 'Refresh'}
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="text-xs py-2" style={{ color: 'var(--fg-3)' }}>
+          {isZh ? '正在读取新闻推送配置...' : 'Loading news alert status...'}
+        </div>
+      ) : (
+        <>
+          {status && (
+            <div
+              className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs rounded-lg p-2.5"
+              style={{ background: 'var(--surface)', color: 'var(--fg-3)' }}
+            >
+              <div>
+                {isZh ? '最新游标' : 'Latest ID'}:{' '}
+                <code style={{ color: 'var(--fg)' }}>
+                  {status.last_no > 0 ? `#${status.last_no}` : '-'}
+                </code>
+              </div>
+              <div>
+                {isZh ? '本次运行已推' : 'Session Sent'}:{' '}
+                <code style={{ color: 'var(--fg)' }}>{status.pushed_count}</code>
+              </div>
+              <div>
+                {isZh ? '上次轮询' : 'Last Poll'}:{' '}
+                <span style={{ color: 'var(--fg)' }}>
+                  {formatIsoTime(status.last_poll_at)}
+                </span>
+              </div>
+              <div>
+                {isZh ? '最近推送' : 'Last Push'}:{' '}
+                <span style={{ color: 'var(--fg)' }}>
+                  {formatIsoTime(status.last_push_at)}
+                </span>
+              </div>
+              {status.last_error && (
+                <div className="col-span-2 mt-1" style={{ color: 'var(--down)' }}>
+                  {isZh ? '最近异常: ' : 'Last error: '}
+                  {status.last_error}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+                className="rounded accent-[#2AABEE]"
+              />
+              <span style={{ color: 'var(--fg)' }}>
+                {isZh ? '开启实时快讯推送' : 'Enable live news push'}
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeAI}
+                onChange={(e) => setIncludeAI(e.target.checked)}
+                className="rounded accent-[#2AABEE]"
+              />
+              <span style={{ color: 'var(--fg)' }}>
+                {isZh ? '附带 AI 摘要/简评' : 'Include AI summary'}
+              </span>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-medium" style={{ color: 'var(--fg-3)' }}>
+              {isZh ? '轮询频率 (ETag 304 省流量)' : 'Poll interval'}
+            </span>
+            <NofxSelect
+              value={String(pollSeconds)}
+              onChange={(val) => setPollSeconds(Number(val) || 15)}
+              options={[
+                { value: '15', label: isZh ? '每 15 秒 (推荐)' : 'Every 15s' },
+                { value: '30', label: isZh ? '每 30 秒' : 'Every 30s' },
+                { value: '60', label: isZh ? '每 60 秒' : 'Every 60s' },
+                { value: '300', label: isZh ? '每 5 分钟' : 'Every 5m' },
+              ]}
+              className="px-3 py-1.5 rounded-lg text-xs"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--line)',
+                color: 'var(--fg)',
+              }}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium" style={{ color: 'var(--fg-3)' }}>
+              {isZh ? '订阅频道（点击多选）' : 'Subscribed channels'}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => toggleChannel('all')}
+                className="px-2 py-1 rounded-md text-[11px] font-medium transition-colors"
+                style={{
+                  background: isAllChannels ? '#2AABEE' : 'var(--surface)',
+                  color: isAllChannels ? '#000' : 'var(--fg-3)',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                {isZh ? '全部 15 频道 (all)' : 'All (15)'}
+              </button>
+              {channelOptions.map((ch) => {
+                const active = !isAllChannels && selectedSet.has(ch.key)
+                return (
+                  <button
+                    key={ch.key}
+                    type="button"
+                    onClick={() => toggleChannel(ch.key)}
+                    className="px-2 py-1 rounded-md text-[11px] transition-colors"
+                    style={{
+                      background: active
+                        ? 'color-mix(in srgb, #2AABEE 22%, transparent)'
+                        : 'var(--surface)',
+                      color: active ? '#2AABEE' : 'var(--fg-3)',
+                      border: active
+                        ? '1px solid #2AABEE'
+                        : '1px solid var(--line)',
+                    }}
+                  >
+                    {isZh ? ch.label_zh : ch.label_en}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || !dirty}
+              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{
+                background: 'var(--brand)',
+                color: 'var(--brand-fg)',
+              }}
+            >
+              {saving
+                ? isZh
+                  ? '保存中...'
+                  : 'Saving...'
+                : isZh
+                  ? '保存新闻配置'
+                  : 'Save News Config'}
+            </button>
+            <button
+              type="button"
+              onClick={handleTest}
+              disabled={testing}
+              className="px-3 py-2 rounded-lg text-xs font-semibold transition-all hover:bg-fg/5 disabled:opacity-50"
+              style={{
+                background: 'var(--surface)',
+                color: 'var(--fg)',
+                border: '1px solid var(--line)',
+              }}
+            >
+              {testing
+                ? isZh
+                  ? '发送中...'
+                  : 'Sending...'
+                : isZh
+                  ? '发送测试快讯'
+                  : 'Send Test News'}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

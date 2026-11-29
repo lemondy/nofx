@@ -6,11 +6,25 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"gorm.io/gorm"
 )
+
+const TelegramPushRetention = 7 * 24 * time.Hour
+
+// TelegramPushRecord stores a delivered or failed Telegram push message (retained up to 7 days).
+type TelegramPushRecord struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Kind      string    `gorm:"size:24;index" json:"kind"`
+	Title     string    `gorm:"size:256" json:"title"`
+	Body      string    `gorm:"type:text" json:"body"`
+	Status    string    `gorm:"size:16;index" json:"status"`
+	Error     string    `gorm:"type:text" json:"error,omitempty"`
+	CreatedAt time.Time `gorm:"index" json:"created_at"`
+}
 
 // TelegramConfig stores the Telegram bot binding (single row, always ID=1)
 type TelegramConfig struct {
@@ -49,6 +63,8 @@ type TelegramConfigStore interface {
 	Unbind() error                       // Remove binding
 	SetLanguage(lang string) error       // Set UI language ("en" or "zh")
 	GetLanguage() string                 // Get UI language; returns "en" if not set
+	RecordPush(kind, title, body, status, errMsg string) error
+	ListPushHistory(days int, kind string, limit int) ([]TelegramPushRecord, error)
 }
 
 type telegramConfigStore struct {
@@ -62,7 +78,11 @@ func NewTelegramConfigStore(db *gorm.DB) TelegramConfigStore {
 }
 
 func (s *telegramConfigStore) initTables() error {
-	return s.db.AutoMigrate(&TelegramConfig{})
+	if err := s.db.AutoMigrate(&TelegramConfig{}, &TelegramPushRecord{}); err != nil {
+		return err
+	}
+	cutoff := time.Now().Add(-TelegramPushRetention)
+	return s.db.Where("created_at < ?", cutoff).Delete(&TelegramPushRecord{}).Error
 }
 
 func (s *telegramConfigStore) Get() (*TelegramConfig, error) {
@@ -195,4 +215,79 @@ func (s *telegramConfigStore) BindWithCode(code string, chatID int64, username s
 		return errors.New("binding code invalid, used or expired")
 	}
 	return nil
+}
+
+// RecordPush saves a Telegram push event and prunes records older than 7 days.
+func (s *telegramConfigStore) RecordPush(kind, title, body, status, errMsg string) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	rec := TelegramPushRecord{
+		Kind:      strings.ToUpper(strings.TrimSpace(kind)),
+		Title:     strings.TrimSpace(title),
+		Body:      strings.TrimSpace(body),
+		Status:    strings.TrimSpace(status),
+		Error:     strings.TrimSpace(errMsg),
+		CreatedAt: now,
+	}
+	if rec.Kind == "" {
+		rec.Kind = "INFO"
+	}
+	if rec.Status == "" {
+		rec.Status = "sent"
+	}
+	if err := s.db.Create(&rec).Error; err != nil {
+		return err
+	}
+	cutoff := now.Add(-TelegramPushRetention)
+	_ = s.db.Where("created_at < ?", cutoff).Delete(&TelegramPushRecord{}).Error
+	return nil
+}
+
+// ListPushHistory returns Telegram push history clamped to at most the last 7 days, newest first.
+func (s *telegramConfigStore) ListPushHistory(days int, kind string, limit int) ([]TelegramPushRecord, error) {
+	if s == nil || s.db == nil {
+		return []TelegramPushRecord{}, nil
+	}
+	if days <= 0 || days > 7 {
+		days = 7
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+
+	now := time.Now()
+	cutoff := now.Add(-TelegramPushRetention)
+	since := now.Add(-time.Duration(days) * 24 * time.Hour)
+	if since.Before(cutoff) {
+		since = cutoff
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	q := s.db.Model(&TelegramPushRecord{}).Where("created_at >= ?", since)
+	normKind := strings.ToLower(strings.TrimSpace(kind))
+	switch normKind {
+	case "", "all":
+	case "news":
+		q = q.Where("kind = ?", "NEWS")
+	case "trading":
+		q = q.Where("kind <> ?", "NEWS")
+	default:
+		q = q.Where("kind = ?", strings.ToUpper(normKind))
+	}
+
+	var rows []TelegramPushRecord
+	if err := q.Order("created_at DESC, id DESC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
 }

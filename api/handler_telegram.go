@@ -2,6 +2,9 @@ package api
 
 import (
 	"net/http"
+	"strconv"
+
+	"nofx/provider/eqnnews"
 
 	"github.com/gin-gonic/gin"
 )
@@ -111,4 +114,64 @@ func (s *Server) handleTelegramBindCode(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": code, "expires_in": 300})
+}
+
+func (s *Server) handleGetTelegramNewsConfig(c *gin.Context) {
+	c.JSON(http.StatusOK, eqnnews.GetStatus(s.store))
+}
+
+func (s *Server) handleUpdateTelegramNewsConfig(c *gin.Context) {
+	var req eqnnews.Config
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+	status, err := eqnnews.UpdateConfig(s.store, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save news alert config"})
+		return
+	}
+	c.JSON(http.StatusOK, status)
+}
+
+func (s *Server) handleTestTelegramNews(c *gin.Context) {
+	no, err := eqnnews.SendTest(c.Request.Context(), s.store)
+	if err != nil {
+		SafeBadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "no": no})
+}
+
+func (s *Server) handleGetTelegramHistory(c *gin.Context) {
+	days := 7
+	if raw := c.Query("days"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			days = parsed
+		}
+	}
+	if days > 7 {
+		days = 7
+	}
+
+	limit := 50
+	if raw := c.Query("limit"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	if limit > 200 {
+		limit = 200
+	}
+
+	kind := c.Query("kind")
+	items, err := s.store.TelegramConfig().ListPushHistory(days, kind, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch push history"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"days":  days,
+		"items": items,
+	})
 }

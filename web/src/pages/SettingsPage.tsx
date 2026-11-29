@@ -12,6 +12,7 @@ import {
   Pencil,
   Activity,
   GitPullRequest,
+  History,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -24,6 +25,7 @@ import {
 } from '../lib/onboarding'
 import { ExchangeConfigModal } from '../components/trader/ExchangeConfigModal'
 import { TelegramConfigModal } from '../components/trader/TelegramConfigModal'
+import { TelegramPushHistoryPanel } from '../components/trader/TelegramPushHistoryPanel'
 import { ModelConfigModal } from '../components/trader/ModelConfigModal'
 import { NetworkTrafficCard } from '../components/common/NetworkTrafficCard'
 import type { Exchange, AIModel, PaperConfig } from '../types'
@@ -36,6 +38,7 @@ type Tab =
   | 'models'
   | 'exchanges'
   | 'telegram'
+  | 'telegram-history'
   | 'quality'
   | 'code-reviews'
 
@@ -56,6 +59,7 @@ function tabFromHash(): Tab {
     'models',
     'exchanges',
     'telegram',
+    'telegram-history',
     ...EMBEDDED_TABS,
   ]
   return (all as string[]).includes(h) ? (h as Tab) : 'account'
@@ -358,6 +362,11 @@ export function SettingsPage() {
     { key: 'models', label: 'AI Models', icon: <Cpu size={14} /> },
     { key: 'exchanges', label: 'Exchanges', icon: <Building2 size={14} /> },
     { key: 'telegram', label: 'Telegram', icon: <MessageCircle size={14} /> },
+    {
+      key: 'telegram-history',
+      label: language === 'zh' ? 'Telegram 推送历史' : 'Telegram History',
+      icon: <History size={14} />,
+    },
     {
       key: 'quality',
       label: language === 'zh' ? '系统质量' : 'System Quality',
@@ -673,8 +682,8 @@ export function SettingsPage() {
             {activeTab === 'telegram' && (
               <div className="space-y-4">
                 <p className="text-[13px] text-fg-3">
-                  Connect a Telegram bot to receive trading notifications and
-                  interact with your traders.
+                  Connect a Telegram bot to receive trading notifications,
+                  EquationNews (eqn.news) alerts, and interact with your traders.
                 </p>
                 <button
                   onClick={() => setShowTelegramModal(true)}
@@ -693,7 +702,34 @@ export function SettingsPage() {
                     className="text-fg-3 transition-colors group-hover:text-fg"
                   />
                 </button>
+                <button
+                  onClick={() => {
+                    setActiveTab('telegram-history')
+                    window.history.replaceState(null, '', '#telegram-history')
+                  }}
+                  className="group flex w-full items-center justify-between rounded-md border border-line bg-surface-2 px-3 py-2 transition-colors hover:border-line-strong hover:bg-surface-hover"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-hover">
+                      <History size={14} className="text-fg-2" />
+                    </div>
+                    <span className="text-sm font-medium text-fg">
+                      {language === 'zh'
+                        ? '查看最近 7 天推送历史'
+                        : 'View Last 7 Days Push History'}
+                    </span>
+                  </div>
+                  <ChevronRight
+                    size={14}
+                    className="text-fg-3 transition-colors group-hover:text-fg"
+                  />
+                </button>
               </div>
+            )}
+
+            {/* Telegram Push History Tab */}
+            {activeTab === 'telegram-history' && (
+              <TelegramPushHistoryPanel language={language} />
             )}
           </Card>
         )}
