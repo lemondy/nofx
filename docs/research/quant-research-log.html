@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-11-29。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-12-08。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -70,6 +70,83 @@ th{color:var(--mut);font-weight:600}
 </div>
 
 <div id="log">
+
+<div class="day">2026-12-08</div>
+<article data-v="part" data-id="ls-selection-upgrade-s1-2026-12-08">
+<h2>多空选股与组合构造升级 S1 检验：TopkDropout 换手缓冲、美股非对称止损与加密空头递补 <span class="tag t-part">H2 非对称止损 screen_pass | H1-HK partial | H1-US &amp; H3 fail</span><span class="dom">美股 &amp; 港股 &amp; 加密 | fq_us / fq_hk / fq_crypto | S1（K=22, 23, 4, 26）</span></h2>
+<p class="k">遵循冻结预注册 <code>PREREG_SHA256 acd5672b...</code>，全部走 <code>NautilusTrader 1.222.0 + QuantStats 0.0.86</code>（<code>next_open</code> + 5bp/3bp + 加密资金费率 + 20 次匹配随机对照，美港股 <code>holdout</code> 封存）。</p>
+<table>
+  <tr><th>假设 / 轨道</th><th>K</th><th>基线 NT 收益 / SR / MaxDD</th><th>候选 NT 收益 / SR / MaxDD</th><th>配对日差 (z_week)</th><th>随机对照 p</th><th>结论</th></tr>
+  <tr><td><b>H2 美股 Qlib 0%多/20%空止损</b></td><td>23</td><td>+12.74% / 0.797 / -12.06%</td><td><b>+19.22% / 1.087 / -11.97%</b></td><td><b>+2.29 bps/d (+1.686)</b></td><td>同入场</td><td><b>screen_pass</b></td></tr>
+  <tr><td>H1-HK 港股 TopkDropout(3,1)</td><td>4</td><td>+6.17% / 0.351 / -25.75%</td><td>+24.43% / 1.060 / -15.45%</td><td>+5.77 bps/d (+0.969)</td><td>0.381</td><td>partial</td></tr>
+  <tr><td>H1-US 美股 TopkDropout(10,3)</td><td>22</td><td><b>+22.86% / 1.362 / -14.93%</b></td><td>+20.62% / 1.171 / -10.80%</td><td>-0.65 bps/d (-0.130)</td><td>0.095</td><td>fail</td></tr>
+  <tr><td>H3 加密空头递补 (VAL / HO)</td><td>26</td><td>+7.28% / -3.59% (SR 0.42 / -0.17)</td><td>+3.86% / -5.03% (SR 0.28 / -0.35)</td><td>-1.00 / -1.02 bps/d (-0.44 / -0.24)</td><td>0.333</td><td>fail</td></tr>
+</table>
+<ul>
+  <li><b>H2 通过 S1：</b>美股 Qlib <code>h=5</code> 取消多头 20% 止损、保留空头 20% 止损显著提升 Sharpe（<code>0.797 → 1.087</code>）与 Calmar（<code>1.07 → 1.62</code>），且相对无止损 <code>0%/0%</code> 几乎零损耗（<code>z=-0.22</code>）。</li>
+  <li><b>H1-US 与 H3 证伪：</b>美股 <code>h=5</code> 短周期滞留旧仓的 alpha 损耗超过换手节省，维持无缓冲 invvol 更优；加密空头剔除后强行用 <code>pct 0.20..0.35</code> 递补在 VAL 和 HOLDOUT 双亏，维持“剔除不递补”更优。</li>
+</ul>
+<p class="src"><a href="2026-12-08-ls-selection-upgrade-prereg.md">预注册文档</a> · <a href="2026-12-08-ls-selection-upgrade-report.md">S1 完整报告</a> · <a href="2026-12-08-ls-selection-upgrade-results.json">原始数据</a></p>
+</article>
+
+<div class="day">2026-12-07</div>
+<article data-v="part" data-id="hk-us-qlib-linear-ablation-2026-12-07">
+<h2>港股/美股 Qlib 纯线性模型 + 周期/去基本面消融检验 <span class="tag t-part">显著翻正且跑赢集成 | S1 严格判 partial</span><span class="dom">港股 &amp; 美股 | fq_hk / fq_us | S1 消融（K=2, 20）</span></h2>
+<p class="k">遵循 <code>PREREG_SHA256 cd1ffe51...</code>（<code>NautilusTrader 1.222.0</code> + <code>next_open</code> + 5bp/3bp + 200 次置换对照，<code>holdout</code> 封存），对比纯 <code>LinearModel</code> vs 默认 3 模型 <code>ensemble</code>，检验港股周期拉长（<code>h=5/10/20</code>）与美股剔除 <code>FUND_*</code> 缺口特征（<code>ohlcv_only</code> vs <code>with_fundamentals</code>）的影响。</p>
+<table>
+  <tr><th>轨道 / 最优消融组</th><th>K (试验数)</th><th>val_neutral / val_tradable RankIC (NW-t)</th><th>NT 净收益 / SR / MaxDD</th><th>对比 ensemble / 动量基线</th><th>安慰剂分位 (p)</th><th>结论</th></tr>
+  <tr><td><b><code>fq_hk</code> LinearModel (h=20)</b></td><td>2 (3)</td><td>+0.0132 (+0.89) / 13永续 <b>+25.67%</b></td><td><b>+31.42% / +1.643 / -9.69%</b></td><td>胜 Ens -0.94% (+11.59 bps/d) · 胜 mom20 +28.14%</td><td>94.0% (0.060)</td><td>partial</td></tr>
+  <tr><td><code>fq_hk</code> LinearModel (h=10)</td><td>-</td><td>+0.0123 (+1.13) / 13永续 -8.59%</td><td>+14.42% / +1.319 / -6.59%</td><td>胜 Ens -4.31% (+7.06 bps/d)</td><td>94.0% (0.060)</td><td>partial</td></tr>
+  <tr><td><b><code>fq_us</code> LinearModel (h=5, ohlcv_only)</b></td><td>20 (6)</td><td><b>+0.0197 (+2.54) / +0.0391 (+2.68)</b></td><td><b>+32.81% / +1.440 / -10.98%</b></td><td>回撤为 mom12_1 (-38.53%) 的 1/3.5</td><td><b>95.5% (0.045)</b></td><td>partial</td></tr>
+  <tr><td><code>fq_us</code> LinearModel (h=20, ohlcv_only)</td><td>-</td><td>+0.0090 (+0.87) / <b>+0.0735 (+3.82)</b></td><td><b>+47.69% / +1.408 / -26.41%</b></td><td>胜 Ens -0.28% (+15.22 bps/d) · 胜 mom12_1 +42.39%</td><td>92.5% (0.075)</td><td>partial</td></tr>
+  <tr><td><code>fq_us</code> LinearModel (h=5, 含基本面)</td><td>-</td><td>+0.0025 (+0.29) / +0.0205 (+1.47)</td><td>-14.67% / -0.445 / -35.21%</td><td>对照组，确认 FUND_* Fillna(0) 污染</td><td>45.0% (0.550)</td><td>fail</td></tr>
+</table>
+<ul>
+  <li><b>机制验证清楚：</b>美股剔除缺口基本面（<code>ohlcv_only</code>）令 <code>LinearModel</code> 在 <code>h=5</code> 直接拉升 <code>+47.5 pp</code>、<code>h=20</code> 拉升 <code>+38.7 pp</code>；港股去掉树模型并改为 <code>h=20</code> 降换手（<code>305</code> 笔替代 <code>1,268</code> 笔）令 241 股组合达 <code>+31.42%</code>、13 只 Binance HK 永续达 <code>+25.67%</code>（<code>SR +1.345</code>）。</li>
+  <li><b>严格结论：</b>按预注册门槛（要求同时以 <code>z_week ≥ 1.65</code> 压倒动量基线与 <code>p &lt; 0.05</code>），两路均记为 <code>partial</code>（美股 <code>h=5 ohlcv_only</code> 虽满足 <code>p=0.045</code> 但未计入 6 组多重检验折扣）。研究范围保持只读，不自动改实盘。</li>
+</ul>
+<p class="src"><a href="2026-12-07-hk-us-qlib-linear-ablation-prereg.md">预注册文档</a> · <a href="2026-12-07-hk-us-qlib-linear-ablation-report.md">消融完整报告</a> · <a href="2026-12-07-hk-us-qlib-linear-ablation-results.json">原始数据</a></p>
+</article>
+
+<div class="day">2026-12-06</div>
+<article data-v="no" data-id="hk-us-qlib-neutral-s1-2026-12-06">
+<h2>港股/美股因子挖掘修复与 Microsoft Qlib 多因子中性化内核 S1 检验 <span class="tag t-no">工程与 Qlib 落地 | S1 均 fail（LinearModel 显正信号）</span><span class="dom">港股 &amp; 美股 | fq_hk / fq_us | S1（K=1, 19）</span></h2>
+<p class="k">遵循 <code>PREREG_SHA256 43f69f7e...</code>，完成港股扩池至 244 股与美股剔除 45 只 ETF、清理零成交异常 K 线与 <code>mutate()</code> 自消修复、前端自定义 LLM 配置落地，并直接在隔离 <code>.venv-qlib</code> 复用 <code>pyqlib 0.9.7</code>（<code>DataHandlerLP</code> + <code>RobustZScoreNorm</code> + <code>CSZScoreNorm</code> + <code>LinearModel</code>/<code>LGBModel</code>/<code>DEnsembleModel</code> + OLS 风格中性化），按 <code>NautilusTrader 1.222.0</code>（<code>next_open</code> + 200 次置换安慰剂）检验 <code>h=5</code> TopkDropout 组合。</p>
+<table>
+  <tr><th>轨道 / 策略</th><th>K</th><th>val_raw / val_neutral RankIC (NW-t)</th><th>NT 净收益 / SR / MaxDD</th><th>配对日差 (z_week) / 安慰剂</th><th>结论</th></tr>
+  <tr><td><code>fq_hk</code> Qlib ensemble</td><td>1</td><td>+0.0088 (+1.20) / +0.0102 (+1.23)</td><td>-22.54% / -1.873 / -25.87%</td><td>-24.74 bps/d (-2.486) / 6.0%</td><td>fail</td></tr>
+  <tr><td><code>fq_hk</code> Qlib LinearModel</td><td>-</td><td><b>+0.0159 (+2.03) / +0.0182 (+2.09)</b></td><td>+1.44% / +0.145 (中性面板)</td><td>单线性显著</td><td>后续候选</td></tr>
+  <tr><td><code>fq_hk</code> mom20 基线</td><td>-</td><td>-</td><td><b>+42.58% / +2.022 / -7.15%</b></td><td>基线 (p95 SR +1.489)</td><td>基线</td></tr>
+  <tr><td><code>fq_us</code> Qlib ensemble</td><td>19</td><td>-0.0033 (-0.36) / -0.0085 (-0.87)</td><td>-36.48% / -1.442 / -46.99%</td><td>-30.69 bps/d (-1.970) / 14.0%</td><td>fail</td></tr>
+  <tr><td><code>fq_us</code> LinearModel (bStock 迁移)</td><td>-</td><td>val_tradable +0.0194 (+1.40)</td><td>+15.85% / +0.965 (宽池 L/S)</td><td>纯线性正向迁移</td><td>后续候选</td></tr>
+  <tr><td><code>fq_us</code> mom12_1 基线</td><td>-</td><td>-</td><td>+34.37% / +1.038 / -38.53%</td><td>基线</td><td>基线</td></tr>
+</table>
+<ul>
+  <li><b>工程成果：</b>港股扩至 244 只主板标的且清除 1,092 根零成交棒线；美股剔除 45 只 ETF/杠杆 ETP 及无效代码、<code>BRKB</code> 映射 <code>BRK-B</code>；网页与 Go API 新增因子挖掘自定义模型配置器，<code>qlib_kernel</code> 融入夜间流程与可视化面板。</li>
+  <li><b>机制定位：</b>线性 Ridge 在去噪与中性化后呈现正向稳健 RankIC（港股 <code>+0.0182, t=+2.09</code>；美股迁移 <code>+0.0194, t=+1.40</code>），而 <code>LGBModel</code>/<code>DEnsembleModel</code> 在短训练窗易过拟合且美股非 S&amp;P500 标的因缺 SEC 基本面被 <code>Fillna(0)</code> 归入同叶，拉低集成组合与 13 标的 HK 永续子集。</li>
+</ul>
+<p><b>结论：</b><code>fq_hk K=1</code> 与 <code>fq_us K=19</code> 全部以 <code>fail</code> 写入账本，保持正式交易配置与冻结 <code>evaluate.py</code> 不变。</p>
+<p class="src"><a href="2026-12-06-hk-us-qlib-s1-prereg.md">预注册文档</a> · <a href="2026-12-06-hk-us-qlib-s1-report.md">S1 完整实验报告</a></p>
+</article>
+
+<div class="day">2026-12-05</div>
+<article data-v="no" data-id="fq-crypto-arith-decoupled-s1-2026-12-05">
+<h2>加密因子量化实盘结构优化 S1 检验：集中持仓/熊市去空、动量多腿解耦与纯训练期算术选因 <span class="tag t-no">3/3 fail，零线上因子/配置改动</span><span class="dom">加密 | fq_crypto | S1（K=23, 24, 25）</span></h2>
+<p class="k">严格遵循 <code>PREREG_SHA256 f0b09e56...</code>，使用 <code>NautilusTrader 1.222.0</code> 在 <code>val</code>（360d）+ <code>holdout</code>（180d）共 538 个配对交易日上验证，每臂配 200 次随机对照。基线 <b>B</b>（<code>f_065224d7</code> 3日多空 + <code>regime_tilt</code>）合并收益 <code>-2.95%</code>（SR <code>+0.050</code>，MaxDD <code>-26.47%</code>）。</p>
+<table>
+  <tr><th>假设</th><th>K</th><th>val 收益 / SR</th><th>holdout 收益 / SR</th><th>合并收益 / SR / MaxDD</th><th>配对日差 (z_week)</th><th>安慰剂分位</th><th>结论</th></tr>
+  <tr><td><b>H1</b> Top-8集中+熊市空头≤50%</td><td>23</td><td>+4.29% / +0.301</td><td>-11.62% / -0.805</td><td>-7.83% / -0.107 / -25.46%</td><td>-1.06 bps/d (-0.324)</td><td>51.0%</td><td>fail</td></tr>
+  <tr><td><b>H2</b> ADV20+r21动量多腿解耦</td><td>24</td><td>-20.02% / -0.546</td><td>-13.41% / -0.684</td><td>-30.74% / -0.594 / -41.74%</td><td>-5.69 bps/d (-0.947)</td><td>25.5%</td><td>fail</td></tr>
+  <tr><td><b>H3</b> 纯训练期算术选因重构</td><td>25</td><td>-35.87% / -2.127</td><td>+3.96% / +0.542</td><td>-33.33% / -1.322 / -46.25%</td><td>-7.37 bps/d (-1.471)</td><td>17.0%</td><td>fail</td></tr>
+</table>
+<ul>
+  <li><b>H1（K=23）：</b>在 <code>val</code> 阶段改善明显（<code>+2.42 bps/d</code>）且大幅降低成交次数（<code>3,577</code> vs <code>5,474</code>），但 <code>holdout</code> 反转 <code>-8.04 bps/d</code> 判 fail；可选参数默认关闭（<code>0</code>），不强推实盘。</li>
+  <li><b>H2（K=24）：</b>两段均显著负增量，证伪简单 21 日趋势追高替代 B 多腿。</li>
+  <li><b>H3（K=25）：</b>Top-200 候选池经月度相关 <code>&lt; 0.50</code> 去重后仅选出单因子 <code>f_a1ba2f99</code>，训练期 Sortino <code>1.9704</code> 在样本外反转崩塌（<code>-35.87%</code>），直观揭示 <code>h=3</code> 矿池高共线性，反向验证了默认开启 <code>FM_IC_DEDUP=1</code> 与非阻断 <code>FM_DSR_WARN=1</code> 的必要性。</li>
+</ul>
+<p><b>结论：</b>K=23..25 全部以 <code>fail</code> 记入账本，不动线上因子 <code>f_065224d7</code> 与 <code>data.db</code> 配置；工程侧已合入回撤缩仓 5pp 滞回与审计记录、可选集中/空头风控参数及夜间去重预警。</p>
+<p class="src"><a href="2026-12-05-fq-crypto-arith-decoupled-s1-prereg.md">预注册文档</a> · <a href="2026-12-05-fq-crypto-arith-decoupled-s1-report.md">S1 完整实验报告</a></p>
+</article>
 
 <div class="day">2026-11-29</div>
 <article data-v="part" data-id="fq-crypto-side-confirm-2026-11-29">

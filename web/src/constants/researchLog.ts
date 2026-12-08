@@ -30,6 +30,110 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'ls-selection-upgrade-s1-2026-12-08',
+    date: '2026-12-08',
+    title: '多空选股与组合构造升级 S1 检验：TopkDropout 换手缓冲、美股非对称止损与加密空头递补（fq_us K=22-23, fq_hk K=4, fq_crypto K=26）',
+    domain: '美股 & 港股 & 加密 | fq_us / fq_hk / fq_crypto | S1（K=22, 23, 4, 26）',
+    verdict: 'partial',
+    verdictText:
+      'H2 美股 Qlib 非对称止损（0%多/20%空）screen_pass（z=+1.69, SR 0.80→1.09）| H1-HK partial | H1-US 与 H3 加密空头递补 fail',
+    idea: '完成 Step 1 工程选池 Bug 修复（美股 TopShort 过滤 Shortable、LLM mixed 按信号分排序、港股 13 标的解除 0.40 敞口锁死、小账户滚动替补按 pct 选币）后，按冻结预注册 PREREG_SHA256 acd5672b... 统一走 NautilusTrader 1.222.0 + QuantStats 0.0.86（next_open + 5bp/3bp + 加密真实资金费率 + 20 次匹配随机对照，美港股 holdout 封存）验证 3 组未重复历史失败方向的单因素假设。',
+    bullets: [
+      'H2 美股 Qlib h=5 非对称止损（fq_us K=23，同入场配对，0%多/20%空 vs 对称 20%/20%）：净收益 +12.74% -> +19.22%（+6.48pp），Sharpe 0.7966 -> 1.0867，Calmar 1.0654 -> 1.6200，MaxDD -12.06% -> -11.97%，周聚类配对 +2.29 bps/d（z_week=+1.6863 ≥ 1.65），判 screen_pass。对比无止损 0%/0%（+20.62%, z=-0.22）确认损耗主要来自多头洗盘止损，保留空头 20% 逼空保护几乎零成本。',
+      'H1-HK 港股 11-13 永续子集 TopkDropout(3,1)（fq_hk K=4）：净收益 +6.17% -> +24.43%，Sharpe 0.3513 -> 1.0598，MaxDD -25.75% -> -15.45%（+5.77 bps/d），但仅 12 次调仓样本不足（z_week=+0.9690, placebo_p=0.381），严格判 partial。',
+      'H1-US 美股 Qlib h=5 TopkDropout(10,3)（fq_us K=22）：虽将换手砍半（77.1%->36.6%）且 MaxDD 从 -14.93% 降至 -10.80%，但 5 天短周期信号衰减使滞留旧仓拖累净收益（+22.86% -> +20.62%）与 Sharpe（1.3620 -> 1.1714，-0.65 bps/d, z=-0.1304），判 fail；维持现行无缓冲 invvol 生成器不变。',
+      'H3 加密空头剔除后次优递补（fq_crypto K=26，pct<=0.35）：在 VAL（+7.28%->+3.86%, SR 0.42->0.28, z=-0.4354）与 HOLDOUT（-3.59%->-5.03%, SR -0.17->-0.35, z=-0.2352）双双变差，placebo_p=0.3333，判 fail。证实强行用中低信念山寨币补齐空头席位会放大凸性拖累，保持“剔除不递补”最优。',
+    ],
+    table: {
+      head: ['假设 / 轨道', 'K', '基线 NT 收益 / SR / MaxDD', '候选 NT 收益 / SR / MaxDD', '配对日差 (z_week)', '随机对照 p', '结论'],
+      rows: [
+        ['H2 美股 Qlib 0%多/20%空止损', '23', '+12.74% / 0.797 / -12.06%', '+19.22% / 1.087 / -11.97%', '+2.29 bps/d (+1.686)', '同入场', 'screen_pass'],
+        ['H1-HK 港股 TopkDropout(3,1)', '4', '+6.17% / 0.351 / -25.75%', '+24.43% / 1.060 / -15.45%', '+5.77 bps/d (+0.969)', '0.381', 'partial'],
+        ['H1-US 美股 TopkDropout(10,3)', '22', '+22.86% / 1.362 / -14.93%', '+20.62% / 1.171 / -10.80%', '-0.65 bps/d (-0.130)', '0.095', 'fail'],
+        ['H3 加密空头顺序递补 (VAL/HO)', '26', '+7.28%/-3.59% (SR 0.42/-0.17)', '+3.86%/-5.03% (SR 0.28/-0.35)', '-1.00/-1.02 bps/d (-0.44/-0.24)', '0.333', 'fail'],
+      ],
+    },
+    conclusion:
+      '4 组预注册试验全部写入账本并保留失败结果。结论明确：仅 H2（美股 Qlib 非对称 0%多/20%空止损）通过 S1 筛选，值得在模拟盘验证；美股维持无缓冲 invvol、加密维持空头剔除不递补，实盘配置零改动。',
+    source:
+      'docs/research/2026-12-08-ls-selection-upgrade-prereg.md | docs/research/2026-12-08-ls-selection-upgrade-report.md',
+  },
+  {
+    id: 'hk-us-qlib-linear-ablation-2026-12-07',
+    date: '2026-12-07',
+    title: '港股/美股 Qlib 纯线性模型 + 周期/去基本面消融检验（fq_hk K=2, fq_us K=20）',
+    domain: '港股 & 美股 | fq_hk / fq_us | S1 消融（K=2, 20）',
+    verdict: 'partial',
+    verdictText:
+      '显著优于默认 3 模型集成且跑正 | 两路均判 partial（hk h=20 +31.42% SR 1.643 placebo 94%; us h=5 纯量价 +32.81% SR 1.440 MaxDD -10.98% placebo 95.5% p=0.045）',
+    idea: '针对 2026-12-06 S1 中 3 模型 ensemble 拖垮线性信号、以及美股非 S&P500 bStock 缺 SEC 基本面导致 Fillna(0) 坍塌的问题，按预注册 PREREG_SHA256 cd1ffe51... 走 NautilusTrader 1.222.0（next_open + 5bp/3bp 成本 + 200 次置换对照）检验纯 LinearModel 在 h∈{5,10,20} 与去基本面（ohlcv_only）下的改善幅度（holdout 严格封存）。',
+    bullets: [
+      '港股 fq_hk（K=2，3 组消融，241 股 + 13 只 Binance HK 永续子集）：剔除过拟合 GBDT 并把调仓周期从 h=5 拉长到 h=20 降换手（1,268 笔->305 笔）后，LinearModel 在 NT 下从 -0.89% 跃升至 +31.42%（Sharpe +1.643, MaxDD -9.69%），不仅跑赢同周期 ensemble（-0.94%, SR -0.01）+11.59 bps/d，也超过 mom20 基线（+28.14%, SR +1.563），13 只港股永续子集亦达 +25.67%（SR +1.345 vs ensemble -17.15%），跑赢 94.0% 安慰剂（p=0.060，差 1 个百分点未到 0.05 判 partial）。',
+      '美股 fq_us（K=20，6 组消融，S&P500 训练 -> 86 只净 bStock 迁移）：剔除 FUND_* 基本面（改用纯 158 维 Alpha158 ohlcv_only）直接挽救了美股迁移——h=5 LinearModel 从含基本面的 -14.67% 翻升至 +32.81%（Sharpe +1.440, MaxDD -10.98%，回撤仅为 mom12_1 -38.53% 的 1/3.5），bStock RankIC +0.0391 (NW-t +2.682)，跑赢 95.5% 随机置换（p=0.045）；h=20 纯量价 LinearModel 更达 +47.69%（SR +1.408, bStock RankIC +0.0735 t=+3.820, placebo 92.5%）。因未以 z≥1.65 显著超额压倒高波动 mom12_1（+34.37%）及考虑 6 组多重检验，严格判为 partial。',
+      '结论与建议：已证实「纯 LinearModel + 去基本面 ohlcv_only + 港股 h=20」彻底解决昨日无候选可用问题；当前研究阶段不改实盘，下一步若用户确认，可按最小方案在 qlib_kernel / pipeline_lifecycle 中为港股/美股切换使用纯量价 LinearModel 导出模拟盘候选（quant_targets_candidate.json）进入 S2 实盘前观测。',
+    ],
+    source: 'docs/research/2026-12-07-hk-us-qlib-linear-ablation-report.md',
+  },
+  {
+    id: 'hk-us-qlib-neutral-s1-2026-12-06',
+    date: '2026-12-06',
+    title: '港股/美股因子挖掘修复与 Microsoft Qlib 多因子中性化内核 S1 检验（fq_hk K=1, fq_us K=19）',
+    domain: '港股 & 美股 | fq_hk / fq_us | S1（K=1, 19）',
+    verdict: 'none',
+    verdictText:
+      '工程修复与 Qlib 内核落地 | 两路 3 模型等权组合 S1 均 fail（fq_hk z=-2.486 / placebo 6%; fq_us z=-1.970 / placebo 14%）| 线性 Ridge 显正信号',
+    idea: '针对美股/港股夜间挖因产出为 0 的三重死锁（evaluate.py 窄块重叠 + 累计 Bonferroni、1,092 根港股零成交 K 线与美股 45 只杠杆/行业 ETF 污染、mutate() 生成 $open-$open 退化变体与 openai 超时），完成数据与遗传变异修复、自定义 LLM 选择器，并在隔离 .venv-qlib 直接复用 Microsoft Qlib 0.9.7（DataHandlerLP + RobustZScoreNorm + CSZScoreNorm + LinearModel/LGBModel/DEnsembleModel + Beta/Size/Vol/Liq OLS 中性化），按预注册 PREREG_SHA256 43f69f7e... 走 NautilusTrader next_open + 200 次置换安慰剂检验 h=5 多空组合。',
+    bullets: [
+      '工程交付：港股股票池扩至 244 只高流动性主板股并清除 1,092 根零成交异常棒线（245/245 更新 0 失败）；美股剔除 45 只 ETF/杠杆 ETP 与 19 个无效/短命标的并映射 BRKB->BRK-B；修复 miner.mutate() 自消与高次幂克隆，并在网页端提供 AI 模型配置选择器（llm_config.json）。',
+      '港股 fq_hk（K=1，val 2025-05-23..2026-05-27，241 股）：Qlib LinearModel（Ridge α=5000）取得显著截面信号 val_raw RankIC +0.0159（NW-t +2.034）、val_neutral RankIC +0.0182（NW-t +2.088，正月份 76.9%/61.5%）；但 LGBModel（+0.0039）与 DEnsembleModel（-0.0138）过拟合拉低 3 模型集成，NautilusTrader 实盘净值 -22.54%（SR -1.873），显著弱于 mom20 基线 +42.58%（SR +2.022, MaxDD -7.15%, z_week=-2.486, placebo 6%），Binance 13 只 HK 永续子集 -24.81%（SR -1.406）。',
+      '美股 fq_us（K=19，S&P500 us_broad 498 股+SEC PIT 基本面训练 -> 86 只净美股永续迁移，val 2025-06-05..2026-05-27）：LinearModel 迁移有效（val_tradable RankIC +0.0194, NW-t +1.400, 宽池 L/S +15.85% / SR +0.965），但树模型因非 S&P500 标的缺少 SEC 基本面被 Fillna(0) 归入同叶节点，导致 ensemble 在 NT 下回测 -36.48%（SR -1.442），弱于 mom12_1 基线 +34.37%（SR +1.038, z_week=-1.970, placebo 14%）。',
+    ],
+    table: {
+      head: ['轨道 / 策略', 'K', 'val_raw / val_neutral RankIC (NW-t)', 'NT 净收益 / SR / MaxDD', '配对日差 (z_week) / 安慰剂', '结论'],
+      rows: [
+        ['fq_hk Qlib ensemble', '1', '+0.0088 (+1.20) / +0.0102 (+1.23)', '-22.54% / -1.873 / -25.87%', '-24.74 bps/d (-2.486) / 6.0%', 'fail'],
+        ['fq_hk Qlib LinearModel', '-', '+0.0159 (+2.03) / +0.0182 (+2.09)', '+1.44% / +0.145 (中性面板)', '单模型信号达标', '待单模型验证'],
+        ['fq_hk mom20 基线', '-', '-', '+42.58% / +2.022 / -7.15%', '基线（胜 95%+ 随机）', '基准对照'],
+        ['fq_us Qlib ensemble', '19', '-0.0033 (-0.36) / -0.0085 (-0.87)', '-36.48% / -1.442 / -46.99%', '-30.69 bps/d (-1.970) / 14.0%', 'fail'],
+        ['fq_us LinearModel (bStock 迁移)', '-', 'val_tradable +0.0194 (+1.40)', '+15.85% / +0.965 (宽池 L/S)', '纯线性正向迁移', '待无基本面树对比'],
+        ['fq_us mom12_1 基线', '-', '-', '+34.37% / +1.038 / -38.53%', '基线', '基准对照'],
+      ],
+    },
+    conclusion:
+      '完整记录两项 S1 检验至账本（fq_hk K=1 fail, fq_us K=19 fail），不改线上配置与冻结 evaluate.py。实验证实：扩池去噪后 LinearModel 截面中性化有效，而 GBDT/DoubleEnsemble 在短窗口和跨池缺失基本面下易过拟合；后续研究应围绕“纯 Ridge/低换手 Qlib 线性 + HK mom20 组合”与“剥离缺项基本面的无泄漏纯价量树迁移”立项。',
+    source:
+      'docs/research/2026-12-06-hk-us-qlib-s1-prereg.md | docs/research/2026-12-06-hk-us-qlib-s1-report.md',
+  },
+  {
+    id: 'fq-crypto-arith-decoupled-s1-2026-12-05',
+    date: '2026-12-05',
+    title: '加密因子量化实盘结构优化 S1 检验：集中持仓/熊市去空、动量多腿解耦与纯训练期算术选因',
+    domain: '加密 | fq_crypto | S1（K=23, 24, 25）',
+    verdict: 'none',
+    verdictText:
+      '三臂 S1 均 fail（H1 z=-0.324 / placebo 51%; H2 z=-0.947 / 25.5%; H3 z=-1.471 / 17.0%）| 仅交付代码风控滞回与审计修复，零线上因子/配置改动',
+    idea: '针对实盘诊断暴露的集中暴露与因子选优痛点，冻结预注册 PREREG_SHA256 f0b09e56... 并严格走 NautilusTrader 1.222.0 + QuantStats 0.0.86，在 val(360d)+holdout(180d) 538 个配对交易日 + 每臂 200 次随机对照下检验三项假设：H1(K=23) Top-8 集中持仓+熊市空头上限<=50%；H2(K=24) 保留 B 空腿、多腿解耦为 ADV20>=中位数之 r21 动量 Top-8；H3(K=25) 不改冻结 evaluate.py，用纯训练期算术 NetSharpe>=0.50/Sortino>=0.60/CVaR5>=-0.12 与月相关<0.50 去重选因替换基线 f_065224d7。',
+    bullets: [
+      '基线 B（f_065224d7 3日多空 + regime_tilt）：val -5.12%（SR -0.075），holdout +2.28%（SR +0.308），合并 -2.95%（SR +0.050, MaxDD -26.47%, 5,474 fills, 285 stops）。',
+      'H1（K=23，Top-8/侧 + 熊市空头 ≤50%）：val +4.29%（+2.42 bps/d）且全期成交降至 3,577（stops 221），但 holdout 反转 -11.62%（-8.04 bps/d），合并 -7.83%（日差 -1.06 bps/d, z_week=-0.3237, placebo 51.0%），判 fail。可选参数 max_positions_per_side / max_short_gross_pct 保持默认 0 关闭。',
+      'H2（K=24，ADV20+r21 多腿解耦）：val -20.02%（-4.27 bps/d），holdout -13.41%（-8.54 bps/d），合并 -30.74%（MaxDD -41.74%, z_week=-0.9466, placebo 25.5%），证伪简单 21d 动量追高替代多腿。',
+      'H3（K=25，纯训练期算术选因）：Top-200 候选池经月相关 <0.50 去重后仅余 1 个训练期冠军因子 f_a1ba2f99（Sortino 1.9704 / NetSharpe 1.2657），样本外 val 暴跌 -35.87%（-11.27 bps/d），合并 -33.33%（z_week=-1.4706, placebo 17.0%），揭示 h=3 矿池高共线性与纯训练选因过拟合风险。',
+    ],
+    table: {
+      head: ['假设 / 组合', 'K', 'val 收益 / SR', 'holdout 收益 / SR', '合并收益 / SR / MaxDD', '配对日差 (z_week) / 安慰剂(N=200)', '结论'],
+      rows: [
+        ['B 基线 (f_065224d7)', '-', '-5.12% / -0.075', '+2.28% / +0.308', '-2.95% / +0.050 / -26.47%', '基线', '保持运行'],
+        ['H1 集中+熊市≤50%', '23', '+4.29% / +0.301', '-11.62% / -0.805', '-7.83% / -0.107 / -25.46%', '-1.06 bps/d (-0.324) / 51.0%', 'fail'],
+        ['H2 r21 动量多腿', '24', '-20.02% / -0.546', '-13.41% / -0.684', '-30.74% / -0.594 / -41.74%', '-5.69 bps/d (-0.947) / 25.5%', 'fail'],
+        ['H3 纯训练算术选因', '25', '-35.87% / -2.127', '+3.96% / +0.542', '-33.33% / -1.322 / -46.25%', '-7.37 bps/d (-1.471) / 17.0%', 'fail'],
+      ],
+    },
+    conclusion:
+      '三条组合/选因改进假说均未通过 S1（K=23..25 已完整写入 ledger.jsonl 并全部判 fail），线上因子仍维持 f_065224d7 且不动 live data.db 配置。已落地的实盘级收益护城河为：P0 回撤缩仓 5pp 滞回+周期锁定防连环砍仓、回撤缩仓决策审计入库、可选集中持仓/熊市空头上限配置项（默认关闭），以及夜间挖掘默认开启 FM_IC_DEDUP=1 与非阻断 FM_DSR_WARN=1。',
+    source:
+      'docs/research/2026-12-05-fq-crypto-arith-decoupled-s1-prereg.md | docs/research/2026-12-05-fq-crypto-arith-decoupled-s1-report.md',
+  },
+  {
     id: 'fq-crypto-side-confirm-2026-11-29',
     date: '2026-11-29',
     title: '加密因子多空选币：用一日因子确认三日排名的边缘席位',

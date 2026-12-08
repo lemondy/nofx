@@ -1,0 +1,279 @@
+{
+  "generated_at": "2026-12-08T06:12:39Z",
+  "prereg": "docs/research/2026-12-08-ls-selection-upgrade-prereg.md",
+  "prereg_sha256": "acd5672bf6a0a3b44342fd4a45ad50602ed430c467d6477611774124459ec6f0",
+  "nt_version": "1.222.0",
+  "seed": 20261208,
+  "placebos": 20,
+  "elapsed_s": 346.97,
+  "h1_us": {
+    "track": "fq_us",
+    "idea_id": "fq-us-qlib-topk-dropout-v1",
+    "horizon": 5,
+    "universe_symbols": 86,
+    "val_window": [
+      "2025-06-05",
+      "2026-05-27"
+    ],
+    "rebalances": 49,
+    "baseline": {
+      "total_return": 0.228615,
+      "annual_return": 0.0,
+      "sharpe": 1.362,
+      "calmar": 1.5446,
+      "max_drawdown": -0.149319,
+      "fills": 0,
+      "avg_turnover": 0.771162
+    },
+    "candidate": {
+      "total_return": 0.206246,
+      "annual_return": 0.0,
+      "sharpe": 1.1714,
+      "calmar": 1.9259,
+      "max_drawdown": -0.108034,
+      "fills": 0,
+      "avg_turnover": 0.365793
+    },
+    "candidate_diag": {
+      "replacements_long": 144,
+      "replacements_short": 166
+    },
+    "paired_vs_baseline": {
+      "n_days": 250,
+      "mean_diff_bps": -0.6544,
+      "z_week": -0.1304,
+      "ci95_bps": [
+        -10.4909,
+        9.1821
+      ]
+    },
+    "placebo": {
+      "draws": 20,
+      "median_sharpe": -0.3595,
+      "p90_sharpe": 0.6561,
+      "placebo_p": 0.0952
+    },
+    "verdict": "fail"
+  },
+  "h2_us": {
+    "track": "fq_us",
+    "idea_id": "fq-us-qlib-asym-stop-v1",
+    "horizon": 5,
+    "val_window": [
+      "2025-06-05",
+      "2026-05-27"
+    ],
+    "baseline_sym_20_20": {
+      "total_return": 0.127439,
+      "annual_return": 0.0,
+      "sharpe": 0.7966,
+      "calmar": 1.0654,
+      "max_drawdown": -0.120629,
+      "fills": 0,
+      "avg_turnover": 0.365793
+    },
+    "candidate_asym_0_20": {
+      "total_return": 0.19224,
+      "annual_return": 0.0,
+      "sharpe": 1.0867,
+      "calmar": 1.62,
+      "max_drawdown": -0.119701,
+      "fills": 0,
+      "avg_turnover": 0.365793
+    },
+    "diagnostic_no_stop_0_0": {
+      "total_return": 0.206246,
+      "annual_return": 0.0,
+      "sharpe": 1.1714,
+      "calmar": 1.9259,
+      "max_drawdown": -0.108034,
+      "fills": 0,
+      "avg_turnover": 0.365793
+    },
+    "paired_vs_sym": {
+      "n_days": 250,
+      "mean_diff_bps": 2.2888,
+      "z_week": 1.6863,
+      "ci95_bps": [
+        -0.3714,
+        4.9491
+      ]
+    },
+    "paired_vs_no_stop": {
+      "n_days": 250,
+      "mean_diff_bps": -0.4434,
+      "z_week": -0.2158,
+      "ci95_bps": [
+        -4.471,
+        3.5842
+      ]
+    },
+    "verdict": "screen_pass"
+  },
+  "h1_hk": {
+    "track": "fq_hk",
+    "idea_id": "fq-hk-qlib-topk-dropout-v1",
+    "horizon": 20,
+    "universe_symbols": 11,
+    "val_window": [
+      "2025-05-23",
+      "2026-05-05"
+    ],
+    "rebalances": 12,
+    "baseline": {
+      "total_return": 0.06171,
+      "annual_return": 0.0,
+      "sharpe": 0.3513,
+      "calmar": 0.2416,
+      "max_drawdown": -0.257502,
+      "fills": 0,
+      "avg_turnover": 0.477273
+    },
+    "candidate": {
+      "total_return": 0.244277,
+      "annual_return": 0.0,
+      "sharpe": 1.0598,
+      "calmar": 1.5953,
+      "max_drawdown": -0.154486,
+      "fills": 0,
+      "avg_turnover": 0.454546
+    },
+    "candidate_diag": {
+      "replacements_long": 11,
+      "replacements_short": 19
+    },
+    "paired_vs_baseline": {
+      "n_days": 250,
+      "mean_diff_bps": 5.7718,
+      "z_week": 0.969,
+      "ci95_bps": [
+        -5.9035,
+        17.4471
+      ]
+    },
+    "placebo": {
+      "draws": 20,
+      "median_sharpe": 0.563,
+      "p90_sharpe": 1.482,
+      "placebo_p": 0.381
+    },
+    "verdict": "partial"
+  },
+  "h3_crypto": {
+    "track": "fq_crypto",
+    "idea_id": "fq-crypto-short-backfill-v1",
+    "horizon": 3,
+    "factor_ids": [
+      "f_065224d7"
+    ],
+    "artifact_sha256": {
+      "crypto/ensemble.json": "f85da69eb22c4eb13caa3fa7894d1e9dadf1e66f4e242df33e4f72591be4c8d4",
+      "crypto/zoo.json": "b24db1ab24abb949d505e90c648fc9caa67b83ef536ea61dbf9e72f8ed1ad14d"
+    },
+    "val_window": [
+      "2025-06-07",
+      "2026-06-01"
+    ],
+    "holdout_window": [
+      "2026-06-07",
+      "2026-12-03"
+    ],
+    "baseline_val": {
+      "total_return": 0.072839,
+      "annual_return": 0.0,
+      "sharpe": 0.4209,
+      "calmar": 0.407,
+      "max_drawdown": -0.18207,
+      "fills": 0,
+      "funding_paid": 3250.72,
+      "avg_turnover": 0.043062
+    },
+    "candidate_val": {
+      "total_return": 0.038584,
+      "annual_return": 0.0,
+      "sharpe": 0.2847,
+      "calmar": 0.1686,
+      "max_drawdown": -0.232786,
+      "fills": 0,
+      "funding_paid": 2612.92,
+      "avg_turnover": 0.02942
+    },
+    "baseline_ho": {
+      "total_return": -0.035884,
+      "annual_return": 0.0,
+      "sharpe": -0.17,
+      "calmar": -0.3844,
+      "max_drawdown": -0.186788,
+      "fills": 0,
+      "funding_paid": 509.2,
+      "avg_turnover": 0.04038
+    },
+    "candidate_ho": {
+      "total_return": -0.050336,
+      "annual_return": 0.0,
+      "sharpe": -0.3548,
+      "calmar": -0.7199,
+      "max_drawdown": -0.138846,
+      "fills": 0,
+      "funding_paid": 416.15,
+      "avg_turnover": 0.033241
+    },
+    "diag_val": {
+      "baseline": {
+        "rebalances": 120,
+        "excluded_short_seats_total": 377,
+        "backfilled_short_seats_total": 0,
+        "avg_long_seats": 12.0,
+        "avg_short_seats": 8.86
+      },
+      "candidate": {
+        "rebalances": 120,
+        "excluded_short_seats_total": 377,
+        "backfilled_short_seats_total": 377,
+        "avg_long_seats": 12.0,
+        "avg_short_seats": 12.0
+      }
+    },
+    "diag_ho": {
+      "baseline": {
+        "rebalances": 60,
+        "excluded_short_seats_total": 194,
+        "backfilled_short_seats_total": 0,
+        "avg_long_seats": 12.0,
+        "avg_short_seats": 8.77
+      },
+      "candidate": {
+        "rebalances": 60,
+        "excluded_short_seats_total": 194,
+        "backfilled_short_seats_total": 194,
+        "avg_long_seats": 12.0,
+        "avg_short_seats": 12.0
+      }
+    },
+    "paired_val": {
+      "n_days": 359,
+      "mean_diff_bps": -0.9968,
+      "z_week": -0.4354,
+      "ci95_bps": [
+        -5.4835,
+        3.4899
+      ]
+    },
+    "paired_ho": {
+      "n_days": 179,
+      "mean_diff_bps": -1.0181,
+      "z_week": -0.2352,
+      "ci95_bps": [
+        -9.5022,
+        7.466
+      ]
+    },
+    "placebo_val": {
+      "draws": 20,
+      "median_sharpe": 0.1384,
+      "p90_sharpe": 0.4283,
+      "placebo_p": 0.3333
+    },
+    "verdict": "fail"
+  }
+}
