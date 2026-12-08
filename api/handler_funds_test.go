@@ -200,3 +200,76 @@ func TestFundsForeignExchangeReferenceCannotLeakIncome(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+type fakeFundsClient struct {
+	incomeFn  func(context.Context, time.Time, time.Time) ([]fundsledger.Income, error)
+	balanceFn func() (map[string]interface{}, error)
+}
+
+func (f fakeFundsClient) ReadIncomeHistory(ctx context.Context, s, e time.Time) ([]fundsledger.Income, error) {
+	return f.incomeFn(ctx, s, e)
+}
+
+func (f fakeFundsClient) GetBalance() (map[string]interface{}, error) {
+	return f.balanceFn()
+}
+
+func TestFundsSyncProbesLiveBalanceOnlyWhenStale(t *testing.T) {
+	srv, _, _ := fundsFixture(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	state := srv.fundsSyncEntry("u/e")
+	var balCalls atomic.Int64
+
+	client := fakeFundsClient{
+		incomeFn: func(_ context.Context, start, end time.Time) ([]fundsledger.Income, error) {
+			return []fundsledger.Income{
+				{TranID: "tr-post", IncomeType: "TRANSFER", Asset: "USDT", Amount: -165, TimeMS: now.Add(-1 * time.Hour).UnixMilli()},
+				{TranID: "pnl-post", IncomeType: "REALIZED_PNL", Asset: "USDT", Amount: 89, TimeMS: now.Add(-30 * time.Minute).UnixMilli()},
+			}, nil
+		},
+		balanceFn: func() (map[string]interface{}, error) {
+			balCalls.Add(1)
+			return map[string]interface{}{
+				"totalEquity":           314.0,
+				"totalUnrealizedProfit": 2.5,
+			}, nil
+		},
+	}
+
+	// Stale wallet probes balance and caches live snapshot.
+	warnings := srv.syncFundsWallet(context.Background(), "live", fundsledger.LiveFutures, true, now, state, client, client)
+	if balCalls.Load() != 1 {
+		t.Fatalf("expected 1 balance probe when stale, got %d", balCalls.Load())
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "三个月") {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+	snap := state.balances[fundsledger.LiveFutures]
+	if snap == nil || snap.Equity != 314.0 || snap.Unrealized != 2.5 || !snap.Time.Equal(now) {
+		t.Fatalf("unexpected live snapshot: %+v", snap)
+	}
+
+	// Fresh wallet clears stale live balance cache and skips GetBalance().
+	warnings = srv.syncFundsWallet(context.Background(), "live", fundsledger.LiveFutures, false, now.Add(time.Minute), state, client, client)
+	if balCalls.Load() != 1 {
+		t.Fatalf("fresh wallet must not probe balance, got %d calls", balCalls.Load())
+	}
+	if state.balances[fundsledger.LiveFutures] != nil {
+		t.Fatalf("expected nil cached balance when fresh, got %+v", state.balances[fundsledger.LiveFutures])
+	}
+	if len(warnings) != 1 {
+		t.Fatalf("unexpected warnings on fresh wallet: %v", warnings)
+	}
+
+	// Balance probe failure warns cleanly without breaking income sync.
+	failing := fakeFundsClient{
+		incomeFn: client.incomeFn,
+		balanceFn: func() (map[string]interface{}, error) {
+			return nil, errors.New("exchange timeout")
+		},
+	}
+	warnings = srv.syncFundsWallet(context.Background(), "live", fundsledger.LiveFutures, true, now.Add(2*time.Minute), state, failing, failing)
+	if len(warnings) < 2 || !strings.Contains(strings.Join(warnings, "\n"), "余额读取失败") {
+		t.Fatalf("expected balance probe failure warning, got %v", warnings)
+	}
+}

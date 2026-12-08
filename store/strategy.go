@@ -225,6 +225,21 @@ type StockConfig struct {
 	// RegimeTrim: trim held program-owned positions when s falls (by at least
 	// the 0.20 band from the last applied scale). nil = true.
 	RegimeTrim *bool `json:"regime_trim,omitempty"`
+	// EqnNewsTriggerEnabled wakes active US stock traders when EquationNews
+	// reports a tradable US equity move matching Symbols during an open session.
+	EqnNewsTriggerEnabled bool `json:"eqn_news_trigger_enabled,omitempty"`
+	// EqnNewsTriggerCooldownSeconds bounds how often EquationNews wakeups run
+	// for a stock trader (0 = default 60s, clamped to 15..1800s).
+	EqnNewsTriggerCooldownSeconds int `json:"eqn_news_trigger_cooldown_seconds,omitempty"`
+}
+
+// EffectiveEqnNewsTriggerCooldown returns the EquationNews wakeup cooldown for
+// US stock traders.
+func (s *StockConfig) EffectiveEqnNewsTriggerCooldown() time.Duration {
+	if s == nil {
+		return clampEqnNewsTriggerCooldown(0)
+	}
+	return clampEqnNewsTriggerCooldown(s.EqnNewsTriggerCooldownSeconds)
 }
 
 // StockSessions toggles the US sessions in which opens/adds are allowed.
@@ -232,6 +247,7 @@ type StockSessions struct {
 	Regular    *bool `json:"regular,omitempty"`     // 09:30–16:00 ET; nil = true
 	PreMarket  bool  `json:"pre_market,omitempty"`  // 04:00–09:30 ET
 	AfterHours bool  `json:"after_hours,omitempty"` // 16:00–20:00 ET
+	Overnight  bool  `json:"overnight,omitempty"`   // 21:00–04:00 ET (5×23)
 }
 
 const (
@@ -287,7 +303,7 @@ type PromptSectionsConfig struct {
 
 // CoinSourceConfig coin source configuration
 type CoinSourceConfig struct {
-	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "piggy_dash" | "mixed"
+	// source type: "static" | "ai500" | "oi_top" | "oi_low" | "piggy_dash" | "eqn_news" | "mixed"
 	// "mixed" combines any selection of the individual sources (multi-select)
 	SourceType string `json:"source_type"`
 	// static coin list (used when source_type = "static", or in mixed mode
@@ -355,6 +371,13 @@ type CoinSourceConfig struct {
 	UseHyperMain bool `json:"use_hyper_main"`
 	// Hyperliquid Main maximum count (default 20)
 	HyperMainLimit int `json:"hyper_main_limit,omitempty"`
+	// EquationNews anomaly feed ("oi", "major", "pricechange")
+	UseEqnNews                    bool     `json:"use_eqn_news,omitempty"`
+	EqnNewsChannels               []string `json:"eqn_news_channels,omitempty"`
+	EqnNewsLimit                  int      `json:"eqn_news_limit,omitempty"`
+	EqnNewsLookbackMinutes        int      `json:"eqn_news_lookback_minutes,omitempty"`
+	EqnNewsTriggerEnabled         bool     `json:"eqn_news_trigger_enabled,omitempty"`
+	EqnNewsTriggerCooldownSeconds int      `json:"eqn_news_trigger_cooldown_seconds,omitempty"`
 	// Note: API URLs are now built automatically using NofxOSAPIKey from IndicatorConfig
 }
 
@@ -402,6 +425,93 @@ func (c *CoinSourceConfig) EffectivePiggyDashMinGrade() string {
 	default:
 		return DefaultPiggyDashMinGrade
 	}
+}
+
+const (
+	// DefaultEqnNewsLimit is the built-in max candidate count returned from EquationNews.
+	DefaultEqnNewsLimit = 10
+	// DefaultEqnNewsLookbackMinutes is the rolling lookback window for EquationNews candidates.
+	DefaultEqnNewsLookbackMinutes = 120
+	// DefaultEqnNewsTriggerCooldownSeconds is the minimum gap between event-driven wakeups.
+	DefaultEqnNewsTriggerCooldownSeconds = 60
+)
+
+func clampEqnNewsTriggerCooldown(sec int) time.Duration {
+	if sec <= 0 {
+		sec = DefaultEqnNewsTriggerCooldownSeconds
+	}
+	if sec < 15 {
+		sec = 15
+	}
+	if sec > 1800 {
+		sec = 1800
+	}
+	return time.Duration(sec) * time.Second
+}
+
+// HasEqnNewsSource reports whether EquationNews is active for candidate selection.
+func (c *CoinSourceConfig) HasEqnNewsSource() bool {
+	if c == nil {
+		return false
+	}
+	return c.SourceType == "eqn_news" || (c.SourceType == "mixed" && c.UseEqnNews)
+}
+
+// EffectiveEqnNewsChannels returns the normalized EquationNews crypto channels,
+// defaulting to ["oi", "major", "pricechange"] when empty or unrecognized.
+func (c *CoinSourceConfig) EffectiveEqnNewsChannels() []string {
+	defaults := []string{"oi", "major", "pricechange"}
+	if c == nil || len(c.EqnNewsChannels) == 0 {
+		return defaults
+	}
+	seen := make(map[string]bool, len(c.EqnNewsChannels))
+	var out []string
+	for _, raw := range c.EqnNewsChannels {
+		ch := strings.ToLower(strings.TrimSpace(raw))
+		switch ch {
+		case "oi", "major", "pricechange":
+			if !seen[ch] {
+				seen[ch] = true
+				out = append(out, ch)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return defaults
+	}
+	return out
+}
+
+// EffectiveEqnNewsLimit returns the EquationNews candidate cap (default 10, max 50).
+func (c *CoinSourceConfig) EffectiveEqnNewsLimit() int {
+	if c == nil || c.EqnNewsLimit <= 0 {
+		return DefaultEqnNewsLimit
+	}
+	if c.EqnNewsLimit > 50 {
+		return 50
+	}
+	return c.EqnNewsLimit
+}
+
+// EffectiveEqnNewsLookback returns the rolling EquationNews lookback duration
+// (default 120m, capped to 24h).
+func (c *CoinSourceConfig) EffectiveEqnNewsLookback() time.Duration {
+	if c == nil || c.EqnNewsLookbackMinutes <= 0 {
+		return time.Duration(DefaultEqnNewsLookbackMinutes) * time.Minute
+	}
+	mins := c.EqnNewsLookbackMinutes
+	if mins > 24*60 {
+		mins = 24 * 60
+	}
+	return time.Duration(mins) * time.Minute
+}
+
+// EffectiveEqnNewsTriggerCooldown returns the minimum cooldown between EquationNews wakeups.
+func (c *CoinSourceConfig) EffectiveEqnNewsTriggerCooldown() time.Duration {
+	if c == nil {
+		return clampEqnNewsTriggerCooldown(0)
+	}
+	return clampEqnNewsTriggerCooldown(c.EqnNewsTriggerCooldownSeconds)
 }
 
 // IndicatorConfig indicator configuration
@@ -1765,6 +1875,8 @@ func (c *StrategyConfig) getEffectiveCoinCount() int {
 		count = c.CoinSource.PiggyDashLimit
 	case "short_scan":
 		count = c.CoinSource.ShortScanLimit
+	case "eqn_news":
+		count = c.CoinSource.EffectiveEqnNewsLimit()
 	case "mixed":
 		if c.CoinSource.UseAI500 {
 			count += c.CoinSource.AI500Limit
@@ -1780,6 +1892,9 @@ func (c *StrategyConfig) getEffectiveCoinCount() int {
 		}
 		if c.CoinSource.UseShortScan {
 			count += c.CoinSource.ShortScanLimit
+		}
+		if c.CoinSource.UseEqnNews {
+			count += c.CoinSource.EffectiveEqnNewsLimit()
 		}
 		if c.CoinSource.UseStatic == nil || *c.CoinSource.UseStatic {
 			count += len(c.CoinSource.StaticCoins)

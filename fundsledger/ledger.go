@@ -140,6 +140,10 @@ func reconcile(in AccountInput, o Options) (Account, []Daily, []Flow, float64) {
 	a.LastDate = last.Time.In(o.Location).Format("2006-01-02")
 	a.CurrentEquity = last.Equity
 	a.UnrealizedPnL = last.Unrealized
+	// PreSnapshotPnL preserves (first.Balance - InitialBalance) so that
+	// AdjustedPnL == (TradingPnL - Fees + Funding + OtherIncome) + UnrealizedPnL + PreSnapshotPnL + Unexplained
+	// holds identically even when snapshots begin after InitialBalance or with nonzero first.Unrealized.
+	a.PreSnapshotPnL = (first.Equity - first.Unrealized) - in.InitialBalance
 	if math.Abs(first.Equity-in.InitialBalance) > 0.01 {
 		a.Warnings = unique(a.Warnings, "首条快照与初始资金存在差额；首条快照之前的变动无法对账")
 	}
@@ -422,6 +426,7 @@ func addAmounts(a *Amounts, b Amounts) {
 	a.Fees += b.Fees
 	a.Funding += b.Funding
 	a.OtherIncome += b.OtherIncome
+	a.PreSnapshotPnL += b.PreSnapshotPnL
 	a.Unexplained += b.Unexplained
 }
 func addDay(a *DayAmounts, b DayAmounts) {

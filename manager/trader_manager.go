@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"nofx/logger"
+	"nofx/provider/eqnnews"
 	"nofx/store"
 	"nofx/trader"
 	"nofx/trader/paper"
@@ -107,6 +108,7 @@ func (tm *TraderManager) StartTrader(id string) (traderName string, err error) {
 	if err := start(t); err != nil {
 		return t.GetName(), err
 	}
+	eqnnews.WakePoller()
 	return t.GetName(), nil
 }
 
@@ -120,6 +122,43 @@ func (tm *TraderManager) GetAllTraders() map[string]*trader.AutoTrader {
 		result[id] = t
 	}
 	return result
+}
+
+// HasEqnNewsConsumers reports whether any running trader relies on
+// EquationNews as a candidate coin source or event-driven cycle trigger.
+func (tm *TraderManager) HasEqnNewsConsumers() bool {
+	tm.mu.RLock()
+	defer tm.mu.RUnlock()
+	for _, t := range tm.traders {
+		if t != nil && t.UsesEqnNewsFeed() {
+			return true
+		}
+	}
+	return false
+}
+
+// NotifyEqnNewsSignals forwards newly ingested EquationNews anomaly signals
+// to eligible running traders so event-driven cycles can wake cleanly.
+func (tm *TraderManager) NotifyEqnNewsSignals(events []eqnnews.SignalEvent) int {
+	if len(events) == 0 {
+		return 0
+	}
+	tm.mu.RLock()
+	traders := make([]*trader.AutoTrader, 0, len(tm.traders))
+	for _, t := range tm.traders {
+		if t != nil {
+			traders = append(traders, t)
+		}
+	}
+	tm.mu.RUnlock()
+
+	triggered := 0
+	for _, t := range traders {
+		if t.TriggerEqnNewsCycle(events) {
+			triggered++
+		}
+	}
+	return triggered
 }
 
 // GetTraderIDs retrieves all trader IDs
@@ -195,6 +234,7 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 
 	if startedCount > 0 {
 		logger.Infof("✓ Auto-restored %d traders", startedCount)
+		eqnnews.WakePoller()
 	}
 }
 

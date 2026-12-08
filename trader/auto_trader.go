@@ -265,6 +265,13 @@ type AutoTrader struct {
 	// back (process restart / config reload), so us_stock resting limit entries
 	// stay on the exchange and are restored + reconciled on the next start.
 	keepRestingOnStop atomic.Bool
+
+	// Event-driven EquationNews cycle trigger state (Phase 2).
+	eventTriggerCh     chan eventTriggerSignal
+	eventTriggerMu     sync.Mutex
+	lastEventTriggerAt time.Time
+	lastEventSymbolAt  map[string]time.Time
+	eventNow           func() time.Time // nil = time.Now; tests override
 }
 
 // Binance hedge legs must use isolated margin for this strategy. Other
@@ -569,6 +576,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		closeIntents:            make(map[string]closeIntent),
 		positionExitMode:        make(map[string]string),
 		stopMonitorCh:           make(chan struct{}),
+		eventTriggerCh:          make(chan eventTriggerSignal, 1),
 		monitorWg:               sync.WaitGroup{},
 		peakPnLCache:            make(map[string]float64),
 		tpTrimDone:              make(map[string]bool),
@@ -800,6 +808,13 @@ func (at *AutoTrader) run() (err error) {
 			// Re-arm on the next wall-clock boundary — a cycle that overshoots
 			// a boundary skips it instead of bursting.
 			timer.Reset(nextAlignedWait(at.config.ScanInterval, time.Now()))
+		case trig := <-at.ensureEventTriggerCh():
+			if !isGridStrategy {
+				logger.Infof("⚡ [%s] Running event-driven cycle (%s)", at.name, trig.Reason)
+				if err := at.runCycle(); err != nil {
+					logger.Errorf("❌ [%s] Event-driven execution failed: %v", at.name, err)
+				}
+			}
 		case <-at.stopMonitorCh:
 			logger.Infof("[%s] ⏹ Stop signal received, exiting automatic trading main loop", at.name)
 			return nil

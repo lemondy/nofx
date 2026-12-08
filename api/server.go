@@ -294,10 +294,15 @@ CRITICAL: Always use the "id" field for strategy_id.`,
 			s.route(protected, "GET", "/net-traffic", "Runtime network usage monitor: cumulative HTTP payload bytes per host + websocket wire bytes since process start (settings page)", s.handleNetTraffic)
 			s.route(protected, "GET", "/factor-mining/overview", "Read-only factor mining status, factor zoo and ensembles", s.handleFactorMiningOverview)
 			s.route(protected, "GET", "/factor-mining/runs", "Recent factor mining runs (?limit=50, max 500), newest first", s.handleFactorMiningRuns)
+			s.route(protected, "GET", "/factor-mining/llm-config", "Get factor mining LLM configuration and available AI models", s.handleGetFactorMiningLLMConfig)
+			s.route(protected, "PUT", "/factor-mining/llm-config", "Update factor mining LLM configuration", s.handleUpdateFactorMiningLLMConfig)
 			s.routeWithSchema(protected, "GET", "/promotion/report", "Read-only paper promotion report; never changes trader configuration",
 				`No parameters. Returns report.json verbatim: {"generated_at":<UTC ISO8601 or null>,"pairs":[{"id":<string>,"candidate":<statistics>,"control":<statistics>,"live":<optional statistics>,"paired_daily":<comparison>,"weekly_avg_r":<comparison>,"verdict":"insufficient|ready|hold","reasons":[<string>],"caveats":<string>}]}.
 Missing or unreadable report: {"pairs":[],"generated_at":null}. Statistics use fractional rates. Manual promotion only after at least 7 days of positive paper validation; this endpoint never modifies configuration.`,
 				s.handlePromotionReport)
+			s.route(protected, "GET", "/promotion/lifecycle", "Read-only closed-loop factor mining & promotion lifecycle status", s.handlePromotionLifecycle)
+			s.route(protected, "POST", "/promotion/pairs/:id/approve", "Approve a paper-validated promotion pair and apply to its live trader", s.handlePromotionApprove)
+			s.route(protected, "POST", "/promotion/pairs/:id/rollback", "Rollback a previously promoted promotion pair on its live trader", s.handlePromotionRollback)
 			s.route(protected, "GET", "/code-reviews", "Read-only code review history manifest (docs/reviews/index.json), newest first", s.handleListCodeReviews)
 			s.route(protected, "GET", "/code-reviews/:id", "Read-only single code review entry by id", s.handleGetCodeReview)
 			s.route(protected, "GET", "/code-reviews/:id/doc", "Read-only code review markdown document (?path=<docs-relative path from the entry whitelist>)", s.handleGetCodeReviewDoc)
@@ -701,25 +706,34 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 	}
 	traderID := c.Query("trader_id")
 
-	// Ensure user's traders are loaded into memory
-	err := s.traderManager.LoadUserTradersFromStore(s.store, userID)
-	if err != nil {
-		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
-	}
-
-	if traderID == "" {
-		userTraders, err := s.store.Trader().List(userID)
-		if err != nil || len(userTraders) == 0 {
-			return nil, "", fmt.Errorf("no traders for this user")
+	if traderID != "" {
+		// Explicit trader_id: ownership is mandatory.
+		owned, err := s.store.Trader().GetForUser(userID, traderID)
+		if err != nil || owned == nil {
+			return nil, "", fmt.Errorf("trader not found for this user")
 		}
-		traderID = userTraders[0].ID
+		// Fast path: if the requested trader is already loaded in memory, avoid
+		// LoadUserTradersFromStore (which takes tm.loadMu and can stall behind
+		// an unrelated trader's in-flight StopForRestart cycle).
+		if _, err := s.traderManager.GetTrader(traderID); err == nil {
+			return s.traderManager, traderID, nil
+		}
+		if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
+			logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
+		}
 		return s.traderManager, traderID, nil
 	}
 
-	// Explicit trader_id: ownership is mandatory.
-	owned, err := s.store.Trader().GetForUser(userID, traderID)
-	if err != nil || owned == nil {
-		return nil, "", fmt.Errorf("trader not found for this user")
+	userTraders, err := s.store.Trader().List(userID)
+	if err != nil || len(userTraders) == 0 {
+		return nil, "", fmt.Errorf("no traders for this user")
+	}
+	traderID = userTraders[0].ID
+	if _, err := s.traderManager.GetTrader(traderID); err == nil {
+		return s.traderManager, traderID, nil
+	}
+	if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
+		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
 	}
 	return s.traderManager, traderID, nil
 }

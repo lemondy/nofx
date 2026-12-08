@@ -121,12 +121,17 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		marginModeStr = "Isolated Margin"
 	}
 
-	if err != nil && !contains(err.Error(), "No need to change margin type") &&
-		!contains(err.Error(), "Margin type cannot be changed if there exists position") {
-		return fmt.Errorf("cannot set %s margin mode for %s: %w", marginModeStr, symbol, err)
+	marginErr := err
+	if marginErr != nil && !contains(marginErr.Error(), "No need to change margin type") &&
+		!contains(marginErr.Error(), "Margin type cannot be changed if there exists position") &&
+		!contains(marginErr.Error(), "cannot be changed if there exists open orders") &&
+		!contains(marginErr.Error(), "-4067") &&
+		!contains(marginErr.Error(), "-4047") {
+		return fmt.Errorf("cannot set %s margin mode for %s: %w", marginModeStr, symbol, marginErr)
 	}
-	// An existing position can prevent changing the contract's mode. Read the
-	// actual symbol configuration rather than treating that error as success.
+	// An existing position or open order can prevent mutating the contract's mode
+	// (Binance rejects with -4048/-4047/-4067 even when already in the target mode).
+	// Read the actual symbol configuration rather than treating that error as success.
 	configs, err := t.client.NewGetSymbolConfigService().Symbol(symbol).Do(context.Background())
 	if err != nil {
 		return fmt.Errorf("cannot verify %s margin mode for %s: %w", marginModeStr, symbol, err)
@@ -134,6 +139,9 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	for _, config := range configs {
 		if config != nil && config.Symbol == symbol {
 			if !strings.EqualFold(config.MarginType, string(marginType)) {
+				if marginErr != nil {
+					return fmt.Errorf("%s margin mode is %s, expected %s (%w)", symbol, config.MarginType, marginType, marginErr)
+				}
 				return fmt.Errorf("%s margin mode is %s, expected %s", symbol, config.MarginType, marginType)
 			}
 			t.invalidateSymbolConfig(symbol)

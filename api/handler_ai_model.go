@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 
 	"nofx/config"
 	"nofx/crypto"
 	"nofx/logger"
 	"nofx/security"
+	nofxstore "nofx/store"
 
 	"github.com/gin-gonic/gin"
 )
@@ -157,9 +159,43 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 		logger.Infof("🔓 Decrypted model config data (UserID: %s)", userID)
 	}
 
+	// Sort model IDs deterministically so user-prefixed DB records (<userID>_custom)
+	// run before unprefixed alias keys ("custom") if a client submits both.
+	modelIDs := make([]string, 0, len(req.Models))
+	for modelID := range req.Models {
+		modelIDs = append(modelIDs, modelID)
+	}
+	userPrefix := userID + "_"
+	sort.Slice(modelIDs, func(i, j int) bool {
+		pi := strings.HasPrefix(modelIDs[i], userPrefix)
+		pj := strings.HasPrefix(modelIDs[j], userPrefix)
+		if pi != pj {
+			return pi
+		}
+		return modelIDs[i] < modelIDs[j]
+	})
+
+	// Snapshot current models once so unchanged entries in a full-list PUT
+	// don't needlessly stop and reload running traders.
+	existingModels, _ := s.store.AIModel().List(userID)
+	findExistingModel := func(modelID string) *nofxstore.AIModel {
+		for _, m := range existingModels {
+			if m.ID == modelID {
+				return m
+			}
+		}
+		for _, m := range existingModels {
+			if m.Provider == modelID {
+				return m
+			}
+		}
+		return nil
+	}
+
 	// Update each model's configuration and track traders that need reload
 	tradersToReload := make(map[string]bool)
-	for modelID, modelData := range req.Models {
+	for _, modelID := range modelIDs {
+		modelData := req.Models[modelID]
 		// SSRF protection: validate custom_api_url before storing
 		if modelData.CustomAPIURL != "" {
 			cleanURL := strings.TrimSuffix(modelData.CustomAPIURL, "#")
@@ -169,16 +205,47 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 			}
 		}
 
-		// Find traders using this AI model BEFORE updating
-		traders, _ := s.store.Trader().ListByAIModelID(userID, modelID)
-		for _, t := range traders {
-			tradersToReload[t.ID] = true
+		before := findExistingModel(modelID)
+		changed := before == nil ||
+			before.Enabled != modelData.Enabled ||
+			before.CustomAPIURL != modelData.CustomAPIURL ||
+			before.CustomModelName != modelData.CustomModelName ||
+			(modelData.ClearAPIKey && string(before.APIKey) != "") ||
+			(modelData.APIKey != "" && string(before.APIKey) != modelData.APIKey)
+
+		if changed {
+			// Find traders using this AI model BEFORE updating
+			traders, _ := s.store.Trader().ListByAIModelID(userID, modelID)
+			for _, t := range traders {
+				tradersToReload[t.ID] = true
+			}
+			if before != nil && before.ID != modelID {
+				moreTraders, _ := s.store.Trader().ListByAIModelID(userID, before.ID)
+				for _, t := range moreTraders {
+					tradersToReload[t.ID] = true
+				}
+			}
+		}
+
+		if !changed {
+			continue
 		}
 
 		err := s.store.AIModel().Update(userID, modelID, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName, modelData.ClearAPIKey)
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update model %s", modelID), err)
 			return
+		}
+		if before != nil {
+			before.Enabled = modelData.Enabled
+			before.CustomAPIURL = modelData.CustomAPIURL
+			before.CustomModelName = modelData.CustomModelName
+			if modelData.ClearAPIKey {
+				before.APIKey = ""
+			} else if modelData.APIKey != "" {
+				before.APIKey = nofxstore.AIModel{}.APIKey
+				before.APIKey = crypto.EncryptedString(modelData.APIKey)
+			}
 		}
 	}
 
@@ -198,10 +265,10 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 			for _, traderID := range targets {
 				logger.Infof("🔄 Removing trader %s from memory to reload with new AI model config (background)", traderID)
 				s.removeTraderForReload(userID, traderID)
-			}
-			if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
-				logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
-				// Don't return error here since model config was successfully updated to database
+				if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
+					logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+					// Don't return error here since model config was successfully updated to database
+				}
 			}
 		}()
 	}

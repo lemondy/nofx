@@ -501,12 +501,13 @@ func (p *Poller) run(ctx context.Context) {
 	for {
 		p.mu.Lock()
 		enabled := p.enabled
+		signalActive := hasSignalConsumers()
 		p.running = enabled
 		interval := p.pollInterval
 		reloadCh := p.reloadCh
 		p.mu.Unlock()
 
-		if !enabled {
+		if !enabled && !signalActive {
 			select {
 			case <-ctx.Done():
 				logger.Info("⏹ EquationNews Telegram relay stopped")
@@ -539,11 +540,13 @@ func (p *Poller) run(ctx context.Context) {
 
 func (p *Poller) endpointURL() string {
 	q := url.Values{}
-	if p.singleChan != "" {
+	// When trading signal consumers are active, fetch all channels so signal
+	// channels (oi, major, pricechange, tfmoves) are captured alongside Telegram.
+	if hasSignalConsumers() || p.channelSet != nil && p.singleChan == "" {
+		q.Set("limit", strconv.Itoa(multiChannelLimit))
+	} else if p.singleChan != "" {
 		q.Set("channel", p.singleChan)
 		q.Set("limit", strconv.Itoa(defaultFetchLimit))
-	} else if p.channelSet != nil {
-		q.Set("limit", strconv.Itoa(multiChannelLimit))
 	} else {
 		q.Set("limit", strconv.Itoa(defaultFetchLimit))
 	}
@@ -636,10 +639,18 @@ func (p *Poller) processItems(items []NewsItem) {
 	if len(items) == 0 {
 		return
 	}
+	defaultSignalFeed.Ingest(items)
+
 	p.mu.Lock()
+	enabled := p.enabled
 	lastNo := p.lastNo
 	initialized := p.initialized
 	includeAI := p.includeAI
+
+	if !enabled {
+		p.mu.Unlock()
+		return
+	}
 
 	var maxNo int64
 	matched := make([]NewsItem, 0, len(items))

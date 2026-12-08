@@ -474,3 +474,31 @@ func TestTimingOffsetUsesNaturalDaysAcrossDST(t *testing.T) {
 	}
 	assertDailyReconciliation(t, out)
 }
+
+func TestPreSnapshotGapAccountingIdentity(t *testing.T) {
+	in := AccountInput{
+		TraderID:       "mac-nofx",
+		Name:           "mac-nofx",
+		Kind:           LiveFutures,
+		InitialBalance: 135.18,
+		Snapshots: []Snapshot{
+			{Time: ts("2026-08-29T05:57:04Z"), Equity: 165.31, Unrealized: -0.23},
+			{Time: ts("2026-11-29T13:50:00Z"), Equity: 390.00, Unrealized: 5.40},
+		},
+		Income: []Income{
+			{TranID: "t1", IncomeType: "TRANSFER", Asset: "USDT", Amount: -15.00, TimeMS: ts("2026-11-22T03:17:00Z").UnixMilli()},
+			{TranID: "p1", IncomeType: "REALIZED_PNL", Asset: "USDT", Amount: 210.00, TimeMS: ts("2026-11-22T12:00:00Z").UnixMilli()},
+			{TranID: "c1", IncomeType: "COMMISSION", Asset: "USDT", Amount: -5.00, TimeMS: ts("2026-11-22T12:00:00Z").UnixMilli()},
+			{TranID: "f1", IncomeType: "FUNDING_FEE", Asset: "USDT", Amount: 1.50, TimeMS: ts("2026-11-22T16:00:00Z").UnixMilli()},
+		},
+	}
+	o := Options{Now: ts("2026-11-29T14:00:00Z"), Days: 90, Location: time.UTC}
+	out := Aggregate([]AccountInput{in}, o)
+	a := out.Accounts[0]
+	approx(t, a.PreSnapshotPnL, (165.31-(-0.23))-135.18)
+	approx(t, out.Totals.PreSnapshotPnL, a.PreSnapshotPnL)
+	realizedNet := a.TradingPnL - a.Fees + a.Funding + a.OtherIncome
+	approx(t, realizedNet+a.UnrealizedPnL+a.PreSnapshotPnL+a.Unexplained, a.AdjustedPnL)
+	approx(t, out.Totals.TradingPnL-out.Totals.Fees+out.Totals.Funding+out.Totals.OtherIncome+out.Totals.UnrealizedPnL+out.Totals.PreSnapshotPnL+out.Totals.Unexplained, out.Totals.AdjustedPnL)
+	assertDailyReconciliation(t, out)
+}

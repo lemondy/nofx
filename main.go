@@ -176,8 +176,13 @@ func main() {
 	// Trading event notifications (order fills, risk alerts) via Telegram
 	notify.Init(st)
 
-	// EquationNews public newswire -> Telegram alerts
+	// EquationNews public newswire -> Telegram alerts & event-driven AI cycles
 	newsCtx, cancelNews := context.WithCancel(context.Background())
+	eqnnews.SetSignalConsumerCheck(traderManager.HasEqnNewsConsumers)
+	unsubEqnNews := eqnnews.SubscribeSignals(func(events []eqnnews.SignalEvent) {
+		traderManager.NotifyEqnNewsSignals(events)
+	})
+	defer unsubEqnNews()
 	go eqnnews.Start(newsCtx, st)
 
 	// Breakout/breakdown engine: refresh top signals every 5 minutes

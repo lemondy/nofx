@@ -15,26 +15,37 @@ import (
 )
 
 // Private/Reserved IP ranges that should be blocked to prevent SSRF
-var privateIPBlocks []*net.IPNet
+var (
+	privateIPBlocks     []*net.IPNet
+	hardBlockedIPBlocks []*net.IPNet
+)
 
 func init() {
 	// Initialize restricted IP blocks
-	// Loopback, link-local / cloud metadata, and reserved ranges are blocked;
-	// RFC1918 / RFC4193 LAN ranges (10/8, 172.16/12, 192.168/16, fc00::/7) are
-	// allowed so self-hosted deployments can reach LAN AI/model servers.
-	privateRanges := []string{
-		"127.0.0.0/8",    // IPv4 loopback
+	// Loopback, link-local / cloud metadata, and reserved ranges are blocked by
+	// default; RFC1918 / RFC4193 LAN ranges (10/8, 172.16/12, 192.168/16, fc00::/7)
+	// are allowed so self-hosted deployments can reach LAN AI/model servers.
+	// Loopback may be opted into per host:port/IP via NOFX_LAN_ALLOWLIST, while
+	// hardBlockedRanges stay unconditionally blocked.
+	hardBlockedRanges := []string{
 		"169.254.0.0/16", // Link-local / Cloud metadata
 		"0.0.0.0/8",      // Current network
 		"224.0.0.0/4",    // Multicast
 		"240.0.0.0/4",    // Reserved
-		"::1/128",        // IPv6 loopback
 		"fe80::/10",      // IPv6 link-local
 	}
+	privateRanges := append([]string{
+		"127.0.0.0/8", // IPv4 loopback
+		"::1/128",     // IPv6 loopback
+	}, hardBlockedRanges...)
 
+	for _, cidr := range hardBlockedRanges {
+		if _, block, err := net.ParseCIDR(cidr); err == nil {
+			hardBlockedIPBlocks = append(hardBlockedIPBlocks, block)
+		}
+	}
 	for _, cidr := range privateRanges {
-		_, block, err := net.ParseCIDR(cidr)
-		if err == nil {
+		if _, block, err := net.ParseCIDR(cidr); err == nil {
 			privateIPBlocks = append(privateIPBlocks, block)
 		}
 	}
@@ -76,6 +87,102 @@ func isPrivateIP(ip net.IP) bool {
 	return false
 }
 
+func isHardBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return true
+	}
+	for _, block := range hardBlockedIPBlocks {
+		if block.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesAllowlistEntry(allow, host, port string, ip net.IP) bool {
+	for _, entry := range strings.Split(allow, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if _, block, err := net.ParseCIDR(entry); err == nil && block.Contains(ip) {
+			return true
+		}
+		if allowedIP := net.ParseIP(entry); allowedIP != nil && allowedIP.Equal(ip) {
+			return true
+		}
+		if h, p, err := net.SplitHostPort(entry); err == nil && strings.EqualFold(h, host) && p == port {
+			return true
+		}
+	}
+	return false
+}
+
+func loopbackAllowlistEnv() string {
+	var parts []string
+	if v := strings.TrimSpace(os.Getenv("NOFX_LOOPBACK_ALLOWLIST")); v != "" {
+		parts = append(parts, v)
+	}
+	if v := strings.TrimSpace(os.Getenv("NOFX_LAN_ALLOWLIST")); v != "" {
+		parts = append(parts, v)
+	}
+	return strings.Join(parts, ",")
+}
+
+func isLoopbackAllowEntry(entry string) bool {
+	if _, block, err := net.ParseCIDR(entry); err == nil {
+		return block.IP.IsLoopback()
+	}
+	if ip := net.ParseIP(entry); ip != nil {
+		return ip.IsLoopback()
+	}
+	if h, _, err := net.SplitHostPort(entry); err == nil {
+		lh := strings.ToLower(strings.Trim(h, "[]"))
+		if lh == "localhost" {
+			return true
+		}
+		if ip := net.ParseIP(lh); ip != nil {
+			return ip.IsLoopback()
+		}
+	}
+	return false
+}
+
+func hasOnlyLoopbackEntries(allow string) bool {
+	seen := false
+	for _, entry := range strings.Split(allow, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		seen = true
+		if !isLoopbackAllowEntry(entry) {
+			return false
+		}
+	}
+	return seen
+}
+
+func isDestinationBlocked(host, port string, ip net.IP) bool {
+	if isHardBlockedIP(ip) {
+		return true
+	}
+	if ip.IsLoopback() {
+		allow := loopbackAllowlistEnv()
+		if allow == "" {
+			return true
+		}
+		return !matchesAllowlistEntry(allow, host, port, ip)
+	}
+	if isPrivateIP(ip) {
+		return true
+	}
+	return !lanAllowed(host, port, ip)
+}
+
 func urlPort(u *url.URL) string {
 	if port := u.Port(); port != "" {
 		return port
@@ -92,22 +199,10 @@ func lanAllowed(host, port string, ip net.IP) bool {
 		return true
 	}
 	allow := strings.TrimSpace(os.Getenv("NOFX_LAN_ALLOWLIST"))
-	if allow == "" {
+	if allow == "" || hasOnlyLoopbackEntries(allow) {
 		return net.ParseIP(host) != nil
 	}
-	for _, entry := range strings.Split(allow, ",") {
-		entry = strings.TrimSpace(entry)
-		if _, block, err := net.ParseCIDR(entry); err == nil && block.Contains(ip) {
-			return true
-		}
-		if allowedIP := net.ParseIP(entry); allowedIP != nil && allowedIP.Equal(ip) {
-			return true
-		}
-		if h, p, err := net.SplitHostPort(entry); err == nil && strings.EqualFold(h, host) && p == port {
-			return true
-		}
-	}
-	return false
+	return matchesAllowlistEntry(allow, host, port, ip)
 }
 
 // lookupIPAddr is swappable in tests.
@@ -166,19 +261,23 @@ func ValidateURL(rawURL string) error {
 		return &SSRFError{URL: rawURL, Reason: "empty hostname"}
 	}
 
-	// Block localhost and common internal hostnames
+	// Block common metadata/unspecified hosts unconditionally, and block loopback
+	// hostnames unless an explicit NOFX_LAN_ALLOWLIST opt-in is configured.
 	lowerHost := strings.ToLower(host)
-	blockedHosts := []string{
-		"localhost",
-		"127.0.0.1",
-		"::1",
+	alwaysBlockedHosts := []string{
 		"0.0.0.0",
 		"metadata.google.internal",
 		"metadata.google",
 		"instance-data",
 	}
-	for _, blocked := range blockedHosts {
+	for _, blocked := range alwaysBlockedHosts {
 		if lowerHost == blocked {
+			return &SSRFError{URL: rawURL, Reason: fmt.Sprintf("blocked hostname: %s", host)}
+		}
+	}
+	loopbackHosts := []string{"localhost", "127.0.0.1", "::1"}
+	for _, lb := range loopbackHosts {
+		if lowerHost == lb && loopbackAllowlistEnv() == "" {
 			return &SSRFError{URL: rawURL, Reason: fmt.Sprintf("blocked hostname: %s", host)}
 		}
 	}
@@ -200,7 +299,7 @@ func ValidateURL(rawURL string) error {
 		// If DNS resolution fails, we still need to check if it's an IP address directly
 		ip := net.ParseIP(host)
 		if ip != nil {
-			if isPrivateIP(ip) || !lanAllowed(host, urlPort(parsedURL), ip) {
+			if isDestinationBlocked(host, urlPort(parsedURL), ip) {
 				return &SSRFError{URL: rawURL, Reason: "resolves to private IP address"}
 			}
 			return nil // It's a valid public IP
@@ -226,7 +325,7 @@ func ValidateURL(rawURL string) error {
 
 	// Check all resolved IPs
 	for _, ipAddr := range ips {
-		if isPrivateIP(ipAddr.IP) || !lanAllowed(host, urlPort(parsedURL), ipAddr.IP) {
+		if isDestinationBlocked(host, urlPort(parsedURL), ipAddr.IP) {
 			return &SSRFError{URL: rawURL, Reason: fmt.Sprintf("resolves to private IP: %s", ipAddr.IP)}
 		}
 	}
@@ -253,8 +352,12 @@ func SafeHTTPClient(timeout time.Duration) *http.Client {
 			if err := ValidateURL(req.URL.String()); err != nil {
 				return nil, err
 			}
-			// Bypass external proxy for direct LAN private IP targets
-			if ip := net.ParseIP(req.URL.Hostname()); ip != nil && ip.IsPrivate() {
+			// Bypass external proxy for direct LAN private IP or allowlisted loopback targets
+			host := req.URL.Hostname()
+			if ip := net.ParseIP(host); ip != nil && (ip.IsPrivate() || ip.IsLoopback()) {
+				return nil, nil
+			}
+			if strings.EqualFold(host, "localhost") {
 				return nil, nil
 			}
 			return http.ProxyFromEnvironment(req)
@@ -282,7 +385,7 @@ func SafeHTTPClient(timeout time.Duration) *http.Client {
 					return nil, splitErr
 				}
 				for _, ip := range ips {
-					if isPrivateIP(ip.IP) || !lanAllowed(host, port, ip.IP) {
+					if isDestinationBlocked(host, port, ip.IP) {
 						return nil, fmt.Errorf("SSRF protection: private IP %s", ip.IP)
 					}
 				}
@@ -314,10 +417,10 @@ func SafeHTTPClient(timeout time.Duration) *http.Client {
 				return fmt.Errorf("too many redirects")
 			}
 
-			// A public-origin chain may never acquire access to a LAN destination.
+			// A public-origin chain may never acquire access to a LAN or loopback destination.
 			if len(via) > 0 {
 				originIP := net.ParseIP(via[0].URL.Hostname())
-				if originIP == nil || !originIP.IsPrivate() {
+				if originIP == nil || (!originIP.IsPrivate() && !originIP.IsLoopback()) {
 					host := req.URL.Hostname()
 					ips := []net.IPAddr{}
 					if ip := net.ParseIP(host); ip != nil {
@@ -330,7 +433,7 @@ func SafeHTTPClient(timeout time.Duration) *http.Client {
 						}
 					}
 					for _, ip := range ips {
-						if ip.IP.IsPrivate() {
+						if ip.IP.IsPrivate() || ip.IP.IsLoopback() {
 							return fmt.Errorf("SSRF protection: public redirect to LAN blocked")
 						}
 					}

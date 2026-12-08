@@ -45,6 +45,26 @@ type fundsParamError string
 
 func (e fundsParamError) Error() string { return string(e) }
 
+func latestSnapshotTime(snaps []fundsledger.Snapshot) (time.Time, bool) {
+	if len(snaps) == 0 {
+		return time.Time{}, false
+	}
+	latest := snaps[0].Time
+	for _, s := range snaps[1:] {
+		if s.Time.After(latest) {
+			latest = s.Time
+		}
+	}
+	return latest, true
+}
+
+type walletRepresentative struct {
+	inputIdx int
+	traderID string
+	lastSnap time.Time
+	hasSnap  bool
+}
+
 func (s *Server) handleFundsOverview(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if userID == "" {
@@ -63,7 +83,7 @@ func (s *Server) handleFundsOverview(c *gin.Context) {
 	}
 	inputs := []fundsledger.AccountInput{}
 	exchangeIDs := []string{}
-	grouped := map[string]fundsSyncAccount{}
+	reps := map[string]map[string]walletRepresentative{}
 	for _, t := range traders {
 		in, exchangeID, err := s.store.FundsAccount(userID, t.ID, o.Now)
 		if err != nil {
@@ -72,6 +92,7 @@ func (s *Server) handleFundsOverview(c *gin.Context) {
 		if in.Kind == fundsledger.Paper && !o.IncludePaper {
 			continue
 		}
+		idx := len(inputs)
 		inputs = append(inputs, in)
 		exchangeIDs = append(exchangeIDs, exchangeID)
 		if in.Kind == fundsledger.Paper {
@@ -83,18 +104,39 @@ func (s *Server) handleFundsOverview(c *gin.Context) {
 		if err != nil || kind == fundsledger.Paper || exchangeID == "" {
 			continue
 		}
-		group := grouped[exchangeID]
-		if group.traders == nil {
-			group = fundsSyncAccount{exchangeID: exchangeID, traders: map[string]string{}}
+		byKind := reps[exchangeID]
+		if byKind == nil {
+			byKind = map[string]walletRepresentative{}
+			reps[exchangeID] = byKind
 		}
-		if group.traders[kind] == "" {
-			group.traders[kind] = t.ID
+		lastSnap, hasSnap := latestSnapshotTime(in.Snapshots)
+		cur, exists := byKind[kind]
+		if !exists || (!cur.hasSnap && hasSnap) || (hasSnap && cur.hasSnap && lastSnap.After(cur.lastSnap)) {
+			byKind[kind] = walletRepresentative{
+				inputIdx: idx,
+				traderID: t.ID,
+				lastSnap: lastSnap,
+				hasSnap:  hasSnap,
+			}
 		}
-		grouped[exchangeID] = group
+	}
+	grouped := map[string]fundsSyncAccount{}
+	for id, byKind := range reps {
+		group := fundsSyncAccount{
+			exchangeID: id,
+			traders:    map[string]string{},
+			stale:      map[string]bool{},
+		}
+		for kind, rep := range byKind {
+			group.traders[kind] = rep.traderID
+			group.stale[kind] = rep.hasSnap && o.Now.Sub(rep.lastSnap) > fundsStaleSnapshotAge
+		}
+		grouped[id] = group
 	}
 	warnings := map[string]map[string][]string{}
+	balances := map[string]map[string]*fundsledger.Snapshot{}
 	for id, group := range grouped {
-		warnings[id] = s.syncFunds(c.Request.Context(), userID, group, o.Now)
+		warnings[id], balances[id] = s.syncFunds(c.Request.Context(), userID, group, o.Now)
 	}
 	for i := range inputs {
 		in := &inputs[i]
@@ -103,6 +145,11 @@ func (s *Server) handleFundsOverview(c *gin.Context) {
 			continue
 		}
 		in.Warnings = append(in.Warnings, warnings[id][in.Kind]...)
+		if rep, ok := reps[id][in.Kind]; ok && rep.inputIdx == i {
+			if liveSnap := balances[id][in.Kind]; liveSnap != nil && liveSnap.Time.After(rep.lastSnap) {
+				in.Snapshots = append(in.Snapshots, *liveSnap)
+			}
+		}
 		// Include records fetched by this request; DB reads remain wallet-scoped.
 		income, err := s.store.AccountIncome().ListForKind(id, in.Kind, 0, o.Now.UnixMilli())
 		if err == nil {

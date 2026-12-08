@@ -361,6 +361,49 @@ func TestSetMarginModeFailsClosedWhenExchangeStateDisagrees(t *testing.T) {
 	}
 }
 
+func TestSetMarginModeOpenOrders4067VerifiesActualMode(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		exchangeMargin string
+		wantErr        bool
+	}{
+		{name: "already cross margin with open orders succeeds after verification", exchangeMargin: "CROSSED", wantErr: false},
+		{name: "still isolated margin with open orders fails closed", exchangeMargin: "ISOLATED", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newMemoryHTTPServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/fapi/v1/positionSide/dual":
+					_ = json.NewEncoder(w).Encode(map[string]bool{"dualSidePosition": true})
+				case "/fapi/v1/marginType":
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]interface{}{
+						"code": -4067,
+						"msg":  "Position side cannot be changed if there exists open orders.",
+					})
+				case "/fapi/v1/symbolConfig":
+					_ = json.NewEncoder(w).Encode([]map[string]string{{"symbol": "BNBUSDT", "marginType": tc.exchangeMargin}})
+				default:
+					http.Error(w, "unexpected endpoint", http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			client := futures.NewClient("key", "secret")
+			client.BaseURL = server.URL
+			client.HTTPClient = server.Client()
+			trader := &FuturesTrader{client: client}
+			err := trader.SetMarginMode("BNBUSDT", true)
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error when exchange stays %s", tc.exchangeMargin)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("expected verification to pass when exchange is already %s, got: %v", tc.exchangeMargin, err)
+			}
+		})
+	}
+}
+
 // ============================================================
 // 3. Binance Futures specific unit tests
 // ============================================================

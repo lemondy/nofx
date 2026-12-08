@@ -50,6 +50,7 @@ type Amounts struct {
 	Fees              float64 `json:"fees"`
 	Funding           float64 `json:"funding"`
 	OtherIncome       float64 `json:"other_income"`
+	PreSnapshotPnL    float64 `json:"pre_snapshot_pnl"`
 	Unexplained       float64 `json:"unexplained"`
 	AdjustedPnL       float64 `json:"adjusted_pnl"`
 	AdjustedReturnPct float64 `json:"adjusted_return_pct"`

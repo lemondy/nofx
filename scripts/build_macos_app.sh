@@ -232,5 +232,12 @@ if command -v codesign >/dev/null 2>&1; then
     codesign --force --deep --sign - "${OUT_APP}" >/dev/null 2>&1 || true
 fi
 
+# 5. Bump bundle mtime and refresh LaunchServices so macOS Finder/Dock picks up updated AppIcon.icns
+touch "${CONTENTS_DIR}" "${OUT_APP}"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "${LSREGISTER}" ]; then
+    "${LSREGISTER}" -f "${OUT_APP}" >/dev/null 2>&1 || true
+fi
+
 echo "✅ Built macOS desktop app: ${OUT_APP}"
 echo "   Launch via Finder double-click or: open \"${OUT_APP}\""
