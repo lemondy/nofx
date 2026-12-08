@@ -42,10 +42,17 @@ def _make_tiered_panels(
     seed: int = 42,
 ) -> Panels:
     rng = np.random.default_rng(seed)
-    index = pd.date_range('2025-01-01', periods=rows, freq='B' if market == 'us' else 'D')
+    index = pd.date_range('2025-01-01', periods=rows, freq='B' if market in ('us', 'hk') else 'D')
     mega_names = mega_names if mega_names is not None else [f'MEGA{i:02}' for i in range(20)]
     mid_names = mid_names if mid_names is not None else [f'MID{i:02}' for i in range(20)]
-    etf_names = etf_names if etf_names is not None else (['SPY', 'SMH'] if market == 'us' else [])
+    if etf_names is not None:
+        etf_names = etf_names
+    elif market == 'us':
+        etf_names = ['SPY', 'SMH']
+    elif market == 'hk':
+        etf_names = ['2800.HK', '2828.HK']
+    else:
+        etf_names = []
     columns = mega_names + mid_names + etf_names
     n_cols = len(columns)
 
@@ -82,8 +89,8 @@ def _make_tiered_panels(
     return Panels(
         fields,
         mask,
-        bench.copy() if market == 'us' else None,
-        bench.copy() if market == 'us' else None,
+        bench.copy() if market in ('us', 'hk') else None,
+        bench.copy() if market in ('us', 'hk') else None,
         {'market': market},
     )
 
@@ -519,6 +526,14 @@ class ConsumptionLayerTierTests(unittest.TestCase):
         self.assertEqual(h3['extended']['count'], 0)
         self.assertEqual(h3['by_tier']['mega_large']['count'], 15)
         self.assertEqual(h3['by_tier']['mid_small']['count'], 15)
+
+    def test_hk_tier_classification_marks_hk_etfs(self):
+        panels = _make_tiered_panels(market='hk', rows=40, mega_names=['0700.HK'], mid_names=['0100.HK'], etf_names=['2800.HK', '3033.HK'])
+        labels = tiers.classify_tier_frame(panels, 'hk').iloc[-1]
+        self.assertEqual(labels['0700.HK'], 'mega_large')
+        self.assertEqual(labels['0100.HK'], 'mid_small')
+        self.assertEqual(labels['2800.HK'], 'etf')
+        self.assertEqual(labels['3033.HK'], 'etf')
 
 
 class EvaluateFrozenGuardTest(unittest.TestCase):

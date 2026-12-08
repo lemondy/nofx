@@ -171,6 +171,65 @@ class TestEnsembleICDedupAndDSRGate(unittest.TestCase):
         self.assertIn("3", ens_gated["dsr_rejected"])
         self.assertEqual(ens_gated["dsr_rejected"]["3"]["dsr"]["status"], "OVERFIT_WARNING")
 
+        # 4) FM_DSR_WARN=1 (with FM_DSR_GATE=0): attaches DSR diagnostic & warns without dropping horizon
+        with patch.dict(os.environ, {options.IC_DEDUP: "1", options.DSR_GATE: "0", options.DSR_WARN: "1"}, clear=False):
+            ens_warn = ensemble.build_ensemble(
+                "crypto", accepted, panels, targets, splits, cfg,
+                values_cache=values_cache, all_factors=all_factors, horizons_meta=hmeta,
+            )
+        self.assertIsNotNone(ens_warn["horizons"]["3"])
+        self.assertNotIn("dsr_rejected", ens_warn)
+        self.assertEqual(ens_warn["horizons"]["3"]["dsr"]["status"], "OVERFIT_WARNING")
+        self.assertTrue(ens_warn["horizons"]["3"]["dsr_warning"])
+        self.assertEqual(ens_warn["horizons"]["3"]["factor_ids"], ["f1"])
+
+    def test_pure_train_end_ym_excludes_partial_train_val_boundary_month(self):
+        self.assertEqual(ensemble._pure_train_end_ym("2025-06-01"), "2025-05")
+        self.assertEqual(ensemble._pure_train_end_ym("2025-06-03"), "2025-05")
+        self.assertEqual(ensemble._pure_train_end_ym("2025-05-31"), "2025-05")
+        self.assertEqual(ensemble._pure_train_end_ym("2024-02-29"), "2024-02")
+        self.assertIsNone(ensemble._pure_train_end_ym(None))
+
+        # Construct factors where train ends 2023-06-10 (partial month mixed with val):
+        # 2022-01..2023-05 are orthogonal (17 months), while 2023-06..2023-12 are huge val clones.
+        from types import SimpleNamespace
+        dates = pd.date_range("2022-01-01", periods=730, freq="D")
+        rng = np.random.default_rng(11)
+        syms = [f"C{i}" for i in range(15)]
+        close = pd.DataFrame(100.0 * np.exp(np.cumsum(rng.normal(0.0, 0.02, (730, 15)), axis=0)), index=dates, columns=syms)
+        mask = pd.DataFrame(True, index=dates, columns=syms)
+        panels = SimpleNamespace(fields={"open": close, "close": close}, mask=mask, windows=None, benchmark_open=None)
+        cfg = dict(MARKETS["crypto"], horizons=[3], min_names=6)
+        train_mask = pd.Series(dates <= pd.Timestamp("2023-06-10"), index=dates)
+        val_mask = pd.Series((dates >= pd.Timestamp("2023-06-14")) & (dates <= pd.Timestamp("2023-12-31")), index=dates)
+        splits = {3: {"train": train_mask, "val": val_mask, "holdout": pd.Series(False, index=dates),
+                      "ranges": {"train": ("2022-01-01", "2023-06-10"), "val": ("2023-06-14", "2023-12-31")}}}
+        targets = {3: forward_target(panels, 3)}
+        a_tr = rng.normal(0.0, 0.05, 17)
+        b_tr = rng.normal(0.0, 0.05, 17)
+        b_tr = b_tr - (np.dot(b_tr, a_tr) / np.dot(a_tr, a_tr)) * a_tr
+        boundary_and_val = rng.normal(0.0, 0.8, 7)  # 2023-06 (mixed!) .. 2023-12
+        v1 = pd.DataFrame(rng.normal(0, 1, (730, 15)), index=dates, columns=syms)
+        v2 = pd.DataFrame(rng.normal(0, 1, (730, 15)), index=dates, columns=syms)
+        accepted = [
+            {"id": "f1", "expr": "close", "horizon": 3, "status": "accepted", "direction": 1,
+             "train": {"t": 5.0}, "val": {"ls_sharpe": 0.1},
+             "ic_monthly": _synth_ic_months(np.concatenate([a_tr, boundary_and_val]).tolist())},
+            {"id": "f2", "expr": "close", "horizon": 3, "status": "accepted", "direction": 1,
+             "train": {"t": 4.8}, "val": {"ls_sharpe": 0.2},
+             "ic_monthly": _synth_ic_months(np.concatenate([b_tr, boundary_and_val]).tolist())},
+        ]
+        with patch.dict(os.environ, {options.IC_DEDUP: "1", options.DSR_GATE: "0", options.DSR_WARN: "0"}, clear=False):
+            ens = ensemble.build_ensemble("crypto", accepted, panels, targets, splits, cfg, values_cache={"f1": v1, "f2": v2})
+        self.assertEqual(ens["horizons"]["3"]["factor_ids"], ["f1", "f2"])
+
+    def test_run_nightly_defaults_ic_dedup_and_nonblocking_dsr_warn(self):
+        from pathlib import Path
+        text = Path(ensemble.__file__).with_name("run_nightly.sh").read_text(encoding="utf-8")
+        self.assertIn("FM_IC_DEDUP=${FM_IC_DEDUP:-1}", text)
+        self.assertIn("FM_DSR_WARN=${FM_DSR_WARN:-1}", text)
+        self.assertNotIn("FM_DSR_GATE=1", text)
+
 
 if __name__ == "__main__":
     unittest.main()

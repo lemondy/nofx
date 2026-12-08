@@ -47,6 +47,29 @@ def family(expr):
     return 'other'
 
 
+def _is_degenerate_ast(node) -> bool:
+    """Reject self-canceling ops ($open-$open, $close/$close) and extreme power blowups."""
+    for cur in ast.walk(node):
+        if isinstance(cur, ast.BinOp) and isinstance(cur.op, (ast.Sub, ast.Div, ast.Mod)):
+            if ast.dump(cur.left) == ast.dump(cur.right):
+                return True
+        if isinstance(cur, ast.Compare) and len(cur.comparators) == 1:
+            if ast.dump(cur.left) == ast.dump(cur.comparators[0]):
+                return True
+        if isinstance(cur, ast.BinOp) and isinstance(cur.op, ast.Pow):
+            if isinstance(cur.left, ast.BinOp) and isinstance(cur.left.op, ast.Pow):
+                return True
+            if isinstance(cur.right, ast.Constant) and isinstance(cur.right.value, (int, float)):
+                if abs(float(cur.right.value)) > 3.0:
+                    return True
+            elif isinstance(cur.right, ast.UnaryOp) and isinstance(cur.right.op, ast.USub):
+                operand = cur.right.operand
+                if (isinstance(operand, ast.Constant) and isinstance(operand.value, (int, float))
+                        and float(operand.value) > 3.0):
+                    return True
+    return False
+
+
 def mutate(expr, rng, pool) -> list[str]:
     """Make validated local AST edits, wrappers, and pool combinations."""
     original = canonical(expr)
@@ -56,6 +79,8 @@ def mutate(expr, rng, pool) -> list[str]:
     groups = (('Mean', 'EMA', 'WMA', 'Median'), ('Std', 'Mad'), ('Max', 'Min'),
               ('Corr', 'Cov'), ('Skew', 'Kurt'))
     def emit():
+        if _is_degenerate_ast(tree):
+            return
         variants.append(re.sub(r'\bFM_([a-z]+)\b', r'$\1', ast.unparse(tree)))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -93,8 +118,11 @@ def mutate(expr, rng, pool) -> list[str]:
     valid, seen = [], {original}
     for variant in variants:
         try:
+            v_tree = ast.parse(re.sub(r'\$([a-z]+)', r'FM_\1', variant), mode='eval')
+            if _is_degenerate_ast(v_tree):
+                continue
             key = canonical(variant)
-        except ValueError:
+        except (ValueError, SyntaxError):
             continue
         if key not in seen:
             valid.append(key)
@@ -119,12 +147,41 @@ def _resolve_repo_root(workdir):
     return module_root
 
 
-def _build_model_command(repo_root, prompt_path, out_path):
+def resolve_llm_config(root=ROOT) -> dict:
+    """Resolve factor mining LLM settings: explicit env vars override persisted llm_config.json."""
+    cfg = {'enabled': True, 'provider': 'openai', 'model_id': ''}
+    path = Path(root) / 'llm_config.json'
+    if path.is_file():
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(raw, dict):
+                if isinstance(raw.get('enabled'), bool):
+                    cfg['enabled'] = raw['enabled']
+                if isinstance(raw.get('provider'), str) and raw['provider'].strip():
+                    cfg['provider'] = raw['provider'].strip()
+                if isinstance(raw.get('model_id'), str):
+                    cfg['model_id'] = raw['model_id'].strip()
+        except (OSError, ValueError):
+            pass
+    env_provider = os.environ.get('FM_LLM_PROVIDER', '').strip()
+    env_model_id = (os.environ.get('FM_LLM_MODEL_ID') or '').strip()
+    if env_provider:
+        cfg['enabled'] = True
+        cfg['provider'] = env_provider
+        cfg['model_id'] = ''
+    if env_model_id:
+        cfg['enabled'] = True
+        cfg['model_id'] = env_model_id
+    return cfg
+
+
+def _build_model_command(repo_root, prompt_path, out_path, *, root=ROOT):
     """Build cmd/fmprompt invocation targeting the configured system AI provider."""
     prompt_abs = str(Path(prompt_path).resolve())
     out_abs = str(Path(out_path).resolve())
     db_path = os.environ.get('NOFX_DB') or str(repo_root / 'data' / 'data.db')
-    provider = os.environ.get('FM_LLM_PROVIDER') or 'openai'
+    resolved = resolve_llm_config(root)
+    provider = resolved['provider'] or 'openai'
     timeout = os.environ.get('FM_LLM_TIMEOUT') or '12m'
     fmprompt_bin = os.environ.get('FM_PROMPT_BIN')
     if fmprompt_bin:
@@ -134,9 +191,8 @@ def _build_model_command(repo_root, prompt_path, out_path):
         cmd = [go_bin, 'run', './cmd/fmprompt']
     cmd.extend(['--db', db_path, '--provider', provider,
                 '--prompt', prompt_abs, '--out', out_abs, '--timeout', timeout])
-    model_id = os.environ.get('FM_LLM_MODEL_ID')
-    if model_id:
-        cmd.extend(['--model-id', model_id])
+    if resolved['model_id']:
+        cmd.extend(['--model-id', resolved['model_id']])
     user_id = os.environ.get('FM_LLM_USER_ID')
     if user_id:
         cmd.extend(['--user-id', user_id])
@@ -145,8 +201,15 @@ def _build_model_command(repo_root, prompt_path, out_path):
 
 def model_call(workdir, prompt_path, out_path):
     out_path = Path(out_path)
-    repo_root = _resolve_repo_root(workdir)
-    command = _build_model_command(repo_root, prompt_path, out_path)
+    workdir_p = Path(workdir).resolve()
+    repo_root = _resolve_repo_root(workdir_p)
+    # Infer factor mining root from <root>/llm_work/<run_id>[/batchK] when present.
+    cfg_root = ROOT
+    for candidate_dir in workdir_p.parents:
+        if candidate_dir.name == 'llm_work':
+            cfg_root = candidate_dir.parent
+            break
+    command = _build_model_command(repo_root, prompt_path, out_path, root=cfg_root)
     process = subprocess.Popen(command, cwd=str(repo_root), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True)
     captured = b''
@@ -172,11 +235,15 @@ def llm_propose(market, pool_text, failed_text, n, runner, workdir, avoid_text='
     workdir = Path(workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     prompt_path, out_path = workdir / 'prompt.md', workdir / 'out.md'
-    description = ('虚拟币日线，点时刻成交额前60，持有1/3/7日。' if market == 'crypto'
-                   else '美股日线，SPY基准，持有5/10/20个交易日。')
+    if market == 'crypto':
+        description = '虚拟币日线，点时刻成交额前60，持有1/3/7日。'
+    elif market == 'hk':
+        description = '港股日线，2800.HK（盈富基金）基准，持有5/10/20个交易日。'
+    else:
+        description = '美股日线，SPY基准，持有5/10/20个交易日。'
     if tier == 'mid_small':
         tier_hint = '当前处于中小盘/次主流流动性分层：可探索量价流动性冲击与短中期均值反转，但需对极端波动与成交额异常进行惩罚。\n'
-    elif market == 'us' or tier == 'mega_large':
+    elif market in ('us', 'hk') or tier == 'mega_large':
         tier_hint = '当前处于高效率大盘/超大盘分层：优先低换手顺势动量、量价确认与结构趋势特征；禁止堆砌复杂非线性嵌套或短周期均值反转抄底结构。\n'
     else:
         tier_hint = ''
@@ -558,7 +625,8 @@ class Miner:
                 return outcomes
 
             evaluate_batch(seed_batch)
-            if use_llm and n_llm > 0 and not out_of_time():
+            llm_cfg = resolve_llm_config(self.root)
+            if use_llm and n_llm > 0 and (runner is not None or llm_cfg.get('enabled', True)) and not out_of_time():
                 stage('llm')
                 top = sorted(factors.values(), key=lambda f: (-f['train']['t'], f['id']))
                 if diverse_parents:

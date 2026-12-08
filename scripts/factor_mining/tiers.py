@@ -11,10 +11,15 @@ if TYPE_CHECKING:
 
 VALID_TIERS = ('all', 'mega_large', 'mid_small')
 US_MEGA_LARGE_ADV20 = 500_000_000.0
+HK_MEGA_LARGE_ADV20 = 500_000_000.0
 CRYPTO_MEGA_LARGE_ADV20 = 100_000_000.0
 US_ETFS = frozenset({
     'SPY', 'QQQ', 'TQQQ', 'SQQQ', 'SOXL', 'SOXS', 'UVXY',
     'SMH', 'EWY', 'KORU', 'MUU', 'DRAM',
+})
+HK_ETFS = frozenset({
+    '2800.HK', '2828.HK', '3033.HK', '7200.HK', '7500.HK',
+    '7226.HK', '7552.HK', '7709.HK', '7747.HK',
 })
 
 
@@ -27,9 +32,11 @@ def validate_tier(tier: str) -> str:
 def default_threshold(market: str) -> float:
     if market == 'us':
         return US_MEGA_LARGE_ADV20
+    if market == 'hk':
+        return HK_MEGA_LARGE_ADV20
     if market == 'crypto':
         return CRYPTO_MEGA_LARGE_ADV20
-    raise ValueError(f'market must be us or crypto, got {market!r}')
+    raise ValueError(f'market must be us, hk or crypto, got {market!r}')
 
 
 def compute_adv20(panels: Panels) -> pd.DataFrame:
@@ -53,8 +60,9 @@ def classify_tier_frame(
     is_mega = adv20.ge(thr).fillna(False).to_numpy()
     m_arr = mask.to_numpy(dtype=bool)
     labels = np.where(m_arr, np.where(is_mega, 'mega_large', 'mid_small'), '')
-    if market == 'us':
-        etf_cols = np.asarray([str(col) in US_ETFS for col in mask.columns], dtype=bool)[None, :]
+    if market in ('us', 'hk'):
+        etfs = US_ETFS if market == 'us' else HK_ETFS
+        etf_cols = np.asarray([str(col) in etfs for col in mask.columns], dtype=bool)[None, :]
         labels = np.where(m_arr & etf_cols, 'etf', labels)
     return pd.DataFrame(labels, index=mask.index, columns=mask.columns, dtype=object)
 

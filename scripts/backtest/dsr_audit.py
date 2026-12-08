@@ -1,6 +1,6 @@
 """Deflated Sharpe Ratio & Effective Independent Trials Audit (Bailey & Lopez de Prado 2014).
 
-Reads ``data/factor_mining/{crypto,us}`` and ``data/evolution/ledger.jsonl``,
+Reads ``data/factor_mining/{crypto,us,hk}`` and ``data/evolution/ledger.jsonl``,
 audits ``scripts/backtest/quantjourney.py:deflated_sharpe``, and replays live
 ``fq_crypto`` h=3 (7-factor) and h=7 (f_8dd9bbca) portfolios on NAS MariaDB
 crypto K-lines via ``scripts/backtest/nt_engine.py`` (NautilusTrader + QuantStats).
@@ -382,7 +382,7 @@ def format_markdown_report(audit: dict[str, Any]) -> str:
         "| 市场 | `h` | 真实总试次 `M` (留存样本) | 平均月度 IC 相关 `ρ̂` | 有效独立试次 `N_eff` | 验证期 `SR_val` 均值 | Ensemble 年化 SR | `DSR(N_eff)` | 门控状态 |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
-    for mkey in ("crypto_zoo", "us_zoo"):
+    for mkey in ("crypto_zoo", "us_zoo", "hk_zoo"):
         zdoc = audit.get(mkey) or {}
         if zdoc.get("missing"):
             continue
@@ -428,6 +428,7 @@ def run_audit(include_nt_replay: bool = True, *, root: Path | None = None) -> di
     parity = audit_quantjourney_parity()
     crypto_zoo = _audit_zoo("crypto", ppy=365, root=fm_root)
     us_zoo = _audit_zoo("us", ppy=252, root=fm_root)
+    hk_zoo = _audit_zoo("hk", ppy=252, root=fm_root)
 
     ledger_path = REPO / "data/evolution/ledger.jsonl"
     ledger_hurdles = {}
@@ -455,6 +456,7 @@ def run_audit(include_nt_replay: bool = True, *, root: Path | None = None) -> di
         "quantjourney_parity": parity,
         "crypto_zoo": crypto_zoo,
         "us_zoo": us_zoo,
+        "hk_zoo": hk_zoo,
         "ledger_hurdles": ledger_hurdles,
     }
     if include_nt_replay:

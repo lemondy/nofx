@@ -13,7 +13,7 @@ SIGNAL_SEED = {'expr': SIGNAL_EXPR, 'family': 'momentum', 'name': 'PLANTED'}
 
 def planted(rows=650, columns=25, seed=17, market='crypto'):
     rng = np.random.default_rng(seed)
-    index = pd.date_range('2020-01-01', periods=rows, freq='B' if market == 'us' else 'D')
+    index = pd.date_range('2020-01-01', periods=rows, freq='B' if market in ('us', 'hk') else 'D')
     signal = rng.normal(size=(rows, columns))
     # Decision t's close/open encodes a known predictor of open[t+2]/open[t+1].
     increments = rng.normal(0, .002, (rows, columns))
@@ -28,8 +28,8 @@ def planted(rows=650, columns=25, seed=17, market='crypto'):
                                  (opens, high, low, close, volume, close))}
     mask = pd.DataFrame(True, index=index, columns=fields['close'].columns)
     benchmark = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, .001, rows))), index=index)
-    return Panels(fields, mask, benchmark.copy() if market == 'us' else None,
-                  benchmark.copy() if market == 'us' else None, {'market': market})
+    return Panels(fields, mask, benchmark.copy() if market in ('us', 'hk') else None,
+                  benchmark.copy() if market in ('us', 'hk') else None, {'market': market})
 
 
 def write_market(root, market='crypto', rows=650, columns=25, seed=17):
@@ -40,8 +40,9 @@ def write_market(root, market='crypto', rows=650, columns=25, seed=17):
         data = [[d.strftime('%Y-%m-%d'), *(float(panels.fields[f].at[d, symbol])
                     for f in ('open', 'high', 'low', 'close', 'volume', 'vwap'))] for d in panels.mask.index]
         (base / f'{symbol}.json').write_text(json.dumps(data), encoding='utf-8')
-    if market == 'us':
+    if market in ('us', 'hk'):
+        bench_name = 'SPY' if market == 'us' else '2800.HK'
         data = [[d.strftime('%Y-%m-%d'), p, p * 1.01, p * .99, p, 1e6, p]
                 for d, p in panels.benchmark_open.items()]
-        (base / 'SPY.json').write_text(json.dumps(data), encoding='utf-8')
+        (base / f'{bench_name}.json').write_text(json.dumps(data), encoding='utf-8')
     return panels

@@ -118,7 +118,7 @@ def seed_factors(market: str | None = None) -> list[dict]:
         ("PREM_FUND7", "other", "Mean($premium,7)-Mean($funding,7)"),
     ]:
         add(name, family, expr)
-    if market == 'us':
+    if market is not None and market != 'crypto':
         # Alt fields ($funding/$premium) exist for crypto only; skip their seeds elsewhere
         # instead of counting them as invalid every night.
         factors = [f for f in factors if '$funding' not in f['expr'] and '$premium' not in f['expr']]

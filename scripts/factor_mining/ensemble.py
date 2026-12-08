@@ -1,6 +1,7 @@
 """Equal-weight, direction-adjusted cross-sectional z-score ensembles."""
 import math
 from statistics import NormalDist
+import sys
 
 import numpy as np
 import pandas as pd
@@ -15,6 +16,16 @@ DEFAULT_IC_DEDUP_MIN_OVERLAP = 12
 DEFAULT_DSR_MIN_PROB = 0.95
 _EULER_GAMMA = 0.5772156649015329
 _NORM = NormalDist()
+
+
+def _pure_train_end_ym(train_end):
+    """Return the last YYYY-MM strictly contained inside train (exclude partial train|val months)."""
+    if not train_end:
+        return None
+    ts = pd.Timestamp(str(train_end))
+    if not ts.is_month_end:
+        ts = ts.replace(day=1) - pd.Timedelta(1, unit='D')
+    return ts.strftime('%Y-%m')
 
 
 def _ic_monthly_map(factor, train_end_ym=None):
@@ -200,6 +211,7 @@ def build_ensemble(
     output = {'horizons': {}}
     ic_dedup_on = options.enabled(options.IC_DEDUP)
     dsr_gate_on = options.enabled(options.DSR_GATE)
+    dsr_warn_on = options.enabled(options.DSR_WARN)
     ppy = int(cfg.get('periods_per_year', 365 if market == 'crypto' else 252))
 
     for h in cfg['horizons']:
@@ -207,7 +219,7 @@ def build_ensemble(
         dedup_dropped = []
         if ic_dedup_on and base_candidates:
             train_range = ((splits.get(h) or {}).get('ranges') or {}).get('train') or (None, None)
-            train_end_ym = str(train_range[1])[:7] if train_range[1] else None
+            train_end_ym = _pure_train_end_ym(train_range[1])
             base_candidates, dedup_dropped = deduplicate_by_ic_corr(
                 base_candidates,
                 max_corr=float(cfg.get('ic_dedup_max_corr', DEFAULT_IC_DEDUP_MAX_CORR)),
@@ -243,7 +255,7 @@ def build_ensemble(
                 'dropped': dedup_dropped,
             }
 
-        if dsr_gate_on:
+        if dsr_gate_on or dsr_warn_on:
             pool_h = [f for f in (all_factors if all_factors is not None else accepted) if f.get('horizon') == h]
             h_meta = (horizons_meta or {}).get(str(h)) or {}
             m_trials = int(h_meta.get('trials') or len(pool_h) or 1)
@@ -257,8 +269,15 @@ def build_ensemble(
             )
             entry['dsr'] = dsr_info
             if not dsr_info['pass']:
-                output['horizons'][str(h)] = None
-                output.setdefault('dsr_rejected', {})[str(h)] = entry
-                continue
+                if dsr_gate_on:
+                    output['horizons'][str(h)] = None
+                    output.setdefault('dsr_rejected', {})[str(h)] = entry
+                    continue
+                entry['dsr_warning'] = True
+                print(
+                    f"[DSR_WARN] {market} h={h}: dsr={dsr_info['dsr']} < {dsr_info['min_dsr']} "
+                    f"(n_eff={dsr_info['n_eff']}, sr0={dsr_info['sr0']}, status={dsr_info['status']})",
+                    file=sys.stderr,
+                )
         output['horizons'][str(h)] = entry
     return output

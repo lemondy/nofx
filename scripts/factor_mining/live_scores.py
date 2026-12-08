@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import store, tiers
 from .config import MARKETS
-from .data_fetch import ROOT
+from .data_fetch import HK_TZ, ROOT, hk_cutoff_date
 from .ensemble import ensemble_scores, select_ensemble_factors
 from .expr import evaluate_expr
 from .panel import ALT_FIELD_MARKETS, FIELD_NAMES, Panels, _read_alt, _read_symbol
@@ -37,7 +37,11 @@ def export_live_scores(market, factors, panels, *, root=ROOT, values_cache=None,
     generated = (generated.tz_localize('UTC') if generated.tzinfo is None
                  else generated.tz_convert('UTC'))
     path = Path(root) / (output_market or market) / 'live_scores.json'
-    dates = panels.mask.index[pd.to_datetime(panels.mask.index, utc=True) < generated.normalize()]
+    if market == 'hk':
+        cutoff = hk_cutoff_date(int(generated.timestamp() * 1000))
+        dates = panels.mask.index[panels.mask.index < pd.Timestamp(cutoff)]
+    else:
+        dates = panels.mask.index[pd.to_datetime(panels.mask.index, utc=True) < generated.normalize()]
     if not len(dates):
         path.unlink(missing_ok=True)
         return None

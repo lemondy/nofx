@@ -34,9 +34,15 @@ US_VOLSCALE_FIELDS = ('k', 'sigma_hat', 'sigma_ref', 'sigma_observations', 'k_da
 
 
 def _rule(market):
-    if market not in ('crypto', 'us'):
-        raise ValueError('market must be crypto or us')
-    rule = dict(name='ls_invvol_protected_v1' if market == 'crypto' else 'mom_ls_invvol_v1',
+    if market not in ('crypto', 'us', 'hk'):
+        raise ValueError('market must be crypto, us or hk')
+    if market == 'crypto':
+        name = 'ls_invvol_protected_v1'
+    elif market == 'hk':
+        name = 'ls_invvol_v1'
+    else:
+        name = 'mom_ls_invvol_v1'
+    rule = dict(name=name,
                 quantile=0.2, long_gross=0.5, short_gross=0.5,
                 max_name_weight=0.1, vol_window=30, long_only=False)
     if market == 'crypto':
@@ -373,7 +379,7 @@ def build_targets(market, live_scores_doc=None, panels=None, *, horizon=None, no
             result.update(status='insufficient_universe', reason='empty_short_leg_after_exclusions')
             return result
     weights = _capped_invvol(vol.loc[longs], rule['long_gross'], rule['max_name_weight'])
-    if market == 'crypto':
+    if market in ('crypto', 'hk'):
         weights = pd.concat([weights, -_capped_invvol(vol.loc[shorts], rule['short_gross'],
                                                      rule['max_name_weight'])])
     result['weights'] = {key(s): round(float(w), 6) for s, w in weights.items() if round(float(w), 6)}
@@ -562,8 +568,8 @@ def _report(result):
 def summarize_target_tiers(result, root=ROOT, panels=None) -> dict:
     """Summarize target weights across mega_large, mid_small, etf, and unknown tiers causally."""
     market = result.get('market')
-    if market not in ('us', 'crypto'):
-        raise ValueError(f'market must be us or crypto, got {market!r}')
+    if market not in ('us', 'hk', 'crypto'):
+        raise ValueError(f'market must be us, hk or crypto, got {market!r}')
     as_of = result.get('as_of')
     as_of_str = str(pd.Timestamp(as_of).date()) if as_of is not None else None
     threshold = tiers.default_threshold(market)
@@ -596,7 +602,7 @@ def summarize_target_tiers(result, root=ROOT, panels=None) -> dict:
     for weight_key, raw_w in (result.get('weights') or {}).items():
         w = float(raw_w)
         sym = weight_key[:-5] if (market == 'us' and weight_key.endswith('BUSDT')) else weight_key
-        if market == 'us' and sym in tiers.US_ETFS:
+        if (market == 'us' and sym in tiers.US_ETFS) or (market == 'hk' and sym in tiers.HK_ETFS):
             tier_name = 'etf'
         else:
             adv_val = None
@@ -642,7 +648,7 @@ def _summary(doc):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--market', choices=('crypto', 'us'), default='crypto')
+    parser.add_argument('--market', choices=('crypto', 'us', 'hk'), default='crypto')
     parser.add_argument('--tier', choices=tiers.VALID_TIERS, default='all')
     parser.add_argument('--tier-summary', action='store_true')
     parser.add_argument('--rule', choices=('base', 'volscale'), default='base',

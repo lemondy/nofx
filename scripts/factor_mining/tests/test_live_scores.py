@@ -40,7 +40,7 @@ class LiveScoresTests(unittest.TestCase):
         panels = panels_for_scores()
         expected_hash = hashlib.sha256(Path(live_scores.__file__).with_name('evaluate.py').read_bytes()).hexdigest()
         local_now = NOW.astimezone(dt.timezone(dt.timedelta(hours=8)))
-        for market in ('crypto', 'us'):
+        for market in ('crypto', 'us', 'hk'):
             with self.subTest(market=market), tempfile.TemporaryDirectory() as root:
                 factors = [factor(h=live_scores.MARKETS[market]['horizons'][0])]
                 first = live_scores.export_live_scores(market, factors, panels, root=root, now=local_now)
@@ -68,6 +68,20 @@ class LiveScoresTests(unittest.TestCase):
                 self.assertEqual(generated.utcoffset(), dt.timedelta())
                 self.assertEqual(generated, now)
                 self.assertEqual(set(output['horizons']), {'1'})
+
+    def test_hk_as_of_uses_hkt_session_cutoff(self):
+        panels = panels_for_scores()
+        # 2026-10-19 18:30 UTC == 2026-10-20 02:30 HKT (nightly cron time):
+        # 2026-10-19 HKEX session already closed at 16:00 HKT, so 2026-10-19 is included.
+        nightly_now = dt.datetime(2026, 10, 19, 18, 30, tzinfo=dt.timezone.utc)
+        with tempfile.TemporaryDirectory() as root:
+            out_nightly = live_scores.export_live_scores('hk', [factor(h=5)], panels, root=root, now=nightly_now)
+            self.assertEqual(out_nightly['as_of'], '2026-10-19')
+        # 2026-10-20 08:30 UTC == 2026-10-20 16:30 HKT (after close): 2026-10-20 is included.
+        after_close = dt.datetime(2026, 10, 20, 8, 30, tzinfo=dt.timezone.utc)
+        with tempfile.TemporaryDirectory() as root:
+            out_after = live_scores.export_live_scores('hk', [factor(h=5)], panels, root=root, now=after_close)
+            self.assertEqual(out_after['as_of'], '2026-10-20')
 
     def test_direction_equal_weight_percentiles_and_inputs_unchanged(self):
         panels = panels_for_scores()
@@ -227,7 +241,7 @@ class LiveScoresTests(unittest.TestCase):
     def test_miner_exports_both_markets_without_changing_existing_artifacts_or_reloading(self):
         export = live_scores.export_live_scores
         with tempfile.TemporaryDirectory() as tmp:
-            for market in ('crypto', 'us'):
+            for market in ('crypto', 'us', 'hk'):
                 source = Path(tmp) / f'{market}_source'
                 write_market(source, market)
                 snapshots = []

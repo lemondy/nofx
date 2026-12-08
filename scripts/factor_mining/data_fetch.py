@@ -27,6 +27,7 @@ import datetime as dt
 import json
 import os
 import random
+import re
 import sys
 import time
 import urllib.error
@@ -44,8 +45,22 @@ RETRIES = 5               # attempts per request (backoff 2/4/8/16 s between the
 ROTATE_AFTER = 2           # consecutive connection failures on one proxy before trying the next candidate
 CRYPTO_EXCLUDED = {'APRUSDT', 'MANAUSDT', 'STXUSDT', 'USELESSUSDT'}
 # Leveraged / inverse products are not stocks for cross-sectional purposes; SPY is the benchmark.
-US_EXCLUDED = {'TQQQ', 'SQQQ', 'SOXL', 'SOXS', 'UVXY', 'QQQ', 'MUU', 'KORU'}
+US_EXCLUDED = {
+    # ETFs, leveraged/inverse ETPs, sector/country funds, and non-US-equity synthetics
+    'AMDL', 'ARTY', 'BITO', 'BWET', 'DRAM', 'EIDO', 'EWJ', 'EWT', 'EWY', 'EWZ',
+    'EWZS', 'GDX', 'IBIT', 'IGV', 'INTW', 'IWM', 'KORU', 'KSTR', 'LYTE', 'MSTU',
+    'MUU', 'MVLL', 'NVDL', 'QQQ', 'RAM', 'SKDD', 'SKUU', 'SMH', 'SNXX', 'SOXL',
+    'SOXS', 'SOXX', 'SPY', 'SQQQ', 'STXX', 'TBT', 'TMF', 'TQQQ', 'TSLL', 'TZA',
+    'URNM', 'UVXY', 'XBI', 'XLE', 'ZCSH',
+    # Dead/404, non-US/HK-mismapped, or brand-new (<252d) contracts on Binance
+    'BBX', 'QNTX', 'USDEX', 'ANT', 'BOT', 'BSP', 'CBRS', 'PAYP', 'SECZ', 'SHAZ',
+    'SKHY', 'SPCX', 'USDE', 'CK', 'MINIMAX', 'SHI', 'TENCENT', 'Y', 'ZHIPU',
+}
+US_YAHOO_ALIAS = {'BRKB': 'BRK-B'}
 BENCHMARK = 'SPY'
+HK_BENCHMARK = '2800.HK'
+HK_UNIVERSE_PATH = Path(__file__).with_name('hk_universe.json')
+HK_TZ = dt.timezone(dt.timedelta(hours=8))
 UA = 'Mozilla/5.0 (nofx-factor-mining)'
 DAY_MS = 86400000
 CRYPTO_START = dt.datetime(2019, 9, 1, tzinfo=dt.timezone.utc)
@@ -221,13 +236,29 @@ def crypto_rows(http, symbol, start_ms, now_ms):
     return [r for r in rows if _valid(r)]
 
 
-def us_rows(http, ticker, years=6):
-    res = http.get(f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}',
+def hk_cutoff_date(now_ms=None):
+    """Latest HK calendar date whose daily bar is NOT yet closed (for `< cutoff` filter)."""
+    now_utc = (dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc)
+               if now_ms is not None else dt.datetime.now(dt.timezone.utc))
+    now_hk = now_utc.astimezone(HK_TZ)
+    # HKEX regular session closes at 16:00 HKT; after 16:15 HKT today's bar is settled.
+    if (now_hk.hour, now_hk.minute) >= (16, 15):
+        return (now_hk.date() + dt.timedelta(days=1)).isoformat()
+    return now_hk.date().isoformat()
+
+
+def _yahoo_rows(http, ticker, years=6, *, cutoff_date=None, date_tz=dt.timezone.utc, require_equity=False):
+    yahoo_ticker = US_YAHOO_ALIAS.get(ticker, ticker)
+    res = http.get(f'https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yahoo_ticker)}',
                    {'range': f'{years}y', 'interval': '1d', 'includeAdjustedClose': 'true'})
     result = (res.get('chart') or {}).get('result') or []
     if not result:
         return []
     r = result[0]
+    if require_equity:
+        inst_type = (r.get('meta') or {}).get('instrumentType')
+        if inst_type and inst_type != 'EQUITY':
+            return []
     ts = r.get('timestamp') or []
     q = ((r.get('indicators') or {}).get('quote') or [{}])[0]
     adj = (((r.get('indicators') or {}).get('adjclose') or [{}])[0]).get('adjclose') or []
@@ -235,14 +266,31 @@ def us_rows(http, ticker, years=6):
     for i, t in enumerate(ts):
         o, h, l, c, v = (_num((q.get(k) or [None] * len(ts))[i]) for k in ('open', 'high', 'low', 'close', 'volume'))
         a = _num(adj[i]) if i < len(adj) else None
-        if None in (o, h, l, c, v) or not c:
+        if None in (o, h, l, c, v) or not c or v <= 0:
             continue
         f = a / c if a else 1.0
         o, h, l, c = o * f, h * f, l * f, c * f
-        rows.append([date_of(int(t) * 1000), o, h, l, c, v, (h + l + c) / 3])
+        bar_date = dt.datetime.fromtimestamp(int(t), date_tz).strftime('%Y-%m-%d')
+        rows.append([bar_date, o, h, l, c, v, (h + l + c) / 3])
+    if cutoff_date is None:
+        cutoff_date = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d')
+    return [r for r in rows if r[0] < cutoff_date and _valid(r)]
+
+
+def us_rows(http, ticker, years=6):
     # Yahoo's last row can be the live session; keep only dates strictly before today (UTC).
-    today = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d')
-    return [r for r in rows if r[0] < today and _valid(r)]
+    return _yahoo_rows(http, ticker, years=years, require_equity=(ticker != BENCHMARK))
+
+
+def hk_rows(http, ticker, years=6, now_ms=None):
+    return _yahoo_rows(
+        http,
+        ticker,
+        years=years,
+        cutoff_date=hk_cutoff_date(now_ms),
+        date_tz=HK_TZ,
+        require_equity=(ticker != HK_BENCHMARK),
+    )
 
 
 def funding_daily(settlements, today):
@@ -343,6 +391,40 @@ def us_universe(http):
     return keep
 
 
+def _load_hk_universe_config(path=HK_UNIVERSE_PATH):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+def hk_universe(http=None, path=HK_UNIVERSE_PATH):
+    cfg = _load_hk_universe_config(path)
+    benchmark = cfg.get('benchmark') or HK_BENCHMARK
+    excluded = set(cfg.get('excluded') or ())
+    binance_map = {str(k).upper(): str(v).upper() for k, v in (cfg.get('binance_map') or {}).items()}
+    keep = {str(s).upper() for s in (cfg.get('symbols') or ()) if str(s).strip()}
+    if http is not None:
+        try:
+            info = http.get(FAPI + '/fapi/v1/exchangeInfo')
+        except CircuitOpen:
+            raise
+        except Exception:
+            info = None
+        if isinstance(info, dict):
+            for s in info.get('symbols') or ():
+                if s.get('underlyingType') != 'HK_EQUITY' or s.get('status') != 'TRADING':
+                    continue
+                base = str(s.get('baseAsset') or '').upper()
+                if not base or base in excluded:
+                    continue
+                if base in binance_map:
+                    keep.add(binance_map[base])
+                else:
+                    m = re.fullmatch(r'HK(\d{4})', base)
+                    if m:
+                        keep.add(f'{m.group(1)}.HK')
+    keep = (keep - excluded) | {benchmark}
+    return sorted(keep)
+
+
 KLINE_SOURCES = ('api', 'nas-mysql', 'hybrid')
 
 
@@ -384,6 +466,8 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
     source = source or os.environ.get('FM_KLINE_SOURCE') or 'api'
     if source not in KLINE_SOURCES:
         raise ValueError(f'Unknown kline source {source!r}; expected one of {KLINE_SOURCES}')
+    if market == 'hk' and source == 'nas-mysql':
+        raise ValueError('nas-mysql does not store hk daily bars; use api or hybrid')
     alt_http = alt_http or (http if http is not None else Http(spacing=0.8))
     http = http or Http()
     now_ms = now_ms or int(time.time() * 1000)
@@ -391,6 +475,8 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
     if symbols is None:
         if market == 'crypto':
             symbols = crypto_universe()
+        elif market == 'hk':
+            symbols = hk_universe(http)
         elif source == 'nas-mysql':
             existing_us = sorted(p.stem for p in base.glob('*.json'))
             symbols = existing_us or us_universe(http)
@@ -398,7 +484,7 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
             symbols = us_universe(http)
     existing_by_sym = {sym: read_symbol(base / f'{sym}.json') for sym in symbols}
     nas_by_sym = {}
-    if source in ('nas-mysql', 'hybrid'):
+    if source in ('nas-mysql', 'hybrid') and market in ('crypto', 'us'):
         try:
             nas_by_sym = _nas_bulk_rows(market, symbols, existing_by_sym, now_ms, log)
         except Exception as exc:
@@ -434,6 +520,8 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
                 else:
                     start = int(CRYPTO_START.timestamp() * 1000)
                 new = crypto_rows(http, sym, start, now_ms)
+            elif market == 'hk':
+                new = hk_rows(http, sym, now_ms=now_ms)
             else:
                 new = us_rows(http, sym)
         except RuntimeError as exc:
@@ -451,8 +539,13 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
         if not new and not merged_old:
             failed[sym] = 'no data'
             continue
-        # US adjusted history changes after dividends/splits, so replace it wholesale when HTTP succeeded.
-        rows = new if market == 'us' and new else merge(merged_old, new)
+        # US/HK adjusted history changes after dividends/splits, so replace it wholesale when HTTP succeeded.
+        rows = new if market in ('us', 'hk') and new else merge(merged_old, new)
+        if market in ('us', 'hk'):
+            rows = [r for r in rows if len(r) >= 6 and r[5] is not None and float(r[5]) > 0]
+            if not rows:
+                failed[sym] = 'no positive-volume bars'
+                continue
         write_symbol(path, rows)
         ok += 1
     extra = {'kline_source': source}
@@ -482,7 +575,7 @@ def update(market, root=ROOT, http=None, symbols=None, now_ms=None, log=print,
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('--market', choices=('crypto', 'us', 'all'), default='all')
+    p.add_argument('--market', choices=('crypto', 'us', 'hk', 'all'), default='all')
     p.add_argument('--symbols', nargs='*')
     p.add_argument('--root', default=str(ROOT))
     p.add_argument('--source', choices=KLINE_SOURCES, default=None,
@@ -491,7 +584,7 @@ def main(argv=None):
     p.add_argument('--accumulate', action='store_true', help='also append OI/long-short/taker daily snapshots')
     p.add_argument('--accum-dir', default=None, help='default: <root>/alt')
     a = p.parse_args(argv)
-    for m in (('crypto', 'us') if a.market == 'all' else (a.market,)):
+    for m in (('crypto', 'us', 'hk') if a.market == 'all' else (a.market,)):
         update(m, root=a.root, symbols=a.symbols or None, alt=not a.no_alt,
                accumulate=a.accumulate or None, accum_dir=a.accum_dir, source=a.source)
     return 0

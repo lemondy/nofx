@@ -94,7 +94,7 @@ def load_panels(market, root=ROOT, *, tier: str = 'all') -> Panels:
     symbols = {p.stem: _read_symbol(p) for p in sorted((base / 'daily').glob('*.json'))}
     benchmark = symbols.pop(cfg['benchmark'], None) if cfg['benchmark'] else None
     if cfg['benchmark'] and (benchmark is None or benchmark.empty):
-        raise ValueError('US calendar requires SPY daily data')
+        raise ValueError(f"{market} calendar requires {cfg['benchmark']} daily data")
     symbols = {s: f for s, f in symbols.items() if not f.empty}
     if not symbols:
         raise ValueError(f'no usable daily data for {market}')
@@ -105,6 +105,23 @@ def load_panels(market, root=ROOT, *, tier: str = 'all') -> Panels:
     calendar.name = 'date'
     fields = {name: pd.DataFrame({s: f[name].reindex(calendar) for s, f in symbols.items()},
                                  index=calendar, dtype=float) for name in FIELD_NAMES}
+    excluded_syms = set()
+    if market == 'us':
+        from .data_fetch import US_EXCLUDED
+        excluded_syms = set(US_EXCLUDED)
+    elif market == 'hk':
+        from .data_fetch import _load_hk_universe_config
+        try:
+            hk_cfg = _load_hk_universe_config()
+            excluded_syms = set(hk_cfg.get('excluded') or ()) | set(hk_cfg.get('etfs') or ())
+        except OSError:
+            pass
+    if market in ('us', 'hk'):
+        # Zero-volume equity rows reflect exchange half-days / suspended quotes and poison rolling features.
+        zero_vol = fields['volume'].le(0)
+        if zero_vol.to_numpy().any():
+            for name in FIELD_NAMES:
+                fields[name] = fields[name].mask(zero_vol)
     for name in ALT_FIELD_MARKETS.get(market, ()):
         alt = {s: _read_alt(base / 'alt_daily' / name / f'{s}.json') for s in symbols}
         if any(len(a) for a in alt.values()):
@@ -112,6 +129,10 @@ def load_panels(market, root=ROOT, *, tier: str = 'all') -> Panels:
                                         index=calendar, dtype=float)
     observed = fields['close'].notna()
     mask = observed & observed.cumsum().ge(cfg['min_history'])
+    if excluded_syms:
+        for ex in excluded_syms:
+            if ex in mask.columns:
+                mask[ex] = False
     if cfg['universe_n'] is not None:
         amount = (fields['volume'] * fields['vwap']).rolling(20, min_periods=20).mean()
         # Rank only eligible, currently observed names. Ties resolve by symbol.

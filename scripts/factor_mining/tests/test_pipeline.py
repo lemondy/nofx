@@ -97,20 +97,20 @@ class PipelineTests(unittest.TestCase):
             self.assertNotIn('Infinity', p.read_text())
         return zoo
 
-    def test_end_to_end_both_markets_repeat_and_new_mutations(self):
+    def test_end_to_end_all_markets_repeat_and_new_mutations(self):
         with tempfile.TemporaryDirectory() as root:
-            for market in ('crypto', 'us'):
+            for market in ('crypto', 'us', 'hk'):
                 write_market(root, market)
             self.assertEqual(self.cli(root, 'all'), 0)
             before = {}
-            for market in ('crypto', 'us'):
+            for market in ('crypto', 'us', 'hk'):
                 zoo = self.check_schema(root, market)
                 h = min(MARKETS[market]['horizons'])
                 planted = next(f for f in zoo['factors'] if f['horizon'] == h)
                 self.assertEqual(planted['status'], 'accepted')
                 before[market] = (store.read_ledger(market, root), zoo['horizons'][str(h)]['t_req'])
             self.assertEqual(self.cli(root, 'all'), 0)
-            for market in ('crypto', 'us'):
+            for market in ('crypto', 'us', 'hk'):
                 self.assertEqual(before[market][0], store.read_ledger(market, root))
             self.assertEqual(self.cli(root, 'crypto', mutations=5), 0)
             after = self.check_schema(root, 'crypto')

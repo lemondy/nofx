@@ -14,7 +14,7 @@ from scripts.factor_mining.tests.synth import planted, write_market
 
 class PanelTests(unittest.TestCase):
     def test_exact_open_alignment_and_benchmarks(self):
-        for market in ('crypto', 'us'):
+        for market in ('crypto', 'us', 'hk'):
             panels = planted(rows=100, columns=20, market=market)
             prices = np.arange(1., 101.)[:, None] + np.arange(20)[None, :]
             panels.fields['open'][:] = prices
@@ -44,7 +44,7 @@ class PanelTests(unittest.TestCase):
 
     def test_rolling_windows_lengths_purge_ranges_and_daily_shift(self):
         windows = dict(train=300, val=100, holdout=60)
-        for market in ('crypto', 'us'):
+        for market in ('crypto', 'us', 'hk'):
             with self.subTest(market=market), tempfile.TemporaryDirectory() as root, \
                  patch.dict(MARKETS[market], windows=windows):
                 write_market(root, market, rows=650, columns=20)
@@ -69,7 +69,7 @@ class PanelTests(unittest.TestCase):
                     for target in (excess, raw):
                         self.assertTrue(target.loc[sealed].isna().all().all())
                     # Calendar bars, including business-day gaps, move every endpoint.
-                    freq = 'B' if market == 'us' else 'D'
+                    freq = 'B' if market in ('us', 'hk') else 'D'
                     extended = pd.date_range(index[0], periods=651, freq=freq)
                     after = make_splits(extended, h, windows)
                     for name in starts:
@@ -120,6 +120,12 @@ class PanelTests(unittest.TestCase):
             (Path(root) / 'us/daily/SPY.json').unlink()
             with self.assertRaisesRegex(ValueError, 'SPY'):
                 load_panels('us', root)
+            write_market(root, 'hk', rows=100, columns=2)
+            hk_panel = load_panels('hk', root)
+            self.assertNotIn('2800.HK', hk_panel.mask.columns)
+            (Path(root) / 'hk/daily/2800.HK.json').unlink()
+            with self.assertRaisesRegex(ValueError, '2800.HK'):
+                load_panels('hk', root)
 
     def test_mask_causal_history_and_liquidity_ranking(self):
         with tempfile.TemporaryDirectory() as root:

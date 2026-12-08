@@ -294,12 +294,12 @@ def analyze(conn, trader_id, start, lag=NW_LAG):
     }
 
 
-def build_report(conn, trader_id, start, now, lag=NW_LAG):
+def build_report(conn, trader_id, start, now, lag=NW_LAG, idea_id=IDEA_ID):
     stats = analyze(conn, trader_id, start, lag)
     verdict, reasons = decide(stats['n_days'], stats['rebalances'], stats['cum'],
                               stats['kill'], stats['z'])
     return {
-        'idea_id': IDEA_ID,
+        'idea_id': idea_id,
         'trader_id': trader_id,
         'start': iso(start),
         'generated_at': iso(now),
@@ -583,7 +583,7 @@ def decide_pair(n_days, common_rebalances, control, candidate):
     return 'inconclusive', reasons
 
 
-def build_pair_report(conn, control_id, candidate_id, start, now):
+def build_pair_report(conn, control_id, candidate_id, start, now, idea_id=PAIR_IDEA_ID):
     """Pair report: per-arm stats on the common window + pre-registered verdict."""
     _, control_points = load_snapshots(conn, control_id, start)
     _, candidate_points = load_snapshots(conn, candidate_id, start)
@@ -619,7 +619,7 @@ def build_pair_report(conn, control_id, candidate_id, start, now):
         }
 
     return {
-        'idea_id': PAIR_IDEA_ID,
+        'idea_id': idea_id,
         'mode': 'pair',
         'control': arm_summary(arms['control']),
         'candidate': arm_summary(arms['candidate']),
@@ -791,6 +791,90 @@ def append_pair_ledger(data, path) -> dict:
         return row
 
     return append_event(Path(path), 'fq_us', build)
+
+
+def score_fq_pairs(fq_pairs_doc, db_path, now=None) -> dict:
+    """Batch-score every entry in fq_pairs.json without crashing on per-pair errors."""
+    now_dt = parse_instant(now) if now is not None else datetime.now(UTC)
+    pairs = (fq_pairs_doc or {}).get('pairs') if isinstance(fq_pairs_doc, dict) else []
+    if not isinstance(pairs, list):
+        pairs = []
+    report = {'schema_version': 1, 'generated_at': iso(now_dt), 'pairs': []}
+    if not pairs:
+        return report
+
+    conn = None
+    db_error = None
+    if db_path is not None and Path(db_path).exists():
+        try:
+            conn = open_db(db_path)
+            conn.execute('BEGIN')
+        except (OSError, sqlite3.Error) as exc:
+            db_error = f'数据库打开失败：{exc}'
+            if conn is not None:
+                conn.close()
+                conn = None
+    else:
+        db_error = f'数据库不存在：{db_path}'
+
+    meta_keys = (
+        'id', 'title', 'market', 'live_trader_id', 'candidate_trader_id',
+        'control_trader_id', 'candidate_targets', 'start_as_of', 'started_at',
+        'promoted_at', 'holdback_until', 'rolled_back_at', 'rollback_reason',
+        'ended_at', 'end_reason',
+    )
+    try:
+        for raw_pair in pairs:
+            if not isinstance(raw_pair, dict):
+                continue
+            meta = {k: raw_pair.get(k) for k in meta_keys if raw_pair.get(k) is not None}
+            pair_id = meta.get('id') or 'unknown'
+            meta['id'] = pair_id
+            if meta.get('ended_at'):
+                reason = meta.get('end_reason') or '配对已结束'
+                report['pairs'].append({**meta, 'verdict': 'ended', 'reasons': [reason]})
+                continue
+            if conn is None:
+                report['pairs'].append({**meta, 'verdict': 'insufficient', 'error': db_error, 'reasons': [db_error]})
+                continue
+            try:
+                start_raw = raw_pair.get('started_at') or raw_pair.get('start_as_of') or raw_pair.get('created_at')
+                if not start_raw:
+                    raise ValueError(f'{pair_id}: 缺少 started_at / start_as_of')
+                start_str = str(start_raw).strip()
+                if len(start_str) == 10 and start_str[4] == '-' and start_str[7] == '-':
+                    start_str += 'T00:00:00Z'
+                start_dt = parse_instant(start_str)
+                control_id = raw_pair.get('control_trader_id')
+                candidate_id = raw_pair.get('candidate_trader_id')
+                pair_idea = raw_pair.get('idea_id') or meta['id']
+                if control_id and candidate_id:
+                    scored = build_pair_report(conn, control_id, candidate_id, start_dt, now_dt, idea_id=pair_idea)
+                elif candidate_id:
+                    scored = build_report(conn, candidate_id, start_dt, now_dt, idea_id=pair_idea)
+                else:
+                    raise ValueError(f'{pair_id}: 缺少 candidate_trader_id')
+                item = {**scored, **meta}
+                if meta.get('promoted_at') and not meta.get('rolled_back_at'):
+                    until = meta.get('holdback_until')
+                    if until and now_dt >= parse_instant(until):
+                        item['verdict'] = 'holdback_done'
+                        item['reasons'] = ['保留对照期已结束']
+                    elif scored.get('verdict') == 'fail':
+                        item['verdict'] = 'rollback_suggested'
+                        item['reasons'] = ['晋升后触发 fail 条件，建议人工审批回滚', *scored.get('reasons', [])]
+                report['pairs'].append(item)
+            except Exception as exc:
+                report['pairs'].append({
+                    **meta,
+                    'verdict': 'insufficient',
+                    'error': str(exc),
+                    'reasons': [f'S2 评分异常：{exc}'],
+                })
+    finally:
+        if conn is not None:
+            conn.close()
+    return json_safe(report)
 
 
 def main(argv=None) -> int:

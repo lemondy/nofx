@@ -89,6 +89,8 @@ class DsrAuditTests(unittest.TestCase):
             self.assertIn("Deflated Sharpe Ratio", md)
             self.assertIn("20000", md)
             self.assertIn("`h=20`", md)
+            self.assertIn("hk_zoo", doc)
+            self.assertTrue(doc["hk_zoo"]["missing"])
 
 
 if __name__ == "__main__":

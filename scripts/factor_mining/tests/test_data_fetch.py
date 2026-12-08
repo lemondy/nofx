@@ -471,11 +471,11 @@ class FetchOnlyTests(unittest.TestCase):
              self.assertRaises(SystemExit):
             run_mining.main(['--market', 'crypto', '--root', root, '--fetch-only', '--no-fetch'])
         with tempfile.TemporaryDirectory() as root:
-            results = {'crypto': {'ok': 1, 'failed': {}}, 'us': {'ok': 0, 'failed': {'A': 'x'}}}
+            results = {'crypto': {'ok': 1, 'failed': {}}, 'us': {'ok': 0, 'failed': {'A': 'x'}}, 'hk': {'ok': 1, 'failed': {}}}
             with patch.object(run_mining.data_fetch, 'update', side_effect=lambda m, root: results[m]) as mock, \
                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(run_mining.main(['--market', 'all', '--root', root, '--fetch-only']), 3)
-            self.assertEqual([c.args[0] for c in mock.call_args_list], ['crypto', 'us'])
+            self.assertEqual([c.args[0] for c in mock.call_args_list], ['crypto', 'us', 'hk'])
 
 
 FAKE_PYTHON = """#!/bin/sh
@@ -515,36 +515,38 @@ class NightlyScriptTests(unittest.TestCase):
             return result, (root / 'nightly.log').read_text(), calls
 
     def test_retries_until_fetch_succeeds_then_mines(self):
-        result, log, calls = self.run_script({'crypto': [3, 3, 0], 'us': [0]})
+        result, log, calls = self.run_script({'crypto': [3, 3, 0], 'us': [0], 'hk': [0]})
         self.assertEqual(result.returncode, 0)
         fetches = [c for c in calls if '--fetch-only' in c]
         self.assertEqual(sum('--market crypto' in c for c in fetches), 3)
         self.assertEqual(sum('--market us' in c for c in fetches), 1)
+        self.assertEqual(sum('--market hk' in c for c in fetches), 1)
         self.assertIn('fetch preflight OK: crypto', log)
+        self.assertIn('fetch preflight OK: hk', log)
         self.assertNotIn('fetch preflight FAILED', log)
         mining = [c for c in calls if '--fetch-only' not in c and 'run_mining' in c]
-        self.assertEqual(len(mining), 2)
+        self.assertEqual(len(mining), 3)
         # The pre-flight of a market precedes its mining run.
         self.assertLess(calls.index(next(c for c in calls if '--market crypto --fetch-only' in c)),
                         calls.index(next(c for c in mining if '--market crypto' in c)))
 
     def test_gives_up_after_retries_but_still_runs_the_normal_flow(self):
-        result, log, calls = self.run_script({'crypto': [3] * 10, 'us': [3] * 10}, FM_FETCH_RETRIES='2')
+        result, log, calls = self.run_script({'crypto': [3] * 10, 'us': [3] * 10, 'hk': [3] * 10}, FM_FETCH_RETRIES='2')
         self.assertEqual(result.returncode, 0)
         self.assertEqual(sum('--market crypto --fetch-only' in c for c in calls), 2)
-        self.assertEqual(log.count('fetch preflight FAILED'), 2)
-        self.assertEqual(len([c for c in calls if '--fetch-only' not in c and 'run_mining' in c]), 2)
+        self.assertEqual(log.count('fetch preflight FAILED'), 3)
+        self.assertEqual(len([c for c in calls if '--fetch-only' not in c and 'run_mining' in c]), 3)
         self.assertIn('promotion report', log)
 
     def test_time_budget_caps_the_rounds(self):
-        result, log, calls = self.run_script({'crypto': [3] * 10, 'us': [0]}, FM_FETCH_RETRIES='9',
+        result, log, calls = self.run_script({'crypto': [3] * 10, 'us': [0], 'hk': [0]}, FM_FETCH_RETRIES='9',
                                              FM_FETCH_RETRY_SLEEP='5', FM_FETCH_BUDGET='5')
         self.assertEqual(sum('--market crypto --fetch-only' in c for c in calls), 1)
         self.assertIn('budget', log)
         self.assertIn('fetch preflight FAILED: crypto', log)
 
     def test_lock_held_elsewhere_does_not_loop_and_zero_retries_disables(self):
-        _, log, calls = self.run_script({'crypto': [2] * 10, 'us': [0]})
+        _, log, calls = self.run_script({'crypto': [2] * 10, 'us': [0], 'hk': [0]})
         self.assertEqual(sum('--market crypto --fetch-only' in c for c in calls), 1)
         self.assertIn('holds the lock', log)
         _, log, calls = self.run_script({}, FM_FETCH_RETRIES='0')
@@ -552,14 +554,21 @@ class NightlyScriptTests(unittest.TestCase):
         self.assertNotIn('fetch preflight', log)
 
     def test_us_mining_paused_by_default_still_fetches_us_bars_with_retries(self):
-        result, log, calls = self.run_script({'crypto': [0], 'us': [3, 0]}, FM_US_MINING='0')
+        result, log, calls = self.run_script({'crypto': [0], 'us': [3, 0], 'hk': [0]}, FM_US_MINING='0')
         self.assertEqual(result.returncode, 0)
         self.assertEqual(sum('--market us --fetch-only' in c for c in calls), 2)
         self.assertIn('fetch preflight OK: us', log)
         self.assertIn('us mining paused', log)
         mining = [c for c in calls if '--fetch-only' not in c and 'run_mining' in c]
-        self.assertEqual([('--market crypto' in c) for c in mining], [True])
+        self.assertEqual([('--market crypto' in c or '--market hk' in c) for c in mining], [True, True])
         self.assertIn('promotion report', log)
+
+    def test_hk_mining_can_be_paused_via_env(self):
+        result, log, calls = self.run_script({'crypto': [0], 'us': [0], 'hk': [0]}, FM_US_MINING='0', FM_HK_MINING='0')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('hk mining paused', log)
+        mining = [c for c in calls if '--fetch-only' not in c and 'run_mining' in c]
+        self.assertEqual([('--market crypto' in c) for c in mining], [True])
 
 
 class NasKlineSourceTests(unittest.TestCase):
@@ -672,6 +681,84 @@ class NasKlineSourceTests(unittest.TestCase):
             self.assertEqual(data_fetch.main(['--market', 'crypto', '--symbols', 'BTCUSDT', '--no-alt', '--source', 'hybrid']), 0)
             mock_update.assert_called_once()
             self.assertEqual(mock_update.call_args.kwargs['source'], 'hybrid')
+
+
+class HKFetchTests(unittest.TestCase):
+    def test_hk_universe_merges_binance_hk_equity_and_excludes_leveraged_etfs(self):
+        class FakeHttp:
+            def get(self, url, params=None):
+                self.url = url
+                return {
+                    'symbols': [
+                        {'symbol': 'TENCENTUSDT', 'baseAsset': 'TENCENT', 'underlyingType': 'HK_EQUITY', 'status': 'TRADING'},
+                        {'symbol': 'HK9988USDT', 'baseAsset': 'HK9988', 'underlyingType': 'HK_EQUITY', 'status': 'TRADING'},
+                        {'symbol': 'HK1234USDT', 'baseAsset': 'HK1234', 'underlyingType': 'HK_EQUITY', 'status': 'TRADING'},
+                        {'symbol': 'CSOPSAMSUNG2LUSDT', 'baseAsset': 'CSOPSAMSUNG2L', 'underlyingType': 'HK_EQUITY', 'status': 'TRADING'},
+                        {'symbol': 'AAPLUSDT', 'baseAsset': 'AAPL', 'underlyingType': 'EQUITY', 'status': 'TRADING'},
+                    ]
+                }
+
+        syms = data_fetch.hk_universe(FakeHttp())
+        self.assertIn('2800.HK', syms)
+        self.assertIn('0700.HK', syms)
+        self.assertIn('9988.HK', syms)
+        self.assertIn('1234.HK', syms)
+        self.assertNotIn('CSOPSAMSUNG2L', syms)
+        self.assertNotIn('7747.HK', syms)
+        self.assertNotIn('AAPL', syms)
+
+    def test_hk_universe_falls_back_on_exchange_info_error_but_propagates_circuit_open(self):
+        class ErrHttp:
+            def get(self, url, params=None):
+                raise RuntimeError('temporary error')
+
+        syms = data_fetch.hk_universe(ErrHttp())
+        self.assertIn('0700.HK', syms)
+        self.assertIn('2800.HK', syms)
+
+        class CircuitHttp:
+            def get(self, url, params=None):
+                raise data_fetch.CircuitOpen('open')
+
+        with self.assertRaises(data_fetch.CircuitOpen):
+            data_fetch.hk_universe(CircuitHttp())
+
+    def test_hk_cutoff_date_and_hk_rows_respect_hkt_close(self):
+        # 2026-12-03 18:30 UTC == 2026-12-04 02:30 HKT (nightly run): Dec 3 bar is closed, Dec 4 is not.
+        nightly_ms = ms(2026, 12, 3, 18, 30)
+        self.assertEqual(data_fetch.hk_cutoff_date(nightly_ms), '2026-12-04')
+        # 2026-12-04 08:30 UTC == 2026-12-04 16:30 HKT (after HKEX close): Dec 4 bar is closed.
+        after_close_ms = ms(2026, 12, 4, 8, 30)
+        self.assertEqual(data_fetch.hk_cutoff_date(after_close_ms), '2026-12-05')
+
+        # 09:30 HKT on Dec 3 = 01:30 UTC Dec 3; 09:30 HKT on Dec 4 = 01:30 UTC Dec 4.
+        t_dec3 = ms(2026, 12, 3, 1, 30) // 1000
+        t_dec4 = ms(2026, 12, 4, 1, 30) // 1000
+        payload = {
+            'chart': {
+                'result': [{
+                    'timestamp': [t_dec3, t_dec4],
+                    'indicators': {
+                        'quote': [{'open': [100.0, 102.0], 'high': [105.0, 106.0], 'low': [99.0, 101.0],
+                                   'close': [103.0, 104.0], 'volume': [1000.0, 1100.0]}],
+                        'adjclose': [{'adjclose': [103.0, 104.0]}],
+                    },
+                }]
+            }
+        }
+
+        class YahooStub:
+            def get(self, url, params=None):
+                return payload
+
+        rows_nightly = data_fetch.hk_rows(YahooStub(), '0700.HK', now_ms=nightly_ms)
+        self.assertEqual([r[0] for r in rows_nightly], ['2026-12-03'])
+        rows_after = data_fetch.hk_rows(YahooStub(), '0700.HK', now_ms=after_close_ms)
+        self.assertEqual([r[0] for r in rows_after], ['2026-12-03', '2026-12-04'])
+
+    def test_hk_update_rejects_nas_mysql_only(self):
+        with tempfile.TemporaryDirectory() as root, self.assertRaisesRegex(ValueError, 'nas-mysql'):
+            data_fetch.update('hk', root=root, symbols=['0700.HK'], source='nas-mysql')
 
 
 if __name__ == '__main__':

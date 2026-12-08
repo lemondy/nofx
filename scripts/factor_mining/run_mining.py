@@ -55,6 +55,8 @@ def main(argv=None):
     parser.add_argument('--mutations', type=int, default=300)
     parser.add_argument('--llm', type=int, default=20)
     parser.add_argument('--no-llm', action='store_true')
+    parser.add_argument('--qlib', action='store_true',
+                        help='run Qlib multi-factor ML + neutralization kernel')
     parser.add_argument('--no-fetch', action='store_true')
     parser.add_argument('--fetch-only', action='store_true',
                         help='only refresh market data (exit 3 if more than 25%% of symbols fail)')
@@ -108,6 +110,12 @@ def main(argv=None):
                                                        not_before=started_dt)
                         except Exception as exc:
                             print(f'crypto ext: skipped: {type(exc).__name__}: {exc}', file=sys.stderr)
+                    if args.tier == 'all' and args.qlib:
+                        from . import qlib_kernel
+                        try:
+                            qlib_kernel.run_qlib_market(market, root=args.root, seed=args.seed, now=started_dt)
+                        except Exception as exc:
+                            print(f'{market} qlib: skipped: {type(exc).__name__}: {exc}', file=sys.stderr)
                     if miner.fetch_error:
                         print(miner.fetch_error, file=sys.stderr)
                 except Exception as exc:

@@ -191,7 +191,8 @@ class MinerTests(unittest.TestCase):
             with patch.dict(os.environ, {}, clear=False):
                 for key in ('FM_LLM_PROVIDER', 'FM_LLM_MODEL_ID', 'FM_LLM_USER_ID', 'FM_PROMPT_BIN', 'NOFX_DB'):
                     os.environ.pop(key, None)
-                with patch.object(miner.subprocess, 'Popen', return_value=process) as popen, \
+                with patch.object(miner, 'ROOT', root_path), \
+                     patch.object(miner.subprocess, 'Popen', return_value=process) as popen, \
                      patch.object(miner.os, 'killpg'):
                     miner.model_call(root_path, prompt, out)
             cmd = popen.call_args.args[0]

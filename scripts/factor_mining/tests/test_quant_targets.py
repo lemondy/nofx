@@ -344,20 +344,22 @@ class USMomentumTests(unittest.TestCase):
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 6)
-            self.assertTrue(all('run_mining' in c for c in commands[:2]))
+            self.assertEqual(len(commands), 7)
+            self.assertTrue(all('run_mining' in c for c in commands[:3]))
             # US mining is paused by default: only a fetch-only pass runs, even with 0 retries.
             self.assertIn('--market us --fetch-only', commands[1])
             self.assertNotIn('--mutations', commands[1])
+            self.assertIn('--market hk --mutations', commands[2])
             perp_map = f'{root}/fm/../cache/usstock_symbols.json'
-            self.assertEqual(commands[2], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
+            self.assertEqual(commands[3], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
                                           f'--perp-map {perp_map} --write')
-            self.assertIn('--rule volscale', commands[3])
-            self.assertIn('promotion.report', commands[4])
-            self.assertIn('scripts.backtest.dsr_audit', commands[5])
+            self.assertIn('--rule volscale', commands[4])
+            self.assertIn('promotion.report', commands[5])
+            self.assertIn('scripts.backtest.dsr_audit', commands[6])
             log = (Path(root) / 'fm/nightly.log').read_text()
             for expected in ('crypto exited non-zero', 'us mining paused', 'us fetch-only failed',
-                             'targets test failure', 'us momentum targets exited non-zero', 'promotion ran'):
+                             'hk exited non-zero', 'targets test failure', 'us momentum targets exited non-zero',
+                             'promotion ran'):
                 self.assertIn(expected, log)
             self.assertNotIn('us exited non-zero', log)
 
@@ -374,11 +376,12 @@ class USMomentumTests(unittest.TestCase):
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 6)
+            self.assertEqual(len(commands), 7)
             self.assertIn('--market us --mutations', commands[1])
-            self.assertIn('--perp-map /x/perps.json --write', commands[2])
-            self.assertIn('--perp-map /x/perps.json --rule volscale --write', commands[3])
-            self.assertIn('scripts.backtest.dsr_audit', commands[5])
+            self.assertIn('--market hk --mutations', commands[2])
+            self.assertIn('--perp-map /x/perps.json --write', commands[3])
+            self.assertIn('--perp-map /x/perps.json --rule volscale --write', commands[4])
+            self.assertIn('scripts.backtest.dsr_audit', commands[6])
             self.assertNotIn('us mining paused', (Path(root) / 'fm/nightly.log').read_text())
 
 
@@ -609,14 +612,15 @@ class USVolscaleTests(unittest.TestCase):
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 6)
+            self.assertEqual(len(commands), 7)
             perp_map = f'{root}/fm/../cache/usstock_symbols.json'
-            self.assertEqual(commands[2], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
-                                          f'--perp-map {perp_map} --write')
+            self.assertIn('--market hk --mutations', commands[2])
             self.assertEqual(commands[3], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
+                                          f'--perp-map {perp_map} --write')
+            self.assertEqual(commands[4], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
                                           f'--perp-map {perp_map} --rule volscale --write')
-            self.assertIn('promotion.report', commands[4])
-            self.assertIn('scripts.backtest.dsr_audit', commands[5])
+            self.assertIn('promotion.report', commands[5])
+            self.assertIn('scripts.backtest.dsr_audit', commands[6])
             log = (Path(root) / 'fm/nightly.log').read_text()
             for expected in ('volscale test failure', 'us volscale targets exited non-zero', 'promotion ran'):
                 self.assertIn(expected, log)
@@ -951,6 +955,28 @@ class DescriptiveStudyTests(unittest.TestCase):
         self.assertEqual(run['metrics']['rebalance_stats'], {'initial': 1})
         self.assertGreater(run['metrics']['funding_covered'], 0)
         self.assertEqual(run['metrics']['funding_covered'], run['metrics']['funding_observations'])
+
+
+class HKQuantTargetsTests(unittest.TestCase):
+    def test_hk_targets_builds_long_short_from_live_scores(self):
+        panels, doc = fixture(names=30, rows=90)
+        columns = [f'{100 + i:04d}.HK' for i in range(30)]
+        panels.fields = {k: v.set_axis(columns, axis=1) for k, v in panels.fields.items()}
+        panels.mask = panels.mask.set_axis(columns, axis=1)
+        scores = {s: dict(z=float(i), pct=round((i + 1) / 30, 4)) for i, s in enumerate(columns)}
+        doc = dict(version=1, market='hk', as_of=panels.mask.index[-1].strftime('%Y-%m-%d'),
+                   generated_at=(panels.mask.index[-1] + dt.timedelta(days=1)).isoformat(),
+                   run_id='hk-synthetic', universe_size=30,
+                   horizons={'5': dict(factor_ids=['f_hk'], scores=scores)})
+        result = build(panels, doc, market='hk')
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['market'], 'hk')
+        self.assertEqual(result['horizon'], 5)
+        self.assertEqual(result['rule']['name'], 'ls_invvol_v1')
+        self.assertAlmostEqual(sum(w for w in result['weights'].values() if w > 0), 0.5, delta=1e-5)
+        self.assertAlmostEqual(-sum(w for w in result['weights'].values() if w < 0), 0.5, delta=1e-5)
+        tier_summary = qt.summarize_target_tiers(result, panels=panels)
+        self.assertEqual(sum(b['count'] for b in tier_summary.values()), len(result['weights']))
 
 
 if __name__ == '__main__':
