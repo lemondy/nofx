@@ -861,3 +861,291 @@ func TestFQAdaptiveStopUSFollowFileHorizon(t *testing.T) {
 	}
 }
 
+func TestFQConcentrationAndBearShortGuardrails(t *testing.T) {
+	root := t.TempDir()
+	dailyDir := filepath.Join(root, "daily")
+	start := fqDay("2026-01-01")
+	nDays := 100
+	asOf := start.AddDate(0, 0, nDays-1).Format(factorDateFmt)
+
+	// Bear BTCUSDT: steadily declining closes so close < EMA20 < EMA50.
+	fqWriteDailyJSON(t, dailyDir, "BTCUSDT.json", start, fqSeriesLinear(nDays, 1000, -4.0))
+
+	baseW := map[string]float64{}
+	pct := map[string]float64{}
+	for i := 1; i <= 18; i++ {
+		sym := fmt.Sprintf("COIN%02dUSDT", i)
+		p := float64(i) / 18.0
+		pct[sym] = p
+		step := 0.1
+		if i <= 12 {
+			step = -0.05
+		}
+		fqWriteDailyJSON(t, dailyDir, sym+".json", start, fqSeriesLinear(nDays, 100+float64(i), step))
+		if i <= 6 {
+			baseW[sym] = -0.5 / 6.0
+		} else if i >= 13 {
+			baseW[sym] = 0.5 / 6.0
+		}
+	}
+	path := fqWriteTargetsMap(t, root, "crypto", asOf, 3, baseW, pct, nil)
+	baseTargets, err := loadQuantTargets(path, "crypto")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Default bear regime pushes shorts > 50% (12 shorts / 6 longs -> ~66.7% short).
+	resDefault, infoDefault := fqResolveRegimeTargets(baseTargets, &store.FactorQuantConfig{Market: "crypto"}, path)
+	if infoDefault.State != fqRegimeBear || infoDefault.ShortGross <= 0.55 || len(resDefault.Weights) < 12 {
+		t.Fatalf("default bear tilt mismatch: info=%+v weights=%d", infoDefault, len(resDefault.Weights))
+	}
+
+	// 2. MaxPositionsPerSide=4 + MaxShortGrossPct=50: bear mode caps short gross <= 50%,
+	// keeps 4 highest-pct longs and 4 lowest-pct shorts, enforcing the per-name cap (0.10)
+	// via water-filling (4 * 0.10 = 0.40 per side < 0.50 target gross).
+	cfgCap50 := &store.FactorQuantConfig{
+		Market:              "crypto",
+		MaxPositionsPerSide: 4,
+		MaxShortGrossPct:    50,
+	}
+	resCap50, infoCap50 := fqResolveRegimeTargets(baseTargets, cfgCap50, path)
+	if infoCap50.LongCount != 4 || infoCap50.ShortCount != 4 {
+		t.Fatalf("concentration counts = %dL/%dS, want 4L/4S (info=%+v)", infoCap50.LongCount, infoCap50.ShortCount, infoCap50)
+	}
+	if infoCap50.ShortGross > 0.500001 || math.Abs(infoCap50.LongGross-0.40) > 1e-6 || math.Abs(infoCap50.ShortGross-0.40) > 1e-6 {
+		t.Fatalf("bear short cap 50%% + 10%% name cap mismatch: long=%.4f short=%.4f", infoCap50.LongGross, infoCap50.ShortGross)
+	}
+	for sym, w := range resCap50.Weights {
+		if math.Abs(w) > fqRegimeMaxNameWeight+1e-9 {
+			t.Fatalf("symbol %s exceeded per-name cap %.2f after concentration: %.6f", sym, fqRegimeMaxNameWeight, w)
+		}
+	}
+	if resCap50.Weights["COIN18USDT"] <= 0 || resCap50.Weights["COIN01USDT"] >= 0 {
+		t.Fatalf("expected top/bottom ranked symbols kept: %+v", resCap50.Weights)
+	}
+
+	// 3. MaxShortGrossPct=30 even in chop (regime_tilt=false) scales short leg down cleanly to <= 30%
+	// without bloating long leg beyond 50%.
+	off := false
+	cfgCap30 := &store.FactorQuantConfig{
+		Market:           "crypto",
+		RegimeTilt:       &off,
+		MaxShortGrossPct: 30,
+	}
+	resCap30, infoCap30 := fqResolveRegimeTargets(baseTargets, cfgCap30, path)
+	if infoCap30.ShortGross > 0.300001 || infoCap30.LongGross > 0.500001 {
+		t.Fatalf("short cap 30%% violated: long=%.4f short=%.4f weights=%+v", infoCap30.LongGross, infoCap30.ShortGross, resCap30.Weights)
+	}
+
+	// 4. Scarce bear shorts (2 falling shorts -> max 20% capacity at 10%/name) must trigger
+	// capacity fallback instead of under-filling shorts to 20% against 50% longs.
+	scarceDir := t.TempDir()
+	scarceDaily := filepath.Join(scarceDir, "daily")
+	fqWriteDailyJSON(t, scarceDaily, "BTCUSDT.json", start, fqSeriesLinear(nDays, 1000, -4.0))
+	scarceW := map[string]float64{}
+	scarcePct := map[string]float64{}
+	for i := 1; i <= 18; i++ {
+		sym := fmt.Sprintf("SCARCE%02dUSDT", i)
+		scarcePct[sym] = float64(i) / 18.0
+		bars, step := nDays, 0.1
+		if i <= 2 {
+			step = -0.05 // only 2 valid bear shorts -> favoredCap = 0.20 < shortGross = 0.40
+		} else if i <= 12 {
+			bars = 60 // below fqRegimeMinListing (90d), skipped as bear short candidates
+		}
+		fqWriteDailyJSON(t, scarceDaily, sym+".json", start, fqSeriesLinear(bars, 100+float64(i), step))
+		if i <= 9 {
+			scarceW[sym] = -0.5 / 9.0
+		} else {
+			scarceW[sym] = 0.5 / 9.0
+		}
+	}
+	scarcePath := fqWriteTargetsMap(t, scarceDir, "crypto", asOf, 3, scarceW, scarcePct, nil)
+	scarceBase, err := loadQuantTargets(scarcePath, "crypto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgScarce := &store.FactorQuantConfig{Market: "crypto", MaxShortGrossPct: 40}
+	resScarce, infoScarce := fqResolveRegimeTargets(scarceBase, cfgScarce, scarcePath)
+	if infoScarce.Applied || !strings.Contains(infoScarce.Reason, "优势方上限不足") {
+		t.Fatalf("expected scarce bear shorts fallback, got applied=%v reason=%q weights=%+v", infoScarce.Applied, infoScarce.Reason, resScarce.Weights)
+	}
+}
+
+func TestFQRegimeHKBenchmarkAndSymbolMapping(t *testing.T) {
+	// 1. Direct symbol mapping helpers (with and without hk_universe.json).
+	if m, ok := fqLoadHKBinanceMap(filepath.Join(t.TempDir(), "missing.json")); ok || m != nil {
+		t.Fatalf("missing hk_universe.json should return (nil, false), got (%v, %v)", m, ok)
+	}
+	if got := fqResolveHKSymbol("HK0992USDT", nil); got != "0992.HK" {
+		t.Fatalf("fqResolveHKSymbol(HK0992USDT, nil) = %q, want 0992.HK", got)
+	}
+	if got := fqResolveHKSymbol("2800.HK", nil); got != "2800.HK" {
+		t.Fatalf("fqResolveHKSymbol(2800.HK, nil) = %q, want 2800.HK", got)
+	}
+	if got := fqDailySymbolFile("TENCENTUSDT", store.FactorQuantMarketHK); got != "0700.HK.json" {
+		t.Fatalf("fqDailySymbolFile(TENCENTUSDT, hk) = %q, want 0700.HK.json", got)
+	}
+	if got := fqDailySymbolFile("HK0992USDT", store.FactorQuantMarketHK); got != "0992.HK.json" {
+		t.Fatalf("fqDailySymbolFile(HK0992USDT, hk) = %q, want 0992.HK.json", got)
+	}
+
+	// 2. End-to-end HK regime detection (2800.HK benchmark), custom hk_universe.json,
+	//    HK(\d{4})USDT pattern mapping, exact <sym>.json fallback, and h=20 adaptive stop.
+	root := t.TempDir()
+	dailyDir := filepath.Join(root, "daily")
+	start := fqDay("2026-06-01")
+	nDays := 120
+	asOf := start.AddDate(0, 0, nDays-1).Format(factorDateFmt)
+
+	// 2800.HK in clear bull trend.
+	fqWriteDailyJSON(t, dailyDir, "2800.HK.json", start, fqSeriesLinear(nDays, 20, 0.25))
+
+	// Write a local hk_universe.json mapping TENCENT -> 0700.HK (and leave BYD unmapped to test exact fallback).
+	hkUniRaw, err := json.Marshal(map[string]any{
+		"benchmark": "2800.HK",
+		"binance_map": map[string]string{
+			"TENCENT": "0700.HK",
+			"HK0992":  "0992.HK",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "hk_universe.json"), hkUniRaw, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// ~2.0% daily vol series for TENCENT -> 0700.HK.json.
+	volCloses := make([]float64, nDays)
+	for d := 0; d < nDays; d++ {
+		if d%2 == 0 {
+			volCloses[d] = 400.0 * 1.01
+		} else {
+			volCloses[d] = 400.0 * 0.99
+		}
+	}
+	fqWriteDailyJSON(t, dailyDir, "0700.HK.json", start, volCloses)
+	fqWriteDailyJSON(t, dailyDir, "0992.HK.json", start, fqSeriesLinear(nDays, 10, 0.05))
+	fqWriteDailyJSON(t, dailyDir, "1234.HK.json", start, fqSeriesLinear(nDays, 25, 0.05)) // HK1234USDT pattern fallback
+	fqWriteDailyJSON(t, dailyDir, "BYDUSDT.json", start, fqSeriesLinear(nDays, 250, 0.2)) // exact <sym>.json fallback
+
+	pct := map[string]float64{
+		"TENCENTUSDT": 1.0,
+		"HK0992USDT":  0.05,
+		"HK1234USDT":  0.95,
+		"BYDUSDT":     0.90,
+	}
+	for i := 1; i <= 14; i++ {
+		sym := fmt.Sprintf("HK%04dUSDT", 2000+i)
+		pct[sym] = 0.10 + 0.05*float64(i)
+		fqWriteDailyJSON(t, dailyDir, fmt.Sprintf("%04d.HK.json", 2000+i), start, fqSeriesLinear(nDays, 30+float64(i), 0.1))
+	}
+
+	baseW := map[string]float64{"TENCENTUSDT": 0.5, "HK0992USDT": -0.5}
+	path := fqWriteTargetsMap(t, root, store.FactorQuantMarketHK, asOf, 20, baseW, pct, nil)
+	loaded, err := loadQuantTargets(path, store.FactorQuantMarketHK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &store.FactorQuantConfig{Market: store.FactorQuantMarketHK, Horizon: 0, TargetsPath: path}
+	eff, info := fqResolveRegimeTargets(loaded, cfg, path)
+	if info.Benchmark != "2800.HK" || info.State != fqRegimeBull || !info.Applied {
+		t.Fatalf("HK regime = %+v, want benchmark=2800.HK state=bull applied=true", info)
+	}
+	if eff.Weights["TENCENTUSDT"] <= 0 || eff.Weights["HK1234USDT"] <= 0 || eff.Weights["BYDUSDT"] <= 0 || eff.Weights["HK0992USDT"] >= 0 {
+		t.Fatalf("expected mapped HK symbols in tilted weights, got %+v", eff.Weights)
+	}
+
+	// fqComputeAdaptiveStopPrice: TENCENTUSDT resolves 0700.HK.json, defaults h=20,
+	// and yields ~22.4% stop distance (2.5 * ~0.02 * sqrt(20)) clamped within [12%, 30%].
+	stopHK, trailing := fqComputeAdaptiveStopPrice("TENCENTUSDT", fqSideLong, 100, 100, 100, 0.20, cfg, asOf)
+	if trailing || stopHK < 74.0 || stopHK > 81.0 {
+		t.Fatalf("HK adaptive stop = %v (trailing=%v), want in [74, 81] with h=20", stopHK, trailing)
+	}
+}
+
+func TestFQConcentrationRespectsMaxNameCap(t *testing.T) {
+	t.Run("water_fill_partial_cap_preserves_uncapped_ratios", func(t *testing.T) {
+		tg := &quantTargets{
+			Status: quantStatusOK,
+			Rule:   quantRule{Name: "ls_invvol_protected_v1"}, // MaxNameWeight=0 -> default fqRegimeMaxNameWeight (0.10)
+			Weights: map[string]float64{
+				"L1USDT": 0.06, "L2USDT": 0.04, "L3USDT": 0.03, "L4USDT": 0.01, "L5USDT": 0.08, "L6USDT": 0.08,
+				"S1USDT": -0.06, "S2USDT": -0.04, "S3USDT": -0.03, "S4USDT": -0.01, "S5USDT": -0.08, "S6USDT": -0.08,
+			},
+			Pct: map[string]float64{
+				"L1USDT": 0.98, "L2USDT": 0.95, "L3USDT": 0.90, "L4USDT": 0.85, "L5USDT": 0.70, "L6USDT": 0.60,
+				"S1USDT": 0.02, "S2USDT": 0.05, "S3USDT": 0.10, "S4USDT": 0.15, "S5USDT": 0.30, "S6USDT": 0.40,
+			},
+		}
+		var info fqRegimeInfo
+		out := fqApplyConcentrationAndShortGuardrails(tg, &store.FactorQuantConfig{MaxPositionsPerSide: 4}, nil, &info)
+		if info.LongCount != 4 || info.ShortCount != 4 {
+			t.Fatalf("counts = %dL/%dS, want 4L/4S", info.LongCount, info.ShortCount)
+		}
+		fqNear(t, out.Weights["L1USDT"], 0.10, "L1 capped")
+		fqNear(t, out.Weights["L2USDT"], 0.10, "L2 capped")
+		fqNear(t, out.Weights["L3USDT"], 0.075, "L3 water-filled")
+		fqNear(t, out.Weights["L4USDT"], 0.025, "L4 water-filled")
+		fqNear(t, out.Weights["S1USDT"], -0.10, "S1 capped")
+		fqNear(t, out.Weights["S2USDT"], -0.10, "S2 capped")
+		fqNear(t, out.Weights["S3USDT"], -0.075, "S3 water-filled")
+		fqNear(t, out.Weights["S4USDT"], -0.025, "S4 water-filled")
+		fqNear(t, info.LongGross, 0.30, "long gross preserved")
+		fqNear(t, info.ShortGross, 0.30, "short gross preserved")
+		for sym, w := range out.Weights {
+			if math.Abs(w) > fqRegimeMaxNameWeight+1e-9 {
+				t.Fatalf("%s exceeded default maxNameCap 0.10: %v", sym, w)
+			}
+		}
+	})
+
+	t.Run("cap_takes_precedence_over_target_gross", func(t *testing.T) {
+		tg := &quantTargets{
+			Status: quantStatusOK,
+			Rule:   quantRule{Name: "ls_invvol_protected_v1"}, // default 0.10 cap
+			Weights: map[string]float64{
+				"L1USDT": 0.09, "L2USDT": 0.08, "L3USDT": 0.05, "L4USDT": 0.10, "L5USDT": 0.09, "L6USDT": 0.09,
+			},
+			Pct: map[string]float64{
+				"L1USDT": 0.99, "L2USDT": 0.95, "L3USDT": 0.90, "L4USDT": 0.70, "L5USDT": 0.65, "L6USDT": 0.60,
+			},
+		}
+		var info fqRegimeInfo
+		out := fqApplyConcentrationAndShortGuardrails(tg, &store.FactorQuantConfig{MaxPositionsPerSide: 3}, nil, &info)
+		if info.LongCount != 3 {
+			t.Fatalf("LongCount = %d, want 3", info.LongCount)
+		}
+		for _, sym := range []string{"L1USDT", "L2USDT", "L3USDT"} {
+			fqNear(t, out.Weights[sym], 0.10, sym+" saturated at cap")
+		}
+		fqNear(t, info.LongGross, 0.30, "gross capped at len(kept)*maxNameCap")
+	})
+
+	t.Run("uses_rule_max_name_weight_when_positive", func(t *testing.T) {
+		tg := &quantTargets{
+			Status: quantStatusOK,
+			Rule:   quantRule{Name: "ls_invvol_protected_v1", MaxNameWeight: 0.15},
+			Weights: map[string]float64{
+				"L1USDT": 0.10, "L2USDT": 0.08, "L3USDT": 0.04, "L4USDT": 0.02, "L5USDT": 0.13, "L6USDT": 0.13,
+			},
+			Pct: map[string]float64{
+				"L1USDT": 0.99, "L2USDT": 0.96, "L3USDT": 0.92, "L4USDT": 0.88, "L5USDT": 0.70, "L6USDT": 0.60,
+			},
+		}
+		var info fqRegimeInfo
+		out := fqApplyConcentrationAndShortGuardrails(tg, &store.FactorQuantConfig{MaxPositionsPerSide: 4}, nil, &info)
+		fqNear(t, out.Weights["L1USDT"], 0.15, "L1 capped at rule max")
+		fqNear(t, out.Weights["L2USDT"], 0.15, "L2 capped at rule max")
+		fqNear(t, out.Weights["L3USDT"], 0.133333, "L3 water-filled under rule max")
+		fqNear(t, out.Weights["L4USDT"], 0.066667, "L4 water-filled under rule max")
+		fqNear(t, info.LongGross, 0.50, "long gross reached under 0.15 cap")
+		for sym, w := range out.Weights {
+			if math.Abs(w) > 0.15+1e-9 {
+				t.Fatalf("%s exceeded rule MaxNameWeight 0.15: %v", sym, w)
+			}
+		}
+	})
+}
+

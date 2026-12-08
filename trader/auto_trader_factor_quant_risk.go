@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"nofx/logger"
@@ -172,9 +173,10 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 	}
 
 	dd, dayLoss := fqEquityLoss(acct.Equity, peak), fqEquityLoss(acct.Equity, state.DayStartEquity)
-	ddScale := fqDrawdownScale(dd, fq)
+	downScale := fqDrawdownScale(dd, fq)
+	rebalScale := fqEffectiveDrawdownScale(dd, state.AppliedDDScale, fq)
 	at.fq.mu.Lock()
-	at.fq.ddScale = ddScale
+	at.fq.ddScale = rebalScale
 	at.fq.mu.Unlock()
 	newHalt := false
 	if cap := fq.EffectiveMaxDrawdownPct(); cap > 0 && dd >= cap && state.HaltKind != fqHaltDrawdown {
@@ -216,7 +218,7 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 		at.factorQuantHaltFlatten(broker, acct, state, now)
 		return true, true
 	}
-	if !at.fqApplyDrawdownTrim(broker, acct, state, ddScale) {
+	if !at.fqApplyDrawdownTrimAt(broker, acct, state, downScale, rebalScale, dd, now) {
 		return false, false
 	}
 	return true, false
@@ -242,6 +244,28 @@ func fqDrawdownScale(dd float64, fq *store.FactorQuantConfig) float64 {
 	default:
 		return 1.0
 	}
+}
+
+// fqEffectiveDrawdownScale adds 5pp recovery hysteresis above the step-down tiers
+// so oscillation around 10%/15%/20% does not bounce rolling/rebalance budgets.
+func fqEffectiveDrawdownScale(dd, prevApplied float64, fq *store.FactorQuantConfig) float64 {
+	if fq == nil || !fq.EffectiveDrawdownScale() || fq.EffectiveMaxDrawdownPct() <= 0 {
+		return 1.0
+	}
+	down := fqDrawdownScale(dd, fq)
+	if prevApplied <= 0 || prevApplied >= 1.0 || down < prevApplied {
+		return down
+	}
+	up := prevApplied
+	switch {
+	case dd < 0.05:
+		up = 1.0
+	case dd < 0.10 && up < 0.70:
+		up = 0.70
+	case dd < 0.15 && up < 0.40:
+		up = 0.40
+	}
+	return up
 }
 
 func (at *AutoTrader) fqRiskRecord(acct *fqAccount, reason string, now time.Time) {
@@ -284,8 +308,17 @@ func (at *AutoTrader) factorQuantHaltFlatten(broker fqBroker, acct *fqAccount, s
 	}
 }
 
-// Absolute ceilings make retries idempotent after partial fills and restarts.
+// fqApplyDrawdownTrim keeps backward compatibility for unit tests calling the 4-arg entry.
 func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, state *store.FactorQuantState, scale float64) bool {
+	return at.fqApplyDrawdownTrimAt(broker, acct, state, scale, scale, 0, at.fqClock())
+}
+
+// Absolute ceilings make retries idempotent after partial fills and restarts.
+// AppliedDDScale is strictly non-increasing while positions remain open between
+// scheduled rebalances so minor equity oscillations around 10%/15%/20% never
+// compound-divide un-rebought holdings multiple times.
+func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, state *store.FactorQuantState, downScale, recoverScale, dd float64, now time.Time) bool {
+	fq := at.config.StrategyConfig.FactorQuantConfig
 	applied := state.AppliedDDScale
 	if applied <= 0 {
 		applied = 1
@@ -306,7 +339,11 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 		}
 		return true
 	}
-	if scale < applied && (state.PendingDDScale == 0 || scale < state.PendingDDScale) && state.LastAsOf != "" {
+	if state.RetryAsOf != "" && state.RetryAsOf == state.LastAsOf && state.PendingDDScale == 0 {
+		// Partial rebalance retry pending: let factorQuantRetry settle and anchor AppliedDDScale before new trims.
+		return true
+	}
+	if downScale < applied && (state.PendingDDScale == 0 || downScale < state.PendingDDScale) && state.LastAsOf != "" {
 		previous := applied
 		if state.PendingDDScale > 0 {
 			previous = state.PendingDDScale
@@ -315,8 +352,9 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 		for _, p := range acct.Positions {
 			gross += p.Qty * p.Mark
 		}
-		budget := acct.Equity * at.fqPlanConfig(at.config.StrategyConfig.FactorQuantConfig).CapitalFraction
-		ratio := scale / previous
+		baseCF := fqResolvedPlanConfig(fq).CapitalFraction
+		budget := acct.Equity * baseCF * downScale
+		ratio := downScale / previous
 		if gross > 0 {
 			ratio = math.Min(ratio, budget/gross)
 		}
@@ -330,7 +368,7 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 		}
 		data, _ := json.Marshal(ceilings)
 		state.DDTrimTargets = string(data)
-		state.PendingDDScale = scale
+		state.PendingDDScale = downScale
 		if !save() {
 			return false
 		}
@@ -339,8 +377,10 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 		if !save() {
 			return false
 		}
+		trimTargetScale := state.PendingDDScale
 		complete := true
 		ceilingsUpdated := false
+		var results []fqResult
 		for _, p := range acct.Positions {
 			key := p.Symbol + ":" + p.Side
 			target, ok := ceilings[key]
@@ -359,13 +399,20 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 				ceilingsUpdated = true
 				continue
 			}
-			res := broker.Place(fqOrder{Symbol: p.Symbol, Side: p.Side, Kind: fqKindReduce, Qty: qty, Price: p.Mark, Notional: qty * p.Mark})
+			res := broker.Place(fqOrder{
+				Symbol: p.Symbol, Side: p.Side, Kind: fqKindReduce, Qty: qty, Price: p.Mark, Notional: qty * p.Mark,
+				Reason: fmt.Sprintf("回撤 %.1f%% 阶梯缩仓至 %.0f%%", dd*100, trimTargetScale*100),
+			})
+			results = append(results, res)
 			if res.failed() {
 				complete = false
 			} else if p.Qty-qty > target {
 				ceilings[key] = p.Qty - qty
 				ceilingsUpdated = true
 			}
+		}
+		if len(results) > 0 && at.store != nil {
+			at.saveFactorQuantRecord(fqBuildDrawdownTrimRecord(acct, results, fq, at.initialBalance, dd, applied, trimTargetScale, complete, now))
 		}
 		if ceilingsUpdated {
 			data, _ := json.Marshal(ceilings)
@@ -375,15 +422,72 @@ func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, stat
 		if !complete {
 			return false
 		}
-		state.AppliedDDScale = state.PendingDDScale
+		state.AppliedDDScale = trimTargetScale
 		state.PendingDDScale = 0
 		state.DDTrimTargets = ""
 		return save()
 	}
-	// Recovery raises the baseline without buying between scheduled rebalances.
-	if scale > applied || state.AppliedDDScale == 0 {
-		state.AppliedDDScale = scale
+	// Never raise AppliedDDScale between scheduled rebalances while positions are held,
+	// because positions were not re-bought and raising the baseline would double-trim on
+	// the next dip across the boundary. Only initialize unset state or reset when flat.
+	if state.AppliedDDScale <= 0 {
+		state.AppliedDDScale = 1
+		return save()
+	}
+	if len(acct.Positions) == 0 && recoverScale > applied {
+		state.AppliedDDScale = recoverScale
 		return save()
 	}
 	return true
+}
+
+func (at *AutoTrader) fqAnchorRebalanceDDScale(state *store.FactorQuantState) {
+	at.fq.mu.Lock()
+	rebalScale := at.fq.ddScale
+	at.fq.mu.Unlock()
+	if rebalScale <= 0 {
+		rebalScale = 1.0
+	}
+	state.AppliedDDScale, state.PendingDDScale, state.DDTrimTargets = rebalScale, 0, ""
+	at.fqSaveRisk(state, func(s *store.FactorQuantStore) error {
+		return s.SetDrawdownTrim(at.id, rebalScale, 0, "")
+	})
+}
+
+func fqBuildDrawdownTrimRecord(acct *fqAccount, results []fqResult, fq *store.FactorQuantConfig, initial, dd, fromScale, toScale float64, complete bool, now time.Time) *store.DecisionRecord {
+	rec := &store.DecisionRecord{
+		Timestamp:    now.UTC(),
+		Success:      complete,
+		AccountState: fqAccountSnapshot(acct, initial),
+		Positions:    fqPositionSnapshots(acct),
+	}
+	var sb strings.Builder
+	header := fmt.Sprintf("回撤阶梯缩仓（回撤 %.2f%%：目标敞口 %.0f%% → %.0f%%）", dd*100, fromScale*100, toScale*100)
+	sb.WriteString("因子量化 · " + header + "\n")
+	rec.ExecutionLog = append(rec.ExecutionLog, "[factor_quant] "+header)
+	var failed int
+	for i, r := range results {
+		o := r.Order
+		status := "成功"
+		if !r.OK {
+			failed++
+			status = "失败：" + r.Err
+		} else if r.StopErr != "" {
+			status = "成交但止损调整失败：" + r.StopErr
+		}
+		line := fmt.Sprintf("%d. %s %s 数量=%.8g 价格≈%.6g 名义≈%.2f → %s", i+1, o.Action(), o.Symbol, o.Qty, o.Price, o.Notional, status)
+		sb.WriteString(line + "\n")
+		rec.ExecutionLog = append(rec.ExecutionLog, "[factor_quant] "+line)
+		rec.Decisions = append(rec.Decisions, store.DecisionAction{
+			Action: o.Action(), Symbol: o.Symbol, Quantity: o.Qty, Leverage: fqLeverageOf(fq), Price: o.Price,
+			Reasoning: o.Reason, EntryOrderID: r.OrderID, Timestamp: now.UTC(), Success: r.OK && r.StopErr == "",
+			Error: strings.TrimSpace(r.Err + " " + r.StopErr),
+		})
+		rec.CandidateCoins = append(rec.CandidateCoins, o.Symbol)
+	}
+	if failed > 0 {
+		rec.ErrorMessage = fmt.Sprintf("%d 笔回撤缩仓订单失败", failed)
+	}
+	rec.CoTTrace = sb.String()
+	return rec
 }

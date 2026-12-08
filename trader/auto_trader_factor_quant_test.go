@@ -1638,3 +1638,130 @@ func TestFactorQuantRetryFailedFlipCloseKeepsFilledTargetSide(t *testing.T) {
 		})
 	}
 }
+
+func TestFQRollingConsolidationPrefersHigherConvictionPct(t *testing.T) {
+	t.Run("long_prefers_higher_pct_over_larger_weight", func(t *testing.T) {
+		f := newFakeFutures(500, map[string]float64{
+			"HIGHCONVUSDT":   10,
+			"LOWVOLUSDT":     10,
+			"MISSINGPCTUSDT": 10,
+			"NANPCTUSDT":     10,
+			"SURVSHORTUSDT":  10,
+		})
+		b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+		positions := []fqPosition{
+			{Symbol: "SURVSHORTUSDT", Side: fqSideShort, Qty: 20, Mark: 10}, // $200 surviving short
+		}
+		surviving := map[string]bool{"SURVSHORTUSDT": true}
+		decayed := map[string]bool{}
+		// HIGHCONVUSDT has higher conviction pct (0.98) but higher vol -> smaller |targetWeight| (0.03 -> $15).
+		// LOWVOLUSDT has lower conviction pct (0.72) but lower vol -> larger |targetWeight| (0.09 -> $45).
+		// MISSINGPCTUSDT / NANPCTUSDT have even larger |targetWeight| (0.10) but invalid/missing pct.
+		targetWeights := map[string]float64{
+			"HIGHCONVUSDT":   0.03,
+			"LOWVOLUSDT":     0.09,
+			"MISSINGPCTUSDT": 0.10,
+			"NANPCTUSDT":     0.10,
+			"SURVSHORTUSDT":  -0.40,
+		}
+		targetPct := map[string]float64{
+			"HIGHCONVUSDT": 0.98,
+			"LOWVOLUSDT":   0.72,
+			"NANPCTUSDT":   math.NaN(),
+		}
+		rollingWeights := map[string]float64{
+			"SURVSHORTUSDT": -0.40,
+		}
+		// allowed=$12 with MinOrder=$10 can fund only one replacement order.
+		fqConsolidateRollingReplacements(
+			b, positions, surviving, decayed,
+			targetWeights, targetPct, rollingWeights,
+			500, 12, 1.0/3.0,
+			fqPlanConfig{MinOrder: 10},
+		)
+		if rollingWeights["HIGHCONVUSDT"] <= 0 {
+			t.Fatalf("expected HIGHCONVUSDT (highest pct=0.98 despite smaller |w|=0.03) to be chosen, got rollingWeights=%+v", rollingWeights)
+		}
+		if rollingWeights["LOWVOLUSDT"] != 0 || rollingWeights["MISSINGPCTUSDT"] != 0 || rollingWeights["NANPCTUSDT"] != 0 {
+			t.Fatalf("unexpected lower-conviction or missing-pct candidate selected: %+v", rollingWeights)
+		}
+	})
+
+	t.Run("short_prefers_lower_pct_over_larger_weight", func(t *testing.T) {
+		f := newFakeFutures(500, map[string]float64{
+			"HIGHCONVSHORTUSDT": 10,
+			"LOWVOLSHORTUSDT":   10,
+			"INFPCTSHORTUSDT":   10,
+			"SURVLONGUSDT":      10,
+		})
+		b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+		positions := []fqPosition{
+			{Symbol: "SURVLONGUSDT", Side: fqSideLong, Qty: 20, Mark: 10},
+		}
+		surviving := map[string]bool{"SURVLONGUSDT": true}
+		decayed := map[string]bool{}
+		targetWeights := map[string]float64{
+			"SURVLONGUSDT":      0.40,
+			"HIGHCONVSHORTUSDT": -0.03,
+			"LOWVOLSHORTUSDT":   -0.09,
+			"INFPCTSHORTUSDT":   -0.10,
+		}
+		targetPct := map[string]float64{
+			"HIGHCONVSHORTUSDT": 0.02,
+			"LOWVOLSHORTUSDT":   0.28,
+			"INFPCTSHORTUSDT":   math.Inf(-1),
+		}
+		rollingWeights := map[string]float64{
+			"SURVLONGUSDT": 0.40,
+		}
+		fqConsolidateRollingReplacements(
+			b, positions, surviving, decayed,
+			targetWeights, targetPct, rollingWeights,
+			500, 12, 1.0/3.0,
+			fqPlanConfig{MinOrder: 10},
+		)
+		if rollingWeights["HIGHCONVSHORTUSDT"] >= 0 {
+			t.Fatalf("expected HIGHCONVSHORTUSDT (lowest pct=0.02 despite smaller |w|=0.03) to be chosen, got rollingWeights=%+v", rollingWeights)
+		}
+		if rollingWeights["LOWVOLSHORTUSDT"] != 0 || rollingWeights["INFPCTSHORTUSDT"] != 0 {
+			t.Fatalf("unexpected weaker short or inf-pct candidate selected: %+v", rollingWeights)
+		}
+	})
+
+	t.Run("tie_break_abs_weight_then_symbol_and_missing_pct_fallback", func(t *testing.T) {
+		f := newFakeFutures(500, map[string]float64{
+			"AAAUSDT": 10,
+			"BBBUSDT": 10,
+			"CCCUSDT": 10,
+		})
+		b := newFQFuturesBroker(f, 3, 0.2, 0.2)
+		// Same pct within 1e-12 -> larger |tw| wins (BBBUSDT over AAAUSDT).
+		rollingWeights := map[string]float64{}
+		fqConsolidateRollingReplacements(
+			b, nil, map[string]bool{}, map[string]bool{},
+			map[string]float64{"AAAUSDT": 0.04, "BBBUSDT": 0.08, "CCCUSDT": 0.08},
+			map[string]float64{"AAAUSDT": 0.90, "BBBUSDT": 0.90 + 5e-13, "CCCUSDT": 0.90},
+			rollingWeights,
+			500, 12, 1.0/3.0,
+			fqPlanConfig{MinOrder: 10},
+		)
+		// BBBUSDT and CCCUSDT tie on pct and |tw|=0.08 -> smaller sym BBBUSDT wins.
+		if rollingWeights["BBBUSDT"] <= 0 || rollingWeights["AAAUSDT"] != 0 || rollingWeights["CCCUSDT"] != 0 {
+			t.Fatalf("expected BBBUSDT via |tw| then sym tie-break, got %+v", rollingWeights)
+		}
+
+		// Missing targetPct -> falls back to largest |tw| (BBBUSDT over AAAUSDT).
+		rollingFallback := map[string]float64{}
+		fqConsolidateRollingReplacements(
+			b, nil, map[string]bool{}, map[string]bool{},
+			map[string]float64{"AAAUSDT": 0.04, "BBBUSDT": 0.08},
+			nil,
+			rollingFallback,
+			500, 12, 1.0/3.0,
+			fqPlanConfig{MinOrder: 10},
+		)
+		if rollingFallback["BBBUSDT"] <= 0 || rollingFallback["AAAUSDT"] != 0 {
+			t.Fatalf("expected BBBUSDT on missing pct fallback, got %+v", rollingFallback)
+		}
+	})
+}

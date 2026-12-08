@@ -559,3 +559,132 @@ func TestFQDrawdownTrimRestartAndLowerTier(t *testing.T) {
 		t.Fatalf("lower tier failed: %+v", f.pos)
 	}
 }
+
+func TestFQDrawdownTrimHysteresisAndNoCascade(t *testing.T) {
+	at, f, b := fqRiskTrader(t, "dd-hysteresis")
+	cfg := at.config.StrategyConfig.FactorQuantConfig
+	cfg.DailyLossPct = fqPtr(0)
+	now := fqDay("2026-11-01")
+	at.factorQuantTick(b, now) // peak = 10000, last_as_of = 2026-10-31
+
+	f.pos["XUSDT:short"] = &fakePos{"XUSDT", fqSideShort, 50, 100}
+	// 1. Dip to dd=10.35% -> single 0.70x trim (qty 50 -> 35) and audit record written.
+	f.equity = 8965
+	at.factorQuantTick(b, now.Add(5*time.Minute))
+	fqNear(t, f.pos["XUSDT:short"].qty, 35, "first 10% drawdown trim")
+	if got := fqRiskState(t, at).AppliedDDScale; got != 0.7 {
+		t.Fatalf("AppliedDDScale = %v, want 0.7", got)
+	}
+	if recs := fqRecords(t, at); len(recs) != 1 || len(recs[0].Decisions) != 1 || recs[0].Decisions[0].Action != "close_short" {
+		t.Fatalf("missing audit DecisionRecord for dd trim: %+v", recs)
+	}
+
+	// 2. Bounce slightly above 10% line (dd=9.4%) then dip back to 10.2%: must NOT re-chop!
+	f.equity = 9060
+	at.factorQuantTick(b, now.Add(10*time.Minute))
+	f.equity = 8980
+	at.factorQuantTick(b, now.Add(15*time.Minute))
+	fqNear(t, f.pos["XUSDT:short"].qty, 35, "oscillation near 10% must not cascade trim")
+	if got := fqRiskState(t, at).AppliedDDScale; got != 0.7 {
+		t.Fatalf("AppliedDDScale flipped during oscillation: %v", got)
+	}
+
+	// 3. Even deep recovery to dd=3% between scheduled rebalances has not re-bought positions,
+	// so a subsequent dip back to dd=10.5% must NOT trim 35 -> 24.5.
+	f.equity = 9700
+	at.factorQuantTick(b, now.Add(20*time.Minute))
+	f.equity = 8950
+	at.factorQuantTick(b, now.Add(25*time.Minute))
+	fqNear(t, f.pos["XUSDT:short"].qty, 35, "un-rebalanced recovery must not cause double trim")
+
+	// 4. Deepening to dd=16% (tier 0.40) DOES step down cleanly from 35 to 20.
+	f.equity = 8400
+	at.factorQuantTick(b, now.Add(30*time.Minute))
+	fqNear(t, f.pos["XUSDT:short"].qty, 20, "deeper 15% drawdown must step down from 35 to 20")
+	if got := fqRiskState(t, at).AppliedDDScale; got != 0.4 {
+		t.Fatalf("AppliedDDScale = %v, want 0.4", got)
+	}
+
+	// 5. After recovery below 5% hysteresis (<9500) + a clean scheduled rebalance at H=3,
+	// portfolio rebuilds to 1.0x and resets AppliedDDScale to 1.0, re-arming future trims.
+	f.equity = 9600
+	cfg.TargetsPath = writeTargetsFile(t, filepath.Dir(cfg.TargetsPath), targetsJSON("crypto", "ok", "2026-11-03", 3, `{"XUSDT":-0.5,"YUSDT":0.5}`))
+	rebalDay := fqDay("2026-11-04")
+	at.factorQuantTick(b, rebalDay)
+	if got := fqRiskState(t, at).AppliedDDScale; got != 1.0 {
+		t.Fatalf("scheduled rebalance after recovery did not reset AppliedDDScale: %v", got)
+	}
+	f.equity = 8900
+	at.factorQuantTick(b, rebalDay.Add(5*time.Minute))
+	if f.pos["XUSDT:short"].qty >= 48 {
+		t.Fatalf("re-armed 10%% drawdown trim did not execute after rebalance reset, qty=%v", f.pos["XUSDT:short"].qty)
+	}
+}
+
+func TestFQDrawdownScaleRetryAnchoring(t *testing.T) {
+	// Case 1: Recovery rebalance (0.70 -> 1.0) fails one open order then succeeds on retry:
+	// AppliedDDScale must anchor to 1.0 after retry settles so future 10% trims work.
+	t.Run("recovery_partial_then_retry_reanchors", func(t *testing.T) {
+		at, f, b := fqRiskTrader(t, "dd-retry-up")
+		cfg := at.config.StrategyConfig.FactorQuantConfig
+		cfg.DailyLossPct = fqPtr(0)
+		now := fqDay("2026-11-01")
+		at.factorQuantTick(b, now)
+
+		f.pos["XUSDT:short"] = &fakePos{"XUSDT", fqSideShort, 50, 100}
+		f.equity = 8900
+		at.factorQuantTick(b, now.Add(5*time.Minute))
+		if got := fqRiskState(t, at).AppliedDDScale; got != 0.7 {
+			t.Fatalf("AppliedDDScale = %v, want 0.7", got)
+		}
+
+		f.equity = 9600
+		f.failOpen["YUSDT"] = true
+		cfg.TargetsPath = writeTargetsFile(t, filepath.Dir(cfg.TargetsPath), targetsJSON("crypto", "ok", "2026-11-03", 3, `{"XUSDT":-0.5,"YUSDT":0.5}`))
+		rebalDay := fqDay("2026-11-04")
+		at.factorQuantTick(b, rebalDay)
+		if got := fqRiskState(t, at).RetryAsOf; got != "2026-11-03" {
+			t.Fatalf("RetryAsOf = %q, want 2026-11-03", got)
+		}
+
+		f.failOpen["YUSDT"] = false
+		at.factorQuantTick(b, rebalDay.Add(5*time.Minute))
+		st := fqRiskState(t, at)
+		if st.RetryAsOf != "" || st.AppliedDDScale != 1.0 {
+			t.Fatalf("post-retry state = %+v, want RetryAsOf='' and AppliedDDScale=1.0", st)
+		}
+		f.equity = 8850
+		at.factorQuantTick(b, rebalDay.Add(10*time.Minute))
+		if got := fqRiskState(t, at).AppliedDDScale; got != 0.7 {
+			t.Fatalf("re-armed AppliedDDScale = %v, want 0.7", got)
+		}
+	})
+
+	// Case 2: Rebalance during active 10%..15% drawdown (1.0 -> 0.70) partially fails:
+	// Next tick's risk check must NOT compound-trim 0.70x down to 0.49x while retry settles.
+	t.Run("drawdown_rebalance_partial_no_double_chop", func(t *testing.T) {
+		at, f, b := fqRiskTrader(t, "dd-retry-down")
+		cfg := at.config.StrategyConfig.FactorQuantConfig
+		cfg.DailyLossPct = fqPtr(0)
+		now := fqDay("2026-11-01")
+		at.factorQuantTick(b, now)
+
+		f.equity = 8850 // 11.5% drawdown -> rebalScale = 0.70
+		f.failOpen["YUSDT"] = true
+		cfg.TargetsPath = writeTargetsFile(t, filepath.Dir(cfg.TargetsPath), targetsJSON("crypto", "ok", "2026-11-03", 3, `{"XUSDT":-0.5,"YUSDT":0.5}`))
+		rebalDay := fqDay("2026-11-04")
+		at.factorQuantTick(b, rebalDay)
+		xInitial := f.pos["XUSDT:short"].qty
+
+		f.failOpen["YUSDT"] = false
+		at.factorQuantTick(b, rebalDay.Add(5*time.Minute))
+		st := fqRiskState(t, at)
+		if st.RetryAsOf != "" || st.AppliedDDScale != 0.7 {
+			t.Fatalf("post-retry drawdown state = %+v, want RetryAsOf='' and AppliedDDScale=0.7", st)
+		}
+		fqNear(t, f.pos["XUSDT:short"].qty, xInitial, "XUSDT must stay at 0.70x budget without 0.49x double trim")
+		if f.pos["YUSDT:long"] == nil || f.pos["YUSDT:long"].qty <= 0 {
+			t.Fatalf("retry did not open YUSDT: %+v", f.pos)
+		}
+	})
+}

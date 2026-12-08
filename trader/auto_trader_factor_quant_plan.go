@@ -105,9 +105,9 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 			return fqDecision{Code: fqCodeUnmanaged, Horizon: horizon,
 				Reason: "账户已有持仓但没有调仓记录，为避免误动非本策略持仓，不调仓（需人工清仓后才会首次调仓）"}
 		}
-		if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
+		if fqUSWindowBlocked(cfg, now) {
 			return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-				Reason: "美股非正盘流动性时段（仅美东交易日 09:45–15:45 执行，半日市 09:45–12:45），实盘跳过调仓以避免盘前薄盘口与开盘跳空滑点，下一正盘窗口自动执行"}
+				Reason: fqUSRebalanceBlockReason(cfg)}
 		}
 		return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon, Reason: "首次调仓（账户空仓）"}
 	}
@@ -119,20 +119,30 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 		return fqDecision{Code: fqCodeTooSoon, Horizon: horizon,
 			Reason: fmt.Sprintf("距上次调仓 as_of=%s 仅 %d 天，未满 horizon=%d 天", lastAsOf, gap, horizon)}
 	}
-	if cfg.IsUS() && cfg.AllowLive && !fqUSLiveRebalanceOpen(now) {
+	if fqUSWindowBlocked(cfg, now) {
 		return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
-			Reason: "美股非正盘流动性时段（仅美东交易日 09:45–15:45 执行，半日市 09:45–12:45），实盘跳过调仓以避免盘前薄盘口与开盘跳空滑点，下一正盘窗口自动执行"}
+			Reason: fqUSRebalanceBlockReason(cfg)}
 	}
 	return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon,
 		Reason: fmt.Sprintf("距上次调仓 as_of=%s 已 %d 天 ≥ horizon=%d", lastAsOf, fqDaysBetween(last, t.asOfDate), horizon)}
 }
 
-// fqUSLiveRebalanceOpen reports whether US equity regular trading session is
-// active with a 15-minute open/close buffer (09:45–15:45 ET, or 09:45–12:45 ET
-// on NYSE half-days). Restricting live Binance TradFi equity perpetual
-// rebalances to liquid regular hours avoids pre-market thin order books and
-// opening-gap whipsaws.
-func fqUSLiveRebalanceOpen(now time.Time) bool {
+var fqETLoc = func() *time.Location {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
+func fqUSRebalanceBlockReason(cfg *store.FactorQuantConfig) string {
+	if cfg != nil && cfg.EffectiveUSRebalanceSchedule() == store.FactorQuantUSScheduleRTHOnly {
+		return "美股非正盘流动性时段（仅美东交易日 09:45–15:45 执行，半日市 09:45–12:45），跳过调仓以避免盘前薄盘口与开盘跳空滑点，下一正盘窗口自动执行"
+	}
+	return "美股非 5×23 活跃窗口（美东周日 21:00–周五 20:00，避开每日 20:00–21:00 休市、NYSE 假日及开收盘前后 15 分钟缓冲），跳过调仓，下一活跃窗口自动执行"
+}
+
+func fqUSRTHRebalanceOpen(now time.Time) bool {
 	open, close, ok := usstock.SessionBounds(now)
 	if !ok {
 		return false
@@ -140,6 +150,56 @@ func fqUSLiveRebalanceOpen(now time.Time) bool {
 	start := open.Add(fqUSLiveOpenBuffer)
 	end := close.Add(-fqUSLiveCloseBuffer)
 	return !now.Before(start) && now.Before(end)
+}
+
+func fqUSRebalanceOpenFor(cfg *store.FactorQuantConfig, now time.Time) bool {
+	if cfg != nil && cfg.EffectiveUSRebalanceSchedule() == store.FactorQuantUSScheduleRTHOnly {
+		return fqUSRTHRebalanceOpen(now)
+	}
+	return fqUSLiveRebalanceOpen(now)
+}
+
+// fqUSWindowBlocked reports whether a US factor_quant rebalance, retry, rolling,
+// or flatten operation must wait for the configured US session window. Live US
+// always enforces the configured schedule (5×23 default or rth_only); paper US
+// defaults to unconstrained unless rth_only is explicitly configured.
+func fqUSWindowBlocked(cfg *store.FactorQuantConfig, now time.Time) bool {
+	if !cfg.IsUS() {
+		return false
+	}
+	rthOnly := cfg.EffectiveUSRebalanceSchedule() == store.FactorQuantUSScheduleRTHOnly
+	if !cfg.AllowLive && !rthOnly {
+		return false
+	}
+	return !fqUSRebalanceOpenFor(cfg, now)
+}
+
+// fqUSLiveRebalanceOpen reports whether `now` falls inside the US 5×23 active
+// rebalance window (Sun 21:00–Fri 20:00 ET, excluding the 20:00–21:00 ET daily
+// closed break, NYSE holidays, and 15-minute safety buffers around the 21:00 ET
+// open, 09:30 ET regular open, regular close, and 20:00 ET break/close).
+func fqUSLiveRebalanceOpen(now time.Time) bool {
+	if usstock.SessionAt(now) == usstock.SessionClosed {
+		return false
+	}
+	et := now.In(fqETLoc)
+	dayBreakStart := time.Date(et.Year(), et.Month(), et.Day(), 20, 0, 0, 0, fqETLoc)
+	dayBreakEnd := time.Date(et.Year(), et.Month(), et.Day(), 21, 0, 0, 0, fqETLoc)
+	if !now.Before(dayBreakStart.Add(-fqUSLiveCloseBuffer)) && now.Before(dayBreakStart) {
+		return false
+	}
+	if !now.Before(dayBreakEnd) && now.Before(dayBreakEnd.Add(fqUSLiveOpenBuffer)) {
+		return false
+	}
+	if open, close, ok := usstock.SessionBounds(now); ok {
+		if !now.Before(open) && now.Before(open.Add(fqUSLiveOpenBuffer)) {
+			return false
+		}
+		if !now.Before(close.Add(-fqUSLiveCloseBuffer)) && now.Before(close) {
+			return false
+		}
+	}
+	return true
 }
 
 // ------------------------------------------------------------ order planner

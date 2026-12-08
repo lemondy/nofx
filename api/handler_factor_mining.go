@@ -8,14 +8,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"nofx/logger"
+	"nofx/store"
 )
 
 const factorMiningMaxFileSize = 8 << 20 // 8 MiB per file, including runs.jsonl.
@@ -257,8 +260,9 @@ func (s *Server) handleFactorMiningOverview(c *gin.Context) {
 	}
 	body := gin.H{
 		"status":   read("status.json", false),
-		"zoo":      gin.H{"crypto": read("crypto/zoo.json", true), "us": read("us/zoo.json", true)},
-		"ensemble": gin.H{"crypto": read("crypto/ensemble.json", false), "us": read("us/ensemble.json", false)},
+		"zoo":      gin.H{"crypto": read("crypto/zoo.json", true), "us": read("us/zoo.json", true), "hk": read("hk/zoo.json", true)},
+		"ensemble": gin.H{"crypto": read("crypto/ensemble.json", false), "us": read("us/ensemble.json", false), "hk": read("hk/ensemble.json", false)},
+		"qlib":     gin.H{"crypto": read("crypto/qlib_summary.json", false), "us": read("us/qlib_summary.json", false), "hk": read("hk/qlib_summary.json", false)},
 	}
 	if len(errors) > 0 {
 		body["errors"] = errors
@@ -309,4 +313,204 @@ func (s *Server) handleFactorMiningRuns(c *gin.Context) {
 		body["errors"] = errors
 	}
 	c.JSON(http.StatusOK, body)
+}
+
+var (
+	factorMiningLLMConfigMu     sync.Mutex
+	factorMiningProviderPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+)
+
+type factorMiningLLMConfig struct {
+	Enabled         bool    `json:"enabled"`
+	Provider        string  `json:"provider"`
+	ModelID         string  `json:"model_id"`
+	ModelName       string  `json:"model_name"`
+	CustomModelName string  `json:"custom_model_name"`
+	UpdatedAt       *string `json:"updated_at"`
+}
+
+type factorMiningLLMModel struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Provider        string `json:"provider"`
+	Enabled         bool   `json:"enabled"`
+	CustomModelName string `json:"custom_model_name"`
+	CustomAPIURL    string `json:"custom_api_url"`
+	HasAPIKey       bool   `json:"has_api_key"`
+}
+
+type updateFactorMiningLLMConfigRequest struct {
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	ModelID  string `json:"model_id"`
+}
+
+func defaultFactorMiningLLMConfig() factorMiningLLMConfig {
+	return factorMiningLLMConfig{
+		Enabled:  true,
+		Provider: "openai",
+	}
+}
+
+func (s *Server) listFactorMiningUserModels(userID string) ([]*store.AIModel, error) {
+	if s.store == nil {
+		return nil, nil
+	}
+	return s.store.AIModel().List(userID)
+}
+
+func projectFactorMiningLLMModels(models []*store.AIModel) []factorMiningLLMModel {
+	out := make([]factorMiningLLMModel, 0, len(models))
+	for _, m := range models {
+		if m == nil {
+			continue
+		}
+		out = append(out, factorMiningLLMModel{
+			ID:              m.ID,
+			Name:            m.Name,
+			Provider:        m.Provider,
+			Enabled:         m.Enabled,
+			CustomModelName: m.CustomModelName,
+			CustomAPIURL:    m.CustomAPIURL,
+			HasAPIKey:       strings.TrimSpace(string(m.APIKey)) != "",
+		})
+	}
+	return out
+}
+
+func readFactorMiningLLMConfig(path string) (factorMiningLLMConfig, string) {
+	cfg := defaultFactorMiningLLMConfig()
+	data := readFactorMiningFile(path)
+	if data == nil {
+		return cfg, reportReadFailure(path, factorMiningMaxFileSize)
+	}
+	trimmed := bytes.TrimSpace(data)
+	if !bytes.HasPrefix(trimmed, []byte("{")) {
+		logger.Warnf("[factor-mining] Invalid JSON in %s", path)
+		return defaultFactorMiningLLMConfig(), "invalid_or_unreadable"
+	}
+	if err := json.Unmarshal(trimmed, &cfg); err != nil {
+		logger.Warnf("[factor-mining] Invalid JSON in %s: %v", path, err)
+		return defaultFactorMiningLLMConfig(), "invalid_or_unreadable"
+	}
+	return cfg, ""
+}
+
+func writeFactorMiningLLMConfigAtomic(path string, cfg factorMiningLLMConfig) error {
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".llm_config-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	defer os.Remove(tmpPath)
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
+}
+
+func (s *Server) handleGetFactorMiningLLMConfig(c *gin.Context) {
+	userID := c.GetString("user_id")
+	dbModels, err := s.listFactorMiningUserModels(userID)
+	if err != nil {
+		SafeInternalError(c, "List AI models", err)
+		return
+	}
+	path := filepath.Join(factorMiningDir(), "llm_config.json")
+	cfg, errCode := readFactorMiningLLMConfig(path)
+	body := gin.H{
+		"config": cfg,
+		"models": projectFactorMiningLLMModels(dbModels),
+	}
+	if errCode != "" {
+		body["errors"] = gin.H{"llm_config": errCode}
+	}
+	c.JSON(http.StatusOK, body)
+}
+
+func (s *Server) handleUpdateFactorMiningLLMConfig(c *gin.Context) {
+	var req updateFactorMiningLLMConfigRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		SafeBadRequest(c, "Invalid request body")
+		return
+	}
+
+	userID := c.GetString("user_id")
+	dbModels, err := s.listFactorMiningUserModels(userID)
+	if err != nil {
+		SafeInternalError(c, "List AI models", err)
+		return
+	}
+
+	modelID := strings.TrimSpace(req.ModelID)
+	provider := strings.TrimSpace(req.Provider)
+	cfg := factorMiningLLMConfig{
+		Enabled: req.Enabled,
+		ModelID: modelID,
+	}
+
+	if modelID != "" {
+		var selected *store.AIModel
+		for _, m := range dbModels {
+			if m != nil && m.ID == modelID {
+				selected = m
+				break
+			}
+		}
+		if selected == nil {
+			SafeNotFound(c, "AI model")
+			return
+		}
+		if req.Enabled && (!selected.Enabled || strings.TrimSpace(string(selected.APIKey)) == "") {
+			SafeBadRequest(c, "Selected AI model must be enabled with an API key / 所选 AI 模型必须已启用并配置 API Key")
+			return
+		}
+		cfg.Provider = selected.Provider
+		cfg.ModelName = selected.Name
+		cfg.CustomModelName = selected.CustomModelName
+	} else {
+		if req.Enabled && provider == "" {
+			SafeBadRequest(c, "model_id or provider is required when enabled / 启用时必须指定模型或 provider")
+			return
+		}
+		if provider != "" && !factorMiningProviderPattern.MatchString(provider) {
+			SafeBadRequest(c, "Invalid provider name / 无效的 provider 名称")
+			return
+		}
+		cfg.Provider = provider
+	}
+
+	updatedAt := time.Now().UTC().Format(time.RFC3339)
+	cfg.UpdatedAt = &updatedAt
+
+	path := filepath.Join(factorMiningDir(), "llm_config.json")
+	factorMiningLLMConfigMu.Lock()
+	err = writeFactorMiningLLMConfigAtomic(path, cfg)
+	factorMiningLLMConfigMu.Unlock()
+	if err != nil {
+		SafeInternalError(c, "Save factor mining LLM config", err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"config": cfg,
+		"models": projectFactorMiningLLMModels(dbModels),
+	})
 }

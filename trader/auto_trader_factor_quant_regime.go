@@ -44,7 +44,7 @@ const (
 
 type fqRegimeInfo struct {
 	State          string  `json:"state"`       // bull | bear | chop | unknown
-	Benchmark      string  `json:"benchmark"`   // BTCUSDT | SPY
+	Benchmark      string  `json:"benchmark"`   // BTCUSDT | SPY | 2800.HK
 	AsOf           string  `json:"as_of"`       // benchmark last bar date used
 	Close          float64 `json:"close"`       // benchmark close
 	EMA20          float64 `json:"ema20"`       // benchmark daily EMA20
@@ -271,8 +271,92 @@ func fqResolveDailyAndPerpPaths(targetsPath string, fq *store.FactorQuantConfig)
 				perpMapPath = filepath.Join("data", "cache", "usstock_symbols.json")
 			}
 		}
+	} else if market == store.FactorQuantMarketHK {
+		perpMapPath = fqFindHKUniversePath(dailyDir)
 	}
 	return dailyDir, perpMapPath
+}
+
+func fqFindHKUniversePath(dailyDir string) string {
+	var candidates []string
+	if dailyDir != "" {
+		base := filepath.Dir(dailyDir)
+		candidates = append(candidates,
+			filepath.Join(base, "hk_universe.json"),
+			filepath.Join(base, "..", "hk_universe.json"),
+			filepath.Join(base, "..", "scripts", "factor_mining", "hk_universe.json"),
+			filepath.Join(base, "..", "..", "scripts", "factor_mining", "hk_universe.json"),
+			filepath.Join(base, "..", "..", "..", "scripts", "factor_mining", "hk_universe.json"),
+		)
+	}
+	candidates = append(candidates,
+		filepath.Join("scripts", "factor_mining", "hk_universe.json"),
+		filepath.Join("..", "scripts", "factor_mining", "hk_universe.json"),
+		filepath.Join(factorMiningRoot(), "hk_universe.json"),
+	)
+	for _, cand := range candidates {
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand
+		}
+	}
+	return ""
+}
+
+func fqLoadHKBinanceMap(path string) (map[string]string, bool) {
+	if path == "" {
+		return nil, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	var doc struct {
+		BinanceMap map[string]string `json:"binance_map"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.BinanceMap) == 0 {
+		return nil, false
+	}
+	out := make(map[string]string, len(doc.BinanceMap))
+	for k, v := range doc.BinanceMap {
+		kk := strings.ToUpper(strings.TrimSpace(k))
+		vv := strings.ToUpper(strings.TrimSpace(v))
+		if kk != "" && vv != "" {
+			out[kk] = vv
+		}
+	}
+	return out, len(out) > 0
+}
+
+func fqAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func fqResolveHKSymbol(sym string, binanceMap map[string]string) string {
+	u := strings.ToUpper(strings.TrimSpace(sym))
+	if u == "" {
+		return sym
+	}
+	if yahoo, ok := binanceMap[u]; ok && yahoo != "" {
+		return yahoo
+	}
+	if strings.HasSuffix(u, "USDT") {
+		base := strings.TrimSuffix(u, "USDT")
+		if yahoo, ok := binanceMap[base]; ok && yahoo != "" {
+			return yahoo
+		}
+		if len(base) == 6 && strings.HasPrefix(base, "HK") && fqAllDigits(base[2:]) {
+			return base[2:] + ".HK"
+		}
+	}
+	return sym
 }
 
 func fqLoadPerpMap(path string) (map[string]string, bool) {
@@ -414,11 +498,38 @@ func fqStampWeightStats(info *fqRegimeInfo, weights map[string]float64) {
 	}
 }
 
-func fqDailySymbolFile(sym, market string) string {
-	if market == store.FactorQuantMarketUS {
+func fqDailySymbolFileWithMap(sym, market string, hkMap map[string]string) string {
+	switch market {
+	case store.FactorQuantMarketUS:
 		return strings.TrimSuffix(sym, "BUSDT") + ".json"
+	case store.FactorQuantMarketHK:
+		return fqResolveHKSymbol(sym, hkMap) + ".json"
+	default:
+		return sym + ".json"
 	}
-	return sym + ".json"
+}
+
+func fqDailySymbolFile(sym, market string) string {
+	var hkMap map[string]string
+	if market == store.FactorQuantMarketHK {
+		hkMap, _ = fqLoadHKBinanceMap(fqFindHKUniversePath(""))
+	}
+	return fqDailySymbolFileWithMap(sym, market, hkMap)
+}
+
+func fqLoadDailySymbolBars(dailyDir, sym, market, asOf string, hkMap map[string]string) ([]fqDailyBar, error) {
+	primary := fqDailySymbolFileWithMap(sym, market, hkMap)
+	bars, err := fqLoadDailyBars(filepath.Join(dailyDir, primary), asOf)
+	if err == nil || market != store.FactorQuantMarketHK {
+		return bars, err
+	}
+	fallback := sym + ".json"
+	if fallback != primary {
+		if fbBars, fbErr := fqLoadDailyBars(filepath.Join(dailyDir, fallback), asOf); fbErr == nil {
+			return fbBars, nil
+		}
+	}
+	return nil, err
 }
 
 func fqRet7OnDate(bars []fqDailyBar, asOf string) (float64, bool) {
@@ -477,7 +588,7 @@ func fqClassifyTier(market string, adv20 float64) string {
 		return ""
 	}
 	threshold := fqCryptoMegaLargeADV20
-	if market == store.FactorQuantMarketUS {
+	if market == store.FactorQuantMarketUS || market == store.FactorQuantMarketHK {
 		threshold = fqUSMegaLargeADV20
 	}
 	if adv20 >= threshold {
@@ -486,11 +597,55 @@ func fqClassifyTier(market string, adv20 float64) string {
 	return store.FactorQuantSizeTierMidSmall
 }
 
+func fqResolveSymbolTiers(weights map[string]float64, market, dailyDir, asOf string) map[string]string {
+	tierBySym := make(map[string]string, len(weights))
+	if dailyDir == "" || len(weights) == 0 {
+		return tierBySym
+	}
+	if market == "" {
+		market = store.FactorQuantMarketCrypto
+	}
+	var hkMap map[string]string
+	if market == store.FactorQuantMarketHK {
+		hkMap, _ = fqLoadHKBinanceMap(fqFindHKUniversePath(dailyDir))
+	}
+	for sym := range weights {
+		bars, err := fqLoadDailySymbolBars(dailyDir, sym, market, asOf, hkMap)
+		if err != nil {
+			continue
+		}
+		if adv, ok := fqCalcADV20(bars); ok {
+			if tier := fqClassifyTier(market, adv); tier != "" {
+				tierBySym[sym] = tier
+			}
+		}
+	}
+	return tierBySym
+}
+
+func fqStampTierAndWeightStats(info *fqRegimeInfo, weights map[string]float64, tierBySym map[string]string) {
+	if info == nil {
+		return
+	}
+	var mega, mid float64
+	for sym, w := range weights {
+		switch tierBySym[sym] {
+		case store.FactorQuantSizeTierMegaLarge:
+			mega += math.Abs(w)
+		case store.FactorQuantSizeTierMidSmall:
+			mid += math.Abs(w)
+		}
+	}
+	info.MegaLargeGross = fqRound6(mega)
+	info.MidSmallGross = fqRound6(mid)
+	fqStampWeightStats(info, weights)
+}
+
 // fqApplySizeTierGuardrails computes MegaLargeGross / MidSmallGross diagnostics
 // and, when SizeTier or MaxMidSmallExposurePct is configured, filters or
 // proportionally scales mid/small weights without lookahead (using bars <= t.AsOf).
 // When defaults are active ("all" and 0), it returns t untouched.
-func fqApplySizeTierGuardrails(t *quantTargets, fq *store.FactorQuantConfig, market, dailyDir string, info *fqRegimeInfo) *quantTargets {
+func fqApplySizeTierGuardrails(t *quantTargets, fq *store.FactorQuantConfig, market, dailyDir string, info *fqRegimeInfo) (*quantTargets, map[string]string) {
 	tierFilter := fq.EffectiveSizeTier()
 	maxMidSmallPct := 0.0
 	if fq != nil && fq.MaxMidSmallExposurePct > 0 {
@@ -500,53 +655,22 @@ func fqApplySizeTierGuardrails(t *quantTargets, fq *store.FactorQuantConfig, mar
 		info.SizeTierFilter = tierFilter
 	}
 	if t == nil || t.Status != quantStatusOK {
-		return t
+		return t, nil
 	}
 	if market == "" {
 		market = store.FactorQuantMarketCrypto
 	}
 
-	tierBySym := make(map[string]string, len(t.Weights))
-	if dailyDir != "" {
-		for sym := range t.Weights {
-			bars, err := fqLoadDailyBars(filepath.Join(dailyDir, fqDailySymbolFile(sym, market)), t.AsOf)
-			if err != nil {
-				continue
-			}
-			if adv, ok := fqCalcADV20(bars); ok {
-				if tier := fqClassifyTier(market, adv); tier != "" {
-					tierBySym[sym] = tier
-				}
-			}
-		}
-	}
-
-	stampTiers := func(weights map[string]float64) {
-		if info == nil {
-			return
-		}
-		var mega, mid float64
-		for sym, w := range weights {
-			switch tierBySym[sym] {
-			case store.FactorQuantSizeTierMegaLarge:
-				mega += math.Abs(w)
-			case store.FactorQuantSizeTierMidSmall:
-				mid += math.Abs(w)
-			}
-		}
-		info.MegaLargeGross = fqRound6(mega)
-		info.MidSmallGross = fqRound6(mid)
-		fqStampWeightStats(info, weights)
-	}
+	tierBySym := fqResolveSymbolTiers(t.Weights, market, dailyDir, t.AsOf)
 
 	// Default configuration: zero mutation parity, diagnostics only.
 	if tierFilter == store.FactorQuantSizeTierAll && maxMidSmallPct <= 0 {
-		stampTiers(t.Weights)
-		return t
+		fqStampTierAndWeightStats(info, t.Weights, tierBySym)
+		return t, tierBySym
 	}
 	if dailyDir == "" {
-		stampTiers(t.Weights)
-		return t
+		fqStampTierAndWeightStats(info, t.Weights, tierBySym)
+		return t, tierBySym
 	}
 
 	weights := make(map[string]float64, len(t.Weights))
@@ -588,10 +712,162 @@ func fqApplySizeTierGuardrails(t *quantTargets, fq *store.FactorQuantConfig, mar
 		}
 	}
 
-	stampTiers(weights)
+	fqStampTierAndWeightStats(info, weights, tierBySym)
+	if !changed {
+		return t, tierBySym
+	}
+	out := *t
+	out.Weights = weights
+	return &out, tierBySym
+}
+
+// fqApplyConcentrationAndShortGuardrails concentrates each leg to Top-N factor-ranked
+// positions (when MaxPositionsPerSide > 0) and caps total short gross exposure
+// (when MaxShortGrossPct > 0), then refreshes info stats.
+func fqApplyConcentrationAndShortGuardrails(t *quantTargets, fq *store.FactorQuantConfig, tierBySym map[string]string, info *fqRegimeInfo) *quantTargets {
+	if t == nil || t.Status != quantStatusOK || fq == nil {
+		return t
+	}
+	maxPerSide := fq.MaxPositionsPerSide
+	maxShortPct := fq.MaxShortGrossPct
+	if maxPerSide <= 0 && maxShortPct <= 0 {
+		return t
+	}
+
+	weights := make(map[string]float64, len(t.Weights))
+	for sym, w := range t.Weights {
+		weights[sym] = w
+	}
+	changed := false
+
+	if maxPerSide > 0 {
+		maxNameCap := t.Rule.MaxNameWeight
+		if maxNameCap <= 0 || math.IsNaN(maxNameCap) || math.IsInf(maxNameCap, 0) {
+			maxNameCap = fqRegimeMaxNameWeight
+		}
+		type rankedLeg struct {
+			sym string
+			w   float64
+			pct float64
+			ok  bool
+		}
+		var longs, shorts []rankedLeg
+		var longGross, shortGross float64
+		for sym, w := range weights {
+			p, hasPct := t.Pct[sym]
+			if math.IsNaN(p) || math.IsInf(p, 0) {
+				hasPct = false
+			}
+			if w > 0 {
+				longs = append(longs, rankedLeg{sym: sym, w: w, pct: p, ok: hasPct})
+				longGross += w
+			} else if w < 0 {
+				shorts = append(shorts, rankedLeg{sym: sym, w: -w, pct: p, ok: hasPct})
+				shortGross += -w
+			}
+		}
+		concentrateLeg := func(legs []rankedLeg, targetGross float64, sign float64) {
+			if len(legs) <= maxPerSide {
+				return
+			}
+			sort.Slice(legs, func(i, j int) bool {
+				if legs[i].ok != legs[j].ok {
+					return legs[i].ok
+				}
+				if legs[i].ok && legs[i].pct != legs[j].pct {
+					if sign > 0 {
+						return legs[i].pct > legs[j].pct
+					}
+					return legs[i].pct < legs[j].pct
+				}
+				if legs[i].w != legs[j].w {
+					return legs[i].w > legs[j].w
+				}
+				return legs[i].sym < legs[j].sym
+			})
+			kept := legs[:maxPerSide]
+			for _, item := range legs[maxPerSide:] {
+				delete(weights, item.sym)
+			}
+			if targetGross > 0 {
+				alloc := make(map[string]float64, len(kept))
+				active := append([]rankedLeg(nil), kept...)
+				remaining := targetGross
+				for len(active) > 0 && remaining > 1e-14 {
+					wSum := 0.0
+					for _, item := range active {
+						wSum += item.w
+					}
+					if wSum <= 0 {
+						break
+					}
+					var next []rankedLeg
+					cappedCount := 0
+					for _, item := range active {
+						w := item.w / wSum * remaining
+						if w >= maxNameCap {
+							alloc[item.sym] = maxNameCap
+							cappedCount++
+						} else {
+							next = append(next, item)
+						}
+					}
+					if cappedCount == 0 {
+						for _, item := range active {
+							alloc[item.sym] = item.w / wSum * remaining
+						}
+						break
+					}
+					remaining -= float64(cappedCount) * maxNameCap
+					active = next
+				}
+				for _, item := range kept {
+					nwAbs := fqRound6(alloc[item.sym])
+					if nwAbs > maxNameCap {
+						nwAbs = fqTrunc6(maxNameCap)
+					}
+					nw := sign * nwAbs
+					if nw == 0 {
+						delete(weights, item.sym)
+					} else {
+						weights[item.sym] = nw
+					}
+				}
+			}
+			changed = true
+		}
+		concentrateLeg(longs, longGross, 1.0)
+		concentrateLeg(shorts, shortGross, -1.0)
+	}
+
+	if maxShortPct > 0 {
+		shortGross := 0.0
+		for _, w := range weights {
+			if w < 0 {
+				shortGross += -w
+			}
+		}
+		capGross := maxShortPct / 100.0
+		if shortGross > capGross+1e-12 && shortGross > 0 {
+			scale := capGross / shortGross
+			for sym, w := range weights {
+				if w < 0 {
+					nw := fqTrunc6(w * scale)
+					if nw == 0 {
+						delete(weights, sym)
+					} else {
+						weights[sym] = nw
+					}
+					changed = true
+				}
+			}
+		}
+	}
+
 	if !changed {
 		return t
 	}
+	fqStampTierAndWeightStats(info, weights, tierBySym)
 	out := *t
 	out.Weights = weights
 	return &out
@@ -610,8 +886,11 @@ func fqResolveRegimeTargets(t *quantTargets, fq *store.FactorQuantConfig, target
 		market = t.Market
 	}
 	benchmark := "BTCUSDT"
-	if market == store.FactorQuantMarketUS {
+	switch market {
+	case store.FactorQuantMarketUS:
 		benchmark = "SPY"
+	case store.FactorQuantMarketHK:
+		benchmark = "2800.HK"
 	}
 	enabled := fq.EffectiveRegimeTilt()
 	dailyDir, perpMapPath := fqResolveDailyAndPerpPaths(targetsPath, fq)
@@ -646,12 +925,17 @@ func fqResolveRegimeTargets(t *quantTargets, fq *store.FactorQuantConfig, target
 	if t != nil {
 		fqStampWeightStats(&info, t.Weights)
 	}
-	res := fqApplyRegimeTilt(t, market, dailyDir, perpMapPath, enabled, &info)
-	res = fqApplySizeTierGuardrails(res, fq, market, dailyDir, &info)
+	var maxShortGrossPct float64
+	if fq != nil {
+		maxShortGrossPct = fq.MaxShortGrossPct
+	}
+	res := fqApplyRegimeTilt(t, market, dailyDir, perpMapPath, enabled, maxShortGrossPct, &info)
+	res, tierBySym := fqApplySizeTierGuardrails(res, fq, market, dailyDir, &info)
+	res = fqApplyConcentrationAndShortGuardrails(res, fq, tierBySym, &info)
 	return res, info
 }
 
-func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, enabled bool, info *fqRegimeInfo) *quantTargets {
+func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, enabled bool, maxShortGrossPct float64, info *fqRegimeInfo) *quantTargets {
 	if !enabled {
 		if info.Reason == "" {
 			info.Reason = "策略已关闭趋势倾斜开关，保持对称权重"
@@ -723,12 +1007,16 @@ func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, en
 		longCands = append(longCands, ordered[i].sym)
 	}
 
+	var hkMap map[string]string
+	if market == store.FactorQuantMarketHK {
+		hkMap, _ = fqLoadHKBinanceMap(perpMapPath)
+	}
 	barsBySym := make(map[string][]fqDailyBar, len(ordered))
 	loadBars := func(sym string) []fqDailyBar {
 		if b, ok := barsBySym[sym]; ok {
 			return b
 		}
-		b, err := fqLoadDailyBars(filepath.Join(dailyDir, fqDailySymbolFile(sym, market)), t.AsOf)
+		b, err := fqLoadDailySymbolBars(dailyDir, sym, market, t.AsOf, hkMap)
 		if err != nil {
 			barsBySym[sym] = nil
 			return nil
@@ -818,6 +1106,7 @@ func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, en
 	total := float64(len(longs) + len(shorts))
 	var longGross, shortGross float64
 	var favoredCap, counterDesired float64
+	bearShortCapped := false
 	if info.State == fqRegimeBull {
 		longGross = math.Max(float64(len(longs))/total, 0.5)
 		shortGross = 1.0 - longGross
@@ -826,11 +1115,23 @@ func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, en
 	} else {
 		shortGross = math.Max(float64(len(shorts))/total, 0.5)
 		longGross = 1.0 - shortGross
+		if maxShortGrossPct > 0 {
+			capGross := maxShortGrossPct / 100.0
+			if shortGross > capGross {
+				shortGross = capGross
+				longGross = math.Min(1.0-shortGross, 0.5)
+				bearShortCapped = true
+			}
+		}
 		favoredCap = float64(len(shorts)) * fqRegimeMaxNameWeight
 		counterDesired = longGross
 	}
-	if favoredCap+1e-9 < counterDesired {
-		info.Reason = fmt.Sprintf("趋势筛选后优势方上限不足（%.1f%% < %.1f%%），沿用基础目标权重", favoredCap*100, counterDesired*100)
+	reqCap := counterDesired
+	if bearShortCapped {
+		reqCap = shortGross
+	}
+	if favoredCap+1e-9 < reqCap {
+		info.Reason = fmt.Sprintf("趋势筛选后优势方上限不足（%.1f%% < %.1f%%），沿用基础目标权重", favoredCap*100, reqCap*100)
 		return t
 	}
 
@@ -865,7 +1166,7 @@ func fqApplyRegimeTilt(t *quantTargets, market, dailyDir, perpMapPath string, en
 	fqStampWeightStats(&checkInfo, merged)
 	if checkInfo.LongCount == 0 || checkInfo.ShortCount == 0 ||
 		(info.State == fqRegimeBull && checkInfo.LongGross+1e-6 < checkInfo.ShortGross) ||
-		(info.State == fqRegimeBear && checkInfo.ShortGross+1e-6 < checkInfo.LongGross) {
+		(info.State == fqRegimeBear && !bearShortCapped && checkInfo.ShortGross+1e-6 < checkInfo.LongGross) {
 		info.Reason = fmt.Sprintf("趋势倾斜后实际敞口无法保持优势方向（多 %.1f%% / 空 %.1f%%），沿用基础目标权重", checkInfo.LongGross*100, checkInfo.ShortGross*100)
 		return t
 	}
@@ -905,8 +1206,8 @@ func fqCalcATR14(bars []fqDailyBar) (float64, bool) {
 // fqComputeAdaptiveStopPrice resolves a position's protective stop price.
 // When VolAdaptiveStop is active:
 //  1. Initial stop distance adapts to 30-day realized volatility (2.5 * sigma30 * sqrt(H)),
-//     clamped to [8%, 28%] for crypto ([6%, 18%] for US when H<=5, scaled by sqrt(H/5) up
-//     to [12%, 30%] for longer US horizons such as 28d momentum), scaled proportionally to
+//     clamped to [8%, 28%] for crypto ([6%, 18%] for US/HK when H<=5, scaled by sqrt(H/5) up
+//     to [12%, 30%] for longer US/HK horizons such as 20d/28d), scaled proportionally to
 //     basePct/0.20, falling back to basePct when daily bars are unavailable.
 //  2. Once peak favorable excursion reaches >= max(stopPct, 15%), a Chandelier trailing stop
 //     ratchets from peakMark by 2.0 * ATR14 (or 50% of unrealized profit when ATR14 is unavailable),
@@ -917,11 +1218,12 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 	}
 	stopPct := basePct
 	var atr14 float64
+	var atrPct float64
 	hasATR := false
 
 	adaptive := fq != nil && fq.EffectiveVolAdaptiveStop()
 	if adaptive {
-		dailyDir, _ := fqResolveDailyAndPerpPaths(factorQuantTargetsPath(fq), fq)
+		dailyDir, perpMapPath := fqResolveDailyAndPerpPaths(factorQuantTargetsPath(fq), fq)
 		market := fq.Market
 		if market == "" {
 			market = store.FactorQuantMarketCrypto
@@ -934,14 +1236,23 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 			h = 3
 			if market == store.FactorQuantMarketUS {
 				h = 5
+			} else if market == store.FactorQuantMarketHK {
+				h = 20
 			}
 		}
 		if dailyDir != "" {
-			dailyFile := fqDailySymbolFile(sym, market)
+			var bars []fqDailyBar
+			var err error
 			if fq != nil && fq.IsUS() && fq.AllowLive {
-				dailyFile = strings.TrimSuffix(sym, "USDT") + ".json"
+				bars, err = fqLoadDailyBars(filepath.Join(dailyDir, strings.TrimSuffix(sym, "USDT")+".json"), asOf)
+			} else {
+				var hkMap map[string]string
+				if market == store.FactorQuantMarketHK {
+					hkMap, _ = fqLoadHKBinanceMap(perpMapPath)
+				}
+				bars, err = fqLoadDailySymbolBars(dailyDir, sym, market, asOf, hkMap)
 			}
-			if bars, err := fqLoadDailyBars(filepath.Join(dailyDir, dailyFile), asOf); err == nil && len(bars) > 0 {
+			if err == nil && len(bars) > 0 {
 				if vol30, ok := fqCalcVol30(bars); ok {
 					scale := basePct / 0.20
 					if scale <= 0 {
@@ -949,7 +1260,7 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 					}
 					rawPct := 2.5 * vol30 * math.Sqrt(float64(h)) * scale
 					minPct, maxPct := 0.08*scale, 0.28*scale
-					if market == store.FactorQuantMarketUS {
+					if market == store.FactorQuantMarketUS || market == store.FactorQuantMarketHK {
 						minPct, maxPct = 0.06*scale, 0.18*scale
 						if h > 5 {
 							horScale := math.Sqrt(float64(h) / 5.0)
@@ -963,6 +1274,11 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 					stopPct = math.Max(minPct, math.Min(maxPct, rawPct))
 				}
 				atr14, hasATR = fqCalcATR14(bars)
+				if hasATR && market == store.FactorQuantMarketHK && bars[len(bars)-1].Close > 0 {
+					// HK daily bars are quoted in HKD while perpetual mark/entry prices
+					// are quoted in USDT; convert ATR into a quote-agnostic fraction.
+					atrPct = atr14 / bars[len(bars)-1].Close
+				}
 			}
 		}
 	}
@@ -989,6 +1305,9 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 			trailDist := 0.50 * gain
 			if hasATR && atr14 > 0 {
 				atrDist := 2.0 * atr14
+				if atrPct > 0 {
+					atrDist = 2.0 * atrPct * peakMark
+				}
 				trailDist = math.Max(0.25*gain, math.Min(0.60*gain, atrDist))
 			}
 			trailStop := peakMark - trailDist
@@ -1009,6 +1328,9 @@ func fqComputeAdaptiveStopPrice(sym, side string, entry, mark, peakMark, basePct
 			trailDist := 0.50 * gain
 			if hasATR && atr14 > 0 {
 				atrDist := 2.0 * atr14
+				if atrPct > 0 {
+					atrDist = 2.0 * atrPct * peakMark
+				}
 				trailDist = math.Max(0.25*gain, math.Min(0.60*gain, atrDist))
 			}
 			trailStop := peakMark + trailDist

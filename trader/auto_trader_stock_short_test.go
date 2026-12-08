@@ -253,9 +253,9 @@ func TestStockShortEntryRequoteFreshness(t *testing.T) {
 func TestStockShortScanMergesAndOffUnchanged(t *testing.T) {
 	fx := newStockFixtureCfg(t, true, stockTestNow, nil, func(c *store.StockConfig) { c.SymbolSource = "scan"; c.ScanTopN = 1; c.ScanShortTopN = 2 })
 	report := &stockengine.ScanReport{GeneratedAt: stockTestNow, Results: []stockengine.ScanResult{
-		{Symbol: "AAPLBUSDT", DataThrough: "2026-10-13", Cycle: stockengine.CycleAssessment{LongSetup: true, ShortSetup: true}},
-		{Symbol: "MSFTBUSDT", DataThrough: "2026-10-13", Cycle: stockengine.CycleAssessment{ShortSetup: true}, Momentum: stockengine.MomentumAssessment{Mom12_1Pct: -20}},
-		{Symbol: "NVDABUSDT", DataThrough: "2026-10-13", Momentum: stockengine.MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -30}},
+		{Symbol: "AAPLBUSDT", DataThrough: "2026-10-13", Shortable: true, Cycle: stockengine.CycleAssessment{LongSetup: true, ShortSetup: true}},
+		{Symbol: "MSFTBUSDT", DataThrough: "2026-10-13", Shortable: true, Cycle: stockengine.CycleAssessment{ShortSetup: true}, Momentum: stockengine.MomentumAssessment{Mom12_1Pct: -20}},
+		{Symbol: "NVDABUSDT", DataThrough: "2026-10-13", Shortable: true, Momentum: stockengine.MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -30}},
 	}}
 	stockGetScanReport = func(context.Context, time.Duration) (*stockengine.ScanReport, error) { return report, nil }
 	state := &stockState{Holdings: map[string]*stockHolding{}}

@@ -9,6 +9,7 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/market/breakout"
+	"nofx/provider/eqnnews"
 	"nofx/provider/hyperliquid"
 	"nofx/provider/nofxos"
 	"nofx/provider/openbb"
@@ -85,6 +86,9 @@ type CandidateCoin struct {
 	// label — scan time exempted it from the min-OI floor, fetch must too
 	// (2026-10-03 review: exemption was dead for collision coins).
 	NearHighAlso bool `json:"near_high_also,omitempty"` // "gainer" | "hist_gainer" (历史涨幅池) | "near_high" (磨顶池)
+	// PiggyDashScore carries the 0-100 breakout-engine conviction score
+	// (piggy_dash sourced candidates).
+	PiggyDashScore float64 `json:"piggy_dash_score,omitempty"`
 	// ScannerDirection is the direction the scanning engine concluded for
 	// this symbol: short_scan ⇒ "short"; piggy_dash ⇒ "up"/"down".
 	ScannerDirection string `json:"scanner_direction,omitempty"`
@@ -93,7 +97,12 @@ type CandidateCoin struct {
 	// — surfaced as signal_conflict type SCANNER_VS_SCANNER so the model
 	// must resolve it instead of silently receiving both hints.
 	ScannerConflict bool `json:"scanner_conflict,omitempty"`
+	// EqnNewsSignals carries recent EquationNews anomaly summaries attached to
+	// this candidate when sourced from eqn_news.
+	EqnNewsSignals []string `json:"eqn_news_signals,omitempty"`
 }
+
+var queryEqnNewsSignalsFn = eqnnews.QueryRecentSignals
 
 // OITopData open interest growth top data (for AI decision reference)
 type OITopData struct {
@@ -774,6 +783,13 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		}
 		return e.filterExcludedCoins(coins), nil
 
+	case "eqn_news":
+		coins, err := e.getEqnNewsCoins(coinSource.EffectiveEqnNewsChannels(), coinSource.EffectiveEqnNewsLimit(), coinSource.EffectiveEqnNewsLookback())
+		if err != nil {
+			return nil, err
+		}
+		return e.filterExcludedCoins(coins), nil
+
 	case "short_scan":
 		// 做空扫描: top 24h gainers ranked by short-suitability score.
 		// Like piggy_dash, selecting this source type IS the switch.
@@ -909,6 +925,19 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			}
 		}
 
+		var eqnCoins []CandidateCoin
+		if coinSource.UseEqnNews {
+			var eqnErr error
+			eqnCoins, eqnErr = e.getEqnNewsCoins(coinSource.EffectiveEqnNewsChannels(), coinSource.EffectiveEqnNewsLimit(), coinSource.EffectiveEqnNewsLookback())
+			if eqnErr != nil {
+				logger.Infof("⚠️  Failed to get EquationNews coins: %v", eqnErr)
+			} else {
+				for _, coin := range eqnCoins {
+					symbolSources[coin.Symbol] = appendUniqueSource(symbolSources[coin.Symbol], "eqn_news")
+				}
+			}
+		}
+
 		// Static coins join the mixed pool when listed. Legacy configs
 		// (UseStatic unset) always included them; an explicit false opts out.
 		includeStatic := coinSource.UseStatic == nil || *coinSource.UseStatic
@@ -941,6 +970,12 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		for _, c := range piggyCoins {
 			piggyMeta[c.Symbol] = c
 		}
+		eqnMeta := make(map[string][]string)
+		for _, c := range eqnCoins {
+			if len(c.EqnNewsSignals) > 0 {
+				eqnMeta[c.Symbol] = c.EqnNewsSignals
+			}
+		}
 		for symbol, sources := range symbolSources {
 			c := CandidateCoin{Symbol: symbol, Sources: sources}
 			if meta, ok := shortMeta[symbol]; ok {
@@ -961,8 +996,14 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 				c.ShortScanAtMs = meta.ShortScanAtMs
 				c.ScannerDirection = "short"
 			}
-			if meta, ok := piggyMeta[symbol]; ok && meta.ScannerDirection != "" {
-				c.ScannerDirection = meta.ScannerDirection
+			if meta, ok := piggyMeta[symbol]; ok {
+				c.PiggyDashScore = meta.PiggyDashScore
+				if meta.ScannerDirection != "" {
+					c.ScannerDirection = meta.ScannerDirection
+				}
+			}
+			if signals, ok := eqnMeta[symbol]; ok {
+				c.EqnNewsSignals = signals
 			}
 			c.ScannerConflict = hasScannerConflict(c.Sources, c.ScannerDirection)
 			candidates = append(candidates, c)
@@ -975,14 +1016,30 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	}
 }
 
+func candidateScannerScore(c CandidateCoin) float64 {
+	best := 0.0
+	if !math.IsNaN(c.ShortScore) && !math.IsInf(c.ShortScore, 0) && c.ShortScore > best {
+		best = c.ShortScore
+	}
+	if !math.IsNaN(c.PiggyDashScore) && !math.IsInf(c.PiggyDashScore, 0) && c.PiggyDashScore > best {
+		best = c.PiggyDashScore
+	}
+	return best
+}
+
 // sortMixedCandidates gives the mixed pool a deterministic order (2026-10-07
 // review: the map-collapse emitted a random order every cycle — prompt order
 // shifted LLM position bias, broke run-to-run reproducibility and prompt-cache
-// reuse). Multi-source confluence first, then symbol.
+// reuse). Multi-source confluence first, then higher scanner conviction score
+// (max of ShortScore and PiggyDashScore), then alphabetical symbol tie-break.
 func sortMixedCandidates(c []CandidateCoin) {
 	sort.SliceStable(c, func(i, j int) bool {
 		if len(c[i].Sources) != len(c[j].Sources) {
 			return len(c[i].Sources) > len(c[j].Sources)
+		}
+		si, sj := candidateScannerScore(c[i]), candidateScannerScore(c[j])
+		if math.Abs(si-sj) > 1e-9 {
+			return si > sj
 		}
 		return c[i].Symbol < c[j].Symbol
 	})
@@ -1171,9 +1228,59 @@ func (e *StrategyEngine) getPiggyDashCoins(limit int, direction, minGrade string
 		candidates = append(candidates, CandidateCoin{
 			Symbol:           market.Normalize(row.Symbol),
 			Sources:          []string{"piggy_dash"},
+			PiggyDashScore:   row.Score,
 			ScannerDirection: row.Direction,
 		})
 	}
+	return candidates, nil
+}
+
+func (e *StrategyEngine) getEqnNewsCoins(channels []string, limit int, lookback time.Duration) ([]CandidateCoin, error) {
+	if limit <= 0 {
+		limit = store.DefaultEqnNewsLimit
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	events, err := queryEqnNewsSignalsFn(ctx, eqnnews.MarketCrypto, channels, lookback, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	candidates := make([]CandidateCoin, 0, limit)
+	bySymbol := make(map[string]int, limit)
+	seenSummary := make(map[string]map[string]bool, limit)
+
+	for _, ev := range events {
+		sym := market.Normalize(ev.Symbol)
+		if sym == "" || sym == "USDT" {
+			continue
+		}
+		summary := strings.TrimSpace(ev.Headline)
+		if len(ev.Channels) > 0 && summary != "" {
+			summary = fmt.Sprintf("[%s] %s", strings.Join(ev.Channels, ","), summary)
+		}
+
+		idx, exists := bySymbol[sym]
+		if !exists {
+			if len(candidates) >= limit {
+				continue
+			}
+			idx = len(candidates)
+			bySymbol[sym] = idx
+			seenSummary[sym] = make(map[string]bool)
+			candidates = append(candidates, CandidateCoin{
+				Symbol:  sym,
+				Sources: []string{"eqn_news"},
+			})
+		}
+
+		if summary != "" && len(candidates[idx].EqnNewsSignals) < 3 && !seenSummary[sym][summary] {
+			seenSummary[sym][summary] = true
+			candidates[idx].EqnNewsSignals = append(candidates[idx].EqnNewsSignals, summary)
+		}
+	}
+
 	return candidates, nil
 }
 

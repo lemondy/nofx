@@ -168,7 +168,7 @@ func (at *AutoTrader) fqClock() time.Time {
 }
 
 // factorQuantGuard enforces venue safety at construction: by default a
-// factor_quant trader may only run on a paper account. Crypto and US
+// factor_quant trader may only run on a paper account. Crypto, US, and HK
 // strategies may opt into live Binance Futures execution (USDT-M perpetuals /
 // TradFi equity perpetuals) by setting factor_quant_config.allow_live=true.
 func factorQuantGuard(config *AutoTraderConfig) error {
@@ -214,8 +214,8 @@ func factorQuantInitLedger(config *AutoTraderConfig, st *store.Store) error {
 }
 
 // newFactorQuantBroker builds the execution venue: live Binance Futures when
-// explicitly opted in via allow_live (crypto or US TradFi equity perpetuals),
-// paper simulator (crypto), or the bStock paper ledger (us paper).
+// explicitly opted in via allow_live (crypto, US, or HK TradFi equity perpetuals),
+// paper futures simulator (crypto or HK), or the bStock paper ledger (us paper).
 func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 	if !at.IsFactorQuantStrategy() {
 		return nil, fmt.Errorf("不是因子量化策略")
@@ -245,6 +245,9 @@ func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 	case "paper":
 		pt, ok := at.trader.(*paper.PaperFuturesTrader)
 		if !ok {
+			if fq.IsHK() {
+				return nil, fmt.Errorf("因子量化港股策略需要模拟合约执行器，实际为 %T", at.trader)
+			}
 			return nil, fmt.Errorf("因子量化加密策略需要模拟合约执行器，实际为 %T", at.trader)
 		}
 		fb := newFQFuturesBroker(pt, fq.EffectiveLeverage(), fq.EffectiveLongStopPct(), fq.EffectiveShortStopPct())
@@ -270,6 +273,8 @@ func (at *AutoTrader) runFactorQuantLoop() error {
 	if at.exchange == "binance" {
 		if fq.IsUS() {
 			venueNote = "实盘 Binance 美股永续合约，不调用大模型"
+		} else if fq.IsHK() {
+			venueNote = "实盘 Binance 港股永续合约，不调用大模型"
 		} else {
 			venueNote = "实盘 Binance 合约，不调用大模型"
 		}
@@ -281,9 +286,9 @@ func (at *AutoTrader) runFactorQuantLoop() error {
 	// rebalance check can act. Protection failures only warn and leave the loop running.
 	at.factorQuantInitStops(broker)
 
-	// Paper crypto fills and live Binance Futures fills (crypto or US equity
-	// perpetuals) resolve on the futures order-sync tick; run()'s defer stops it.
-	if (fq.IsCrypto() || at.exchange == "binance") && at.store != nil {
+	// Paper crypto/HK fills and live Binance Futures fills (crypto, US, or HK
+	// equity perpetuals) resolve on the futures order-sync tick; run()'s defer stops it.
+	if (fq.IsCrypto() || fq.IsHK() || at.exchange == "binance") && at.store != nil {
 		if syncer, ok := at.trader.(interface {
 			StartOrderSync(string, string, string, *store.Store, time.Duration)
 		}); ok {
@@ -680,7 +685,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 	dec := fqShouldRebalance(targets, fq, lastAsOf, hasPositions, now)
 	if !dec.Rebalance {
-		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !(fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now)) {
+		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !fqUSWindowBlocked(fq, now) {
 			at.factorQuantRetry(broker, targets, state, dec, now, regimeInfo)
 			return
 		}
@@ -751,8 +756,22 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	}
 	if rep.failedCount() > 0 || rep.Aborted {
 		at.fqSetRetry(targets.AsOf, 0)
+		// Clear any stale pre-rebalance trim ceiling; AppliedDDScale re-anchors once retry finishes.
+		if state.PendingDDScale != 0 || state.DDTrimTargets != "" {
+			applied := state.AppliedDDScale
+			if applied <= 0 {
+				applied = 1.0
+			}
+			state.AppliedDDScale, state.PendingDDScale, state.DDTrimTargets = applied, 0, ""
+			at.fqSaveRisk(state, func(s *store.FactorQuantStore) error {
+				return s.SetDrawdownTrim(at.id, applied, 0, "")
+			})
+		}
 	} else {
 		at.fqSetRetry("", 0)
+		// A clean full rebalance rebuilt all positions to the active drawdown scale;
+		// re-anchor AppliedDDScale so future drawdowns step from the rebuilt baseline.
+		at.fqAnchorRebalanceDDScale(state)
 	}
 	rec := fqBuildRecord(rep, dec, fq, at.initialBalance, now)
 	at.saveFactorQuantRecord(rec)
@@ -805,7 +824,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 	if !fq.EffectiveRollingExit() || targets == nil || targets.Status != quantStatusOK || state.LastAsOf == "" || targets.AsOf <= state.LastAsOf || len(targets.Pct) == 0 {
 		return false
 	}
-	if fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now) {
+	if fqUSWindowBlocked(fq, now) {
 		return false
 	}
 	age := fqDaysBetween(targets.asOfDate, now)
@@ -909,7 +928,7 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 		}
 	}
 	if needsConsolidation {
-		fqConsolidateRollingReplacements(broker, acct.Positions, surviving, decayedMap, targets.Weights, rollingWeights, budget, allowed, alpha, planCfg)
+		fqConsolidateRollingReplacements(broker, acct.Positions, surviving, decayedMap, targets.Weights, targets.Pct, rollingWeights, budget, allowed, alpha, planCfg)
 	}
 
 	rollingTargets := *targets
@@ -961,6 +980,7 @@ func fqConsolidateRollingReplacements(
 	surviving map[string]bool,
 	decayedMap map[string]bool,
 	targetWeights map[string]float64,
+	targetPct map[string]float64,
 	rollingWeights map[string]float64,
 	budget, allowed, alpha float64,
 	planCfg fqPlanConfig,
@@ -1028,6 +1048,8 @@ func fqConsolidateRollingReplacements(
 		}
 
 		bestSym := ""
+		bestHasPct := false
+		bestPct := 0.0
 		bestAbsW := -1.0
 		for _, sym := range candidates {
 			if used[sym] {
@@ -1037,9 +1059,30 @@ func fqConsolidateRollingReplacements(
 			if fqSideOf(fqSign(tw)) != wantSide {
 				continue
 			}
+			pct, hasPct := targetPct[sym]
+			if hasPct && (math.IsNaN(pct) || math.IsInf(pct, 0)) {
+				hasPct = false
+				pct = 0
+			}
 			aw := math.Abs(tw)
-			if aw > bestAbsW+1e-12 || (math.Abs(aw-bestAbsW) <= 1e-12 && (bestSym == "" || sym < bestSym)) {
+			better := false
+			if bestSym == "" {
+				better = true
+			} else if hasPct != bestHasPct {
+				better = hasPct
+			} else if hasPct && wantSide == fqSideLong && math.Abs(pct-bestPct) > 1e-12 {
+				better = pct > bestPct
+			} else if hasPct && wantSide == fqSideShort && math.Abs(pct-bestPct) > 1e-12 {
+				better = pct < bestPct
+			} else if aw > bestAbsW+1e-12 {
+				better = true
+			} else if math.Abs(aw-bestAbsW) <= 1e-12 && sym < bestSym {
+				better = true
+			}
+			if better {
 				bestSym = sym
+				bestHasPct = hasPct
+				bestPct = pct
 				bestAbsW = aw
 			}
 		}
@@ -1096,6 +1139,7 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 	if state.RetryAttempts >= fqMaxRetryAttempts {
 		// Recover a crash after the final attempt was persisted but before clear.
 		at.fqSetRetry("", 0)
+		at.fqAnchorRebalanceDDScale(state)
 		dec.Code = fqCodeRetryExhausted
 		dec.Reason = fmt.Sprintf("失败重试次数已耗尽（%d 次），等待下一次正常调仓", fqMaxRetryAttempts)
 		at.fqNote("retry_exhausted", fmt.Sprintf("as_of=%s：%s", targets.AsOf, dec.Reason))
@@ -1118,8 +1162,10 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 	failed := rep.Err != nil || rep.failedCount() > 0 || rep.Aborted
 	if !failed {
 		at.fqSetRetry("", 0)
+		at.fqAnchorRebalanceDDScale(state)
 	} else if attempt == fqMaxRetryAttempts {
 		at.fqSetRetry("", 0)
+		at.fqAnchorRebalanceDDScale(state)
 		dec.Code = fqCodeRetryExhausted
 		dec.Reason += fmt.Sprintf("；失败重试次数已耗尽（%d 次），等待下一次正常调仓", fqMaxRetryAttempts)
 		logger.Warnf("⚠️ [%s] factor_quant as_of=%s：%s", at.name, targets.AsOf, dec.Reason)
@@ -1142,7 +1188,7 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 // preserving the durable flatten dedupe key across ticks and restarts.
 func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTargets, state *store.FactorQuantState, now time.Time) bool {
 	fq := at.config.StrategyConfig.FactorQuantConfig
-	if fq.IsUS() && fq.AllowLive && !fqUSLiveRebalanceOpen(now) {
+	if fqUSWindowBlocked(fq, now) {
 		return false
 	}
 	fileHorizon := 0
@@ -1220,7 +1266,7 @@ func (at *AutoTrader) factorQuantSaveEquity(broker fqBroker, now time.Time) {
 		return
 	}
 	margin := acct.Exposure
-	if fq := at.config.StrategyConfig.FactorQuantConfig; fq.IsCrypto() || fq.AllowLive {
+	if fq := at.config.StrategyConfig.FactorQuantConfig; fq.IsCrypto() || fq.IsHK() || fq.AllowLive {
 		margin = acct.Exposure / float64(fq.EffectiveLeverage())
 	}
 	pct := 0.0
@@ -1241,6 +1287,12 @@ func fqModeLabel(fq *store.FactorQuantConfig) string {
 			return "美股 实盘 Binance 永续合约账户"
 		}
 		return "美股 bStock 模拟账本"
+	}
+	if fq.IsHK() {
+		if fq.AllowLive {
+			return "港股 实盘 Binance 永续合约账户"
+		}
+		return "港股 模拟合约账户"
 	}
 	if fq.AllowLive {
 		return "加密 实盘 Binance 合约账户"
@@ -1310,6 +1362,8 @@ func fqBuildRecord(rep *fqRebalanceReport, dec fqDecision, fq *store.FactorQuant
 	if fq.AllowLive {
 		if fq.IsUS() {
 			modeNote = "实盘 Binance 美股永续合约"
+		} else if fq.IsHK() {
+			modeNote = "实盘 Binance 港股永续合约"
 		} else {
 			modeNote = "实盘 Binance 合约"
 		}
@@ -1439,7 +1493,7 @@ func fqBuildRecord(rep *fqRebalanceReport, dec fqDecision, fq *store.FactorQuant
 }
 
 func fqLeverageOf(fq *store.FactorQuantConfig) int {
-	if fq.IsCrypto() || fq.AllowLive {
+	if fq.IsCrypto() || fq.IsHK() || fq.AllowLive {
 		return fq.EffectiveLeverage()
 	}
 	return 1

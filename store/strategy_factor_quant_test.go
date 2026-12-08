@@ -18,6 +18,9 @@ func TestFactorQuantValidate(t *testing.T) {
 	if err := (&FactorQuantConfig{Market: "us"}).Validate(); err != nil {
 		t.Fatalf("minimal us config rejected: %v", err)
 	}
+	if err := (&FactorQuantConfig{Market: FactorQuantMarketHK}).Validate(); err != nil {
+		t.Fatalf("minimal hk config rejected: %v", err)
+	}
 	var nilCfg *FactorQuantConfig
 	if nilCfg.Validate() == nil {
 		t.Fatal("nil config accepted")
@@ -39,6 +42,13 @@ func TestFactorQuantValidate(t *testing.T) {
 		"us fee above 100":    {Market: "us", USFeeBps: fqf(100.5)},
 		"us slip negative":    {Market: "us", USSlippageBps: fqf(-0.1)},
 		"us slip above 100":   {Market: "us", USSlippageBps: fqf(101)},
+		"max pos negative":    {Market: "crypto", MaxPositionsPerSide: -1},
+		"max pos above 50":    {Market: "crypto", MaxPositionsPerSide: 51},
+		"max short negative":        {Market: "crypto", MaxShortGrossPct: -0.1},
+		"max short above 100":       {Market: "crypto", MaxShortGrossPct: 100.5},
+		"hk us_short_mode rejected": {Market: FactorQuantMarketHK, USShortMode: "paper"},
+		"hk us_short_fee rejected":  {Market: FactorQuantMarketHK, USShortFeeBps: fqf(4)},
+		"hk us_schedule rejected":   {Market: FactorQuantMarketHK, USRebalanceSchedule: FactorQuantUSSchedule5x23},
 	}
 	for name, cfg := range bad {
 		cfg := cfg
@@ -46,7 +56,7 @@ func TestFactorQuantValidate(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	ok := FactorQuantConfig{Market: "crypto", Horizon: 3, CapitalFraction: 1, Leverage: 10, RebalanceBandPct: 0.99, MinOrderUSDT: 0, ShortStopPct: fqf(0), MaxStaleDays: 5, USFeeBps: fqf(100), USSlippageBps: fqf(0)}
+	ok := FactorQuantConfig{Market: "crypto", Horizon: 3, CapitalFraction: 1, Leverage: 10, RebalanceBandPct: 0.99, MinOrderUSDT: 0, ShortStopPct: fqf(0), MaxStaleDays: 5, USFeeBps: fqf(100), USSlippageBps: fqf(0), MaxPositionsPerSide: 8, MaxShortGrossPct: 50}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("boundary values rejected: %v", err)
 	}
@@ -72,6 +82,22 @@ func TestFactorQuantDefaults(t *testing.T) {
 	us2 := &FactorQuantConfig{Market: "us", USFeeBps: fqf(0), USSlippageBps: fqf(7.5)}
 	if us2.EffectiveUSFeeBps() != 0 || us2.EffectiveUSSlippageBps() != 7.5 {
 		t.Fatalf("explicit us costs (including 0) not honoured: %v %v", us2.EffectiveUSFeeBps(), us2.EffectiveUSSlippageBps())
+	}
+	hk := &FactorQuantConfig{Market: FactorQuantMarketHK}
+	if !hk.IsHK() || hk.IsUS() || hk.IsCrypto() {
+		t.Fatalf("hk market predicates wrong: isHK=%v isUS=%v isCrypto=%v", hk.IsHK(), hk.IsUS(), hk.IsCrypto())
+	}
+	if hk.EffectiveHorizon() != 0 {
+		t.Fatalf("hk horizon default = %d, want 0 (follow file)", hk.EffectiveHorizon())
+	}
+	if hk.EffectiveMaxStaleDays(20) != 22 {
+		t.Fatalf("hk max stale follows file horizon: %d, want 22", hk.EffectiveMaxStaleDays(20))
+	}
+	if hk.EffectiveFlattenAfterDays(20) != 42 {
+		t.Fatalf("hk flatten after days = %d, want 42", hk.EffectiveFlattenAfterDays(20))
+	}
+	if hk.EffectiveLeverage() != 3 {
+		t.Fatalf("hk leverage default = %d, want 3", hk.EffectiveLeverage())
 	}
 	c2 := &FactorQuantConfig{Market: "crypto", Horizon: 7, CapitalFraction: 0.4, Leverage: 2, RebalanceBandPct: 0.2, MinOrderUSDT: 25, ShortStopPct: fqf(0), LongStopPct: fqf(0), MaxStaleDays: 9}
 	if c2.EffectiveHorizon() != 7 || c2.EffectiveCapitalFraction() != 0.4 || c2.EffectiveLeverage() != 2 || c2.EffectiveBand() != 0.2 ||
@@ -280,6 +306,9 @@ func TestFactorQuantAllowLiveValidation(t *testing.T) {
 	if err := (&FactorQuantConfig{Market: FactorQuantMarketUS, AllowLive: true}).Validate(); err != nil {
 		t.Fatalf("us allow_live with defaults rejected: %v", err)
 	}
+	if err := (&FactorQuantConfig{Market: FactorQuantMarketHK, AllowLive: true}).Validate(); err != nil {
+		t.Fatalf("hk allow_live with defaults rejected: %v", err)
+	}
 	if err := (&FactorQuantConfig{
 		Market:         FactorQuantMarketCrypto,
 		AllowLive:      true,
@@ -315,11 +344,36 @@ func TestFactorQuantAllowLiveValidation(t *testing.T) {
 		"us live max drawdown zero":     {Market: FactorQuantMarketUS, AllowLive: true, MaxDrawdownPct: fqf(0)},
 		"us live daily loss zero":       {Market: FactorQuantMarketUS, AllowLive: true, DailyLossPct: fqf(0)},
 		"us live leverage > 5":          {Market: FactorQuantMarketUS, AllowLive: true, Leverage: 6},
+		"hk live long stop zero":        {Market: FactorQuantMarketHK, AllowLive: true, LongStopPct: fqf(0)},
+		"hk live leverage > 5":          {Market: FactorQuantMarketHK, AllowLive: true, Leverage: 6},
 	}
 	for name, cfg := range badLive {
 		cfg := cfg
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestFactorQuantUSRebalanceSchedule(t *testing.T) {
+	if got := (&FactorQuantConfig{Market: FactorQuantMarketUS}).EffectiveUSRebalanceSchedule(); got != FactorQuantUSSchedule5x23 {
+		t.Fatalf("default US schedule = %q, want %q", got, FactorQuantUSSchedule5x23)
+	}
+	if got := (&FactorQuantConfig{Market: FactorQuantMarketUS, USRebalanceSchedule: FactorQuantUSScheduleRTHOnly}).EffectiveUSRebalanceSchedule(); got != FactorQuantUSScheduleRTHOnly {
+		t.Fatalf("explicit rth_only = %q", got)
+	}
+	for _, valid := range []string{"", FactorQuantUSSchedule5x23, FactorQuantUSScheduleRTHOnly} {
+		cfg := &FactorQuantConfig{Market: FactorQuantMarketUS, USRebalanceSchedule: valid}
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("schedule %q rejected: %v", valid, err)
+		}
+	}
+	for _, bad := range []FactorQuantConfig{
+		{Market: FactorQuantMarketUS, USRebalanceSchedule: "24x7"},
+		{Market: FactorQuantMarketCrypto, USRebalanceSchedule: FactorQuantUSSchedule5x23},
+	} {
+		if err := bad.Validate(); err == nil {
+			t.Errorf("expected error for %+v", bad)
 		}
 	}
 }

@@ -206,11 +206,11 @@ func TestShortParseRepairAndPrompts(t *testing.T) {
 
 func TestTopShortPriorityAndSort(t *testing.T) {
 	r := &ScanReport{Results: []ScanResult{
-		{Symbol: "A", Momentum: MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -50}},
-		{Symbol: "B", Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -10}},
-		{Symbol: "C", Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -20}},
-		{Symbol: "D", Momentum: MomentumAssessment{Valid: true, AboveSMA200: true, Mom12_1Pct: -100}},
-		{Symbol: "E"},
+		{Symbol: "A", Shortable: true, Momentum: MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -50}},
+		{Symbol: "B", Shortable: true, Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -10}},
+		{Symbol: "C", Shortable: true, Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -20}},
+		{Symbol: "D", Shortable: true, Momentum: MomentumAssessment{Valid: true, AboveSMA200: true, Mom12_1Pct: -100}},
+		{Symbol: "E", Shortable: true},
 	}}
 	picks := r.TopShort(3, nil)
 	if len(picks) != 3 || picks[0].Symbol != "C" || picks[1].Symbol != "B" || picks[2].Symbol != "A" {
@@ -219,6 +219,26 @@ func TestTopShortPriorityAndSort(t *testing.T) {
 	picks = r.TopShort(1, map[string]bool{"C": true})
 	if len(picks) != 1 || picks[0].Symbol != "B" {
 		t.Fatal(picks)
+	}
+}
+
+func TestTopShortSkipsNonShortable(t *testing.T) {
+	r := &ScanReport{Results: []ScanResult{
+		{Symbol: "NONSHORT_SETUP", Shortable: false, Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -60}},
+		{Symbol: "NONSHORT_MOM", Shortable: false, Momentum: MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -70}},
+		{Symbol: "SHORT_SETUP", Shortable: true, Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -15}},
+		{Symbol: "SHORT_MOM", Shortable: true, Momentum: MomentumAssessment{Valid: true, BelowSMA200: true, Mom12_1Pct: -30}},
+	}}
+	picks := r.TopShort(2, nil)
+	if len(picks) != 2 || picks[0].Symbol != "SHORT_SETUP" || picks[1].Symbol != "SHORT_MOM" {
+		t.Fatalf("expected only shortable candidates in top-2, got %+v", picks)
+	}
+
+	allNonShort := &ScanReport{Results: []ScanResult{
+		{Symbol: "X", Shortable: false, Cycle: CycleAssessment{ShortSetup: true}, Momentum: MomentumAssessment{Valid: true, Mom12_1Pct: -40}},
+	}}
+	if got := allNonShort.TopShort(2, nil); len(got) != 0 {
+		t.Fatalf("expected empty picks when all bearish results are non-shortable, got %+v", got)
 	}
 }
 
@@ -258,9 +278,51 @@ func TestShortEntryRepair(t *testing.T) {
 func TestShortMomentumFallbackStrictlyBelowSMA200(t *testing.T) {
 	flat := ClassifyMomentum(momentumBars(253, func(int) float64 { return 100 }))
 	down := ClassifyMomentum(momentumBars(253, func(i int) float64 { return 400 - float64(i) }))
-	report := &ScanReport{Results: []ScanResult{{Symbol: "FLAT", Momentum: flat}, {Symbol: "DOWN", Momentum: down}}}
+	report := &ScanReport{Results: []ScanResult{
+		{Symbol: "FLAT", Shortable: true, Momentum: flat},
+		{Symbol: "DOWN", Shortable: true, Momentum: down},
+	}}
 	picks := report.TopShort(3, nil)
 	if len(picks) != 1 || picks[0].Symbol != "DOWN" {
 		t.Fatal(picks)
 	}
+}
+
+func TestShortOvernightValidationWithPerpQuote(t *testing.T) {
+	// Sunday 21:30 EDT (Mon 01:30 UTC) — Yahoo RefTime is Friday 19:59 EDT (49.5h <= 84h):
+	// divergence check against RefPrice IS enforced for both bStock and PerpQuote.
+	now := time.Date(2026, 10, 12, 1, 30, 0, 0, time.UTC)
+	c := shortContext()
+	c.Now = now
+	c.Session = usstock.SessionOvernight
+	c.Config.Sessions.Overnight = true
+	c.Snapshots[0].Quote = &usstock.Quote{
+		BStockPrice:   100,
+		BStockTime:    now.Add(-10 * time.Second),
+		RefPrice:      99.5,
+		RefTime:       now.Add(-50 * time.Hour),
+		RefFresh:      false,
+		DivergencePct: 0.5,
+		Session:       usstock.SessionOvernight,
+	}
+	c.Snapshots[0].PerpQuote.Time = now.Add(-5 * time.Second)
+	assertCode(t, Validate(c, []Decision{shortDecision()})[0], "")
+
+	// Excess divergence when RefPrice > 0 must still fail BSTOCK_DIVERGENCE.
+	c.Snapshots[0].Quote.RefPrice = 95
+	c.Snapshots[0].Quote.DivergencePct = (100 - 95) / 95.0 * 100
+	assertCode(t, Validate(c, []Decision{shortDecision()})[0], "BSTOCK_DIVERGENCE")
+	// Even if bStock DivergencePct is small, PerpQuote divergence from RefPrice in overnight also fails BSTOCK_DIVERGENCE.
+	c.Snapshots[0].Quote.DivergencePct = 0.2
+	assertCode(t, Validate(c, []Decision{shortDecision()})[0], "BSTOCK_DIVERGENCE")
+
+	// When RefPrice <= 0 (no Yahoo reference available), fresh BStockTime + valid PerpQuote allows overnight short.
+	c.Snapshots[0].Quote.RefPrice = 0
+	c.Snapshots[0].Quote.RefTime = time.Time{}
+	c.Snapshots[0].Quote.DivergencePct = 0
+	assertCode(t, Validate(c, []Decision{shortDecision()})[0], "")
+
+	// If PerpQuote is missing, overnight short must still fail (BSTOCK_REF_STALE).
+	c.Snapshots[0].PerpQuote = nil
+	assertCode(t, Validate(c, []Decision{shortDecision()})[0], "BSTOCK_REF_STALE")
 }

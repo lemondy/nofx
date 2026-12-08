@@ -12,6 +12,7 @@ import (
 	"nofx/market/usstock"
 	"nofx/store"
 	"nofx/trader/binance"
+	"nofx/trader/paper"
 	"nofx/trader/types"
 )
 
@@ -714,54 +715,140 @@ func TestFQUSLiveWeekdayRebalanceGate(t *testing.T) {
 		// Keep us_short_mode empty to verify US live allows shorts without paper short switch.
 	}
 
-	// Blocked: Saturday, Sunday, Monday overnight/pre-market (00:00, 03:59, 04:00, 09:30, 09:44 ET),
-	// Monday close buffer/after-hours (15:45, 15:59, 16:00 ET), Thanksgiving holiday (Thu 2026-11-26 10:00 ET),
-	// and half-day close buffer/post-close (Fri 2026-11-27 12:45, 12:59, 13:00 ET).
-	blocked := []time.Time{
+	// 1. Default 5x23 schedule:
+	// Blocked: Saturday, Sunday < 21:00 ET, Sun 21:00–21:14 ET open buffer,
+	// Mon 09:30–09:44 ET regular open buffer, Mon 15:45–15:59 ET regular close buffer,
+	// Mon 19:45–20:59 ET pre-break buffer + daily 20:00–21:00 ET break, Mon 21:00–21:14 ET post-break buffer,
+	// Wed before Thanksgiving 21:30 ET (Thu is holiday), Thanksgiving Thu 10:00 ET,
+	// Fri half-day 12:45–12:59 ET close buffer, Fri 19:45–23:59 ET (week close buffer & weekend closure).
+	blocked5x23 := []time.Time{
 		time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC),  // Sat 10:00 EST
 		time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC),  // Sun 10:00 EST
-		time.Date(2026, 11, 23, 5, 0, 0, 0, time.UTC),   // Mon 00:00 EST (Beijing 13:00)
-		time.Date(2026, 11, 23, 8, 59, 0, 0, time.UTC),  // Mon 03:59 EST (1 min before pre-market)
-		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),   // Mon 04:00 EST (pre-market)
-		time.Date(2026, 11, 23, 14, 30, 0, 0, time.UTC), // Mon 09:30 EST (regular open)
-		time.Date(2026, 11, 23, 14, 44, 0, 0, time.UTC), // Mon 09:44 EST (1 min before buffer ends)
-		time.Date(2026, 11, 23, 20, 45, 0, 0, time.UTC), // Mon 15:45 EST (close buffer start)
+		time.Date(2026, 11, 23, 1, 59, 0, 0, time.UTC),  // Sun 20:59 EST (1m before week open)
+		time.Date(2026, 11, 23, 2, 0, 0, 0, time.UTC),   // Sun 21:00 EST (week open buffer)
+		time.Date(2026, 11, 23, 2, 14, 0, 0, time.UTC),  // Sun 21:14 EST (1m before buffer ends)
+		time.Date(2026, 11, 23, 14, 30, 0, 0, time.UTC), // Mon 09:30 EST (regular open buffer)
+		time.Date(2026, 11, 23, 14, 44, 0, 0, time.UTC), // Mon 09:44 EST
+		time.Date(2026, 11, 23, 20, 45, 0, 0, time.UTC), // Mon 15:45 EST (regular close buffer)
 		time.Date(2026, 11, 23, 20, 59, 0, 0, time.UTC), // Mon 15:59 EST
-		time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC),  // Mon 16:00 EST (after-hours start)
+		time.Date(2026, 11, 24, 0, 45, 0, 0, time.UTC),  // Mon 19:45 EST (pre-break buffer)
+		time.Date(2026, 11, 24, 1, 0, 0, 0, time.UTC),   // Mon 20:00 EST (daily closed break)
+		time.Date(2026, 11, 24, 1, 59, 0, 0, time.UTC),  // Mon 20:59 EST
+		time.Date(2026, 11, 24, 2, 0, 0, 0, time.UTC),   // Mon 21:00 EST (post-break open buffer)
+		time.Date(2026, 11, 24, 2, 14, 0, 0, time.UTC),  // Mon 21:14 EST
+		time.Date(2026, 11, 26, 2, 30, 0, 0, time.UTC),  // Wed 21:30 EST (before Thanksgiving holiday)
 		time.Date(2026, 11, 26, 15, 0, 0, 0, time.UTC),  // Thu Thanksgiving 10:00 EST
-		time.Date(2026, 11, 27, 17, 45, 0, 0, time.UTC), // Fri half-day 12:45 EST (close buffer start)
+		time.Date(2026, 11, 27, 17, 45, 0, 0, time.UTC), // Fri half-day 12:45 EST (close buffer)
 		time.Date(2026, 11, 27, 17, 59, 0, 0, time.UTC), // Fri half-day 12:59 EST
-		time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC),  // Fri Black Friday half-day 13:00 EST
+		time.Date(2026, 11, 28, 0, 45, 0, 0, time.UTC),  // Fri 19:45 EST (week close buffer)
+		time.Date(2026, 11, 28, 1, 0, 0, 0, time.UTC),   // Fri 20:00 EST (weekend closure)
+		time.Date(2026, 11, 28, 2, 30, 0, 0, time.UTC),  // Fri 21:30 EST (weekend closure)
 	}
-	for _, ts := range blocked {
+	for _, ts := range blocked5x23 {
 		// Use a fresh asOf on that week so max_stale_days doesn't trigger on Thu/Fri cases.
 		tCopy := *targets
 		tCopy.asOfDate = time.Date(ts.Year(), ts.Month(), ts.Day(), 0, 0, 0, 0, time.UTC)
 		tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
 		if dec := fqShouldRebalance(&tCopy, usLive, "", false, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
-			t.Fatalf("expected first US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
+			t.Fatalf("expected first US live 5x23 rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
 		}
 		if dec := fqShouldRebalance(&tCopy, usLive, "2026-10-20", true, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
-			t.Fatalf("expected periodic US live rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
+			t.Fatalf("expected periodic US live 5x23 rebalance on %s to block with weekend, got %+v", ts.Format(time.RFC3339), dec)
 		}
 	}
 
-	// Allowed: Monday 09:45 EST, Monday 10:00 EST, Monday 15:44 EST, and Black Friday half-day 12:44 EST.
-	allowed := []time.Time{
-		time.Date(2026, 11, 23, 14, 45, 0, 0, time.UTC), // Mon 09:45 EST
-		time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC),  // Mon 10:00 EST (Beijing 23:00)
-		time.Date(2026, 11, 23, 20, 44, 0, 0, time.UTC), // Mon 15:44 EST
+	// Allowed in 5x23: Sun 21:15 EST, Mon 00:00/04:00/09:29/09:45/15:44/16:00/19:44/21:15 EST,
+	// Thanksgiving Thu 21:15 EST (into Black Friday), Fri half-day 12:44 & 13:00 EST.
+	allowed5x23 := []time.Time{
+		time.Date(2026, 11, 23, 2, 15, 0, 0, time.UTC),  // Sun 21:15 EST (week open after buffer)
+		time.Date(2026, 11, 23, 5, 0, 0, 0, time.UTC),   // Mon 00:00 EST (overnight)
+		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),   // Mon 04:00 EST (pre-market)
+		time.Date(2026, 11, 23, 14, 29, 0, 0, time.UTC), // Mon 09:29 EST (pre-market end)
+		time.Date(2026, 11, 23, 14, 45, 0, 0, time.UTC), // Mon 09:45 EST (regular open after buffer)
+		time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC),  // Mon 10:00 EST
+		time.Date(2026, 11, 23, 20, 44, 0, 0, time.UTC), // Mon 15:44 EST (before regular close buffer)
+		time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC),  // Mon 16:00 EST (after-hours)
+		time.Date(2026, 11, 24, 0, 44, 0, 0, time.UTC),  // Mon 19:44 EST (before daily break buffer)
+		time.Date(2026, 11, 24, 2, 15, 0, 0, time.UTC),  // Mon 21:15 EST (after break buffer)
+		time.Date(2026, 11, 27, 2, 15, 0, 0, time.UTC),  // Thu 21:15 EST (overnight into Black Friday)
 		time.Date(2026, 11, 27, 17, 44, 0, 0, time.UTC), // Fri half-day 12:44 EST
+		time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC),  // Fri half-day 13:00 EST (after-hours)
 	}
-	for _, ts := range allowed {
+	for _, ts := range allowed5x23 {
 		tCopy := *targets
 		tCopy.asOfDate = time.Date(ts.Year(), ts.Month(), ts.Day(), 0, 0, 0, 0, time.UTC)
 		tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
 		if dec := fqShouldRebalance(&tCopy, usLive, "", false, ts); !dec.Rebalance || dec.Code != fqCodeRebalance {
-			t.Fatalf("expected first US live rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
+			t.Fatalf("expected first US live 5x23 rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
 		}
 		if dec := fqShouldRebalance(&tCopy, usLive, "2026-10-20", true, ts); !dec.Rebalance || dec.Code != fqCodeRebalance {
-			t.Fatalf("expected periodic US live rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
+			t.Fatalf("expected periodic US live 5x23 rebalance on %s to pass, got %+v", ts.Format(time.RFC3339), dec)
+		}
+	}
+
+	// 2. Explicit rth_only schedule preserves legacy 09:45–15:45 ET gating (and half-day 09:45–12:45 ET).
+	usRTH := &store.FactorQuantConfig{
+		Market:              store.FactorQuantMarketUS,
+		AllowLive:           true,
+		USRebalanceSchedule: store.FactorQuantUSScheduleRTHOnly,
+	}
+	for _, ts := range []time.Time{
+		time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC),  // Mon 04:00 EST pre-market
+		time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC), // Mon 16:00 EST after-hours
+		time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC), // Fri half-day 13:00 EST
+	} {
+		tCopy := *targets
+		tCopy.asOfDate = time.Date(ts.Year(), ts.Month(), ts.Day(), 0, 0, 0, 0, time.UTC)
+		tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
+		if dec := fqShouldRebalance(&tCopy, usRTH, "", false, ts); dec.Rebalance || dec.Code != fqCodeWeekend {
+			t.Fatalf("expected rth_only on %s to block, got %+v", ts.Format(time.RFC3339), dec)
+		}
+	}
+	mon10 := time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC)
+	monCopy := *targets
+	monCopy.asOfDate = time.Date(mon10.Year(), mon10.Month(), mon10.Day(), 0, 0, 0, 0, time.UTC)
+	monCopy.AsOf = monCopy.asOfDate.Format(factorDateFmt)
+	if dec := fqShouldRebalance(&monCopy, usRTH, "", false, mon10); !dec.Rebalance {
+		t.Fatalf("expected rth_only on Mon 10:00 EST to pass, got %+v", dec)
+	}
+
+	// Case-insensitive / whitespace-padded "RTH_ONLY" / " rth_only " works identically for both live and paper,
+	// and fqUSWindowBlocked enforces the same guard for retry, rolling, and flatten callers.
+	for _, rawSched := range []string{"RTH_ONLY", " rth_only "} {
+		for _, allowLive := range []bool{true, false} {
+			cfg := &store.FactorQuantConfig{
+				Market:              store.FactorQuantMarketUS,
+				AllowLive:           allowLive,
+				USShortMode:         "paper",
+				USRebalanceSchedule: rawSched,
+			}
+			pre := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC) // Mon 04:00 EST
+			tCopy := *targets
+			tCopy.asOfDate = time.Date(pre.Year(), pre.Month(), pre.Day(), 0, 0, 0, 0, time.UTC)
+			tCopy.AsOf = tCopy.asOfDate.Format(factorDateFmt)
+			if dec := fqShouldRebalance(&tCopy, cfg, "", false, pre); dec.Rebalance || dec.Code != fqCodeWeekend {
+				t.Fatalf("sched=%q live=%v pre-market expected weekend block, got %+v", rawSched, allowLive, dec)
+			}
+			if !fqUSWindowBlocked(cfg, pre) {
+				t.Fatalf("sched=%q live=%v pre-market expected fqUSWindowBlocked=true", rawSched, allowLive)
+			}
+			if fqUSWindowBlocked(cfg, mon10) {
+				t.Fatalf("sched=%q live=%v Mon 10:00 EST expected fqUSWindowBlocked=false", rawSched, allowLive)
+			}
+			at := &AutoTrader{
+				id:     "fq-rth-guard",
+				name:   "fq-rth-guard",
+				config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{StrategyType: store.StrategyTypeFactorQuant, FactorQuantConfig: cfg}},
+			}
+			if at.factorQuantFlattenCheck(nil, &tCopy, &store.FactorQuantState{LastAsOf: "2026-10-01"}, pre) {
+				t.Fatalf("sched=%q live=%v flatten check must block outside RTH", rawSched, allowLive)
+			}
+			rollTargets := tCopy
+			rollTargets.AsOf = "2026-11-23"
+			rollTargets.Pct = map[string]float64{"AMDUSDT": 0.9}
+			if at.factorQuantRollingCheck(nil, &rollTargets, &store.FactorQuantState{LastAsOf: "2026-11-20"}, fqDecision{Horizon: 20}, fqRegimeInfo{}, pre) {
+				t.Fatalf("sched=%q live=%v rolling check must block outside RTH", rawSched, allowLive)
+			}
 		}
 	}
 
@@ -1068,5 +1155,151 @@ func TestFQLiveRiskCheckConsecutiveFailureStreak(t *testing.T) {
 	}
 	if at.fq.riskFailStreak != 0 || at.fq.riskFailAlerted {
 		t.Fatalf("after recovery: expected streak=0 alerted=false, got streak=%d alerted=%v", at.fq.riskFailStreak, at.fq.riskFailAlerted)
+	}
+}
+
+func TestFactorQuantHKBrokerLabelsLeverageAndRebalance(t *testing.T) {
+	hkPaperCfg := AutoTraderConfig{
+		ID:             "fq-hk-paper",
+		Name:           "fq-hk-paper",
+		Exchange:       "paper",
+		InitialBalance: 10000,
+		StrategyConfig: fqStrategy(store.FactorQuantMarketHK),
+	}
+	if err := factorQuantGuard(&hkPaperCfg); err != nil {
+		t.Fatalf("expected HK paper config to pass guard, got: %v", err)
+	}
+
+	hkNoOptIn := hkPaperCfg
+	hkNoOptIn.Exchange = "binance"
+	if err := factorQuantGuard(&hkNoOptIn); err == nil || !strings.Contains(err.Error(), "allow_live") {
+		t.Fatalf("expected HK binance without allow_live to be rejected, got: %v", err)
+	}
+
+	hkLiveCfg := AutoTraderConfig{
+		ID:             "fq-hk-live",
+		Name:           "fq-hk-live",
+		Exchange:       "binance",
+		IsCrossMargin:  true,
+		InitialBalance: 1000,
+		StrategyConfig: &store.StrategyConfig{
+			StrategyType: store.StrategyTypeFactorQuant,
+			FactorQuantConfig: &store.FactorQuantConfig{
+				Market:    store.FactorQuantMarketHK,
+				AllowLive: true,
+				Leverage:  4,
+			},
+		},
+	}
+	if err := factorQuantGuard(&hkLiveCfg); err != nil {
+		t.Fatalf("expected HK allow_live on binance to pass guard, got: %v", err)
+	}
+
+	// Wrong trader on HK paper must not say "加密".
+	atWrong := &AutoTrader{exchange: "paper", config: hkPaperCfg, trader: nil}
+	if _, err := atWrong.newFactorQuantBroker(); err == nil || strings.Contains(err.Error(), "加密") {
+		t.Fatalf("expected HK paper error without '加密', got: %v", err)
+	}
+
+	// HK paper routes to *fqFuturesBroker backed by *paper.PaperFuturesTrader, not fqStockBroker.
+	atPaper := &AutoTrader{
+		id:       hkPaperCfg.ID,
+		name:     hkPaperCfg.Name,
+		exchange: "paper",
+		config:   hkPaperCfg,
+		trader:   &paper.PaperFuturesTrader{},
+	}
+	if atPaper.isFactorQuantUS() {
+		t.Fatal("expected HK paper trader to have isFactorQuantUS() == false")
+	}
+	paperBroker, err := atPaper.newFactorQuantBroker()
+	if err != nil {
+		t.Fatalf("newFactorQuantBroker HK paper: %v", err)
+	}
+	paperFB, ok := paperBroker.(*fqFuturesBroker)
+	if !ok || paperFB.live || paperFB.leverage != 3 {
+		t.Fatalf("expected paper *fqFuturesBroker with leverage 3, got %T %+v", paperBroker, paperFB)
+	}
+
+	st, err := store.New(filepath.Join(t.TempDir(), "fq_hk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := factorQuantInitLedger(&hkPaperCfg, st); err != nil {
+		t.Fatalf("factorQuantInitLedger HK paper: %v", err)
+	}
+	if acct, err := st.StockPaper().GetAccount(hkPaperCfg.ID); err != nil || acct != nil {
+		t.Fatalf("expected no stock_paper ledger for HK trader, got acct=%+v err=%v", acct, err)
+	}
+
+	// HK live routes to live *fqFuturesBroker.
+	atLive := &AutoTrader{
+		id:       hkLiveCfg.ID,
+		name:     hkLiveCfg.Name,
+		exchange: "binance",
+		config:   hkLiveCfg,
+		trader:   &binance.FuturesTrader{},
+	}
+	liveBroker, err := atLive.newFactorQuantBroker()
+	if err != nil {
+		t.Fatalf("newFactorQuantBroker HK live: %v", err)
+	}
+	liveFB, ok := liveBroker.(*fqFuturesBroker)
+	if !ok || !liveFB.live || liveFB.leverage != 4 {
+		t.Fatalf("expected live *fqFuturesBroker with leverage 4, got %T %+v", liveBroker, liveFB)
+	}
+
+	// fqLeverageOf & fqModeLabel & fqBuildRecord labels.
+	hkPaperFQ := hkPaperCfg.StrategyConfig.FactorQuantConfig
+	if got := fqLeverageOf(hkPaperFQ); got != 3 {
+		t.Fatalf("fqLeverageOf(hk paper default) = %d, want 3", got)
+	}
+	hkPaperLev5 := &store.FactorQuantConfig{Market: store.FactorQuantMarketHK, Leverage: 5}
+	if got := fqLeverageOf(hkPaperLev5); got != 5 {
+		t.Fatalf("fqLeverageOf(hk paper lev=5) = %d, want 5", got)
+	}
+	if got := fqModeLabel(hkPaperFQ); got != "港股 模拟合约账户" {
+		t.Fatalf("fqModeLabel(hk paper) = %q", got)
+	}
+	hkLiveFQ := hkLiveCfg.StrategyConfig.FactorQuantConfig
+	if got := fqModeLabel(hkLiveFQ); got != "港股 实盘 Binance 永续合约账户" {
+		t.Fatalf("fqModeLabel(hk live) = %q", got)
+	}
+	rec := fqBuildRecord(
+		&fqRebalanceReport{
+			Targets: &quantTargets{AsOf: "2026-12-01", RunID: "r1", Horizon: 20},
+			Before:  &fqAccount{Equity: 1000},
+			After:   &fqAccount{Equity: 1000},
+		},
+		fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: 20, Reason: "test"},
+		hkLiveFQ, 1000, fqDay("2026-12-01"),
+	)
+	if !strings.Contains(rec.CoTTrace, "港股 实盘 Binance 永续合约账户") || !strings.Contains(rec.CoTTrace, "实盘 Binance 港股永续合约") {
+		t.Fatalf("unexpected HK live record CoTTrace:\n%s", rec.CoTTrace)
+	}
+
+	// fqShouldRebalance: HK with horizon=0 follows file horizon=20 and is not weekend-gated.
+	asOf := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC) // Sunday
+	targets := &quantTargets{
+		Version:  quantTargetsVersion,
+		Market:   store.FactorQuantMarketHK,
+		Status:   quantStatusOK,
+		AsOf:     "2026-11-22",
+		asOfDate: asOf,
+		Horizon:  20,
+		Weights:  map[string]float64{"TENCENTUSDT": 0.5, "HK0992USDT": -0.5},
+	}
+	dec := fqShouldRebalance(targets, hkPaperFQ, "", false, fqDay("2026-11-22"))
+	if !dec.Rebalance || dec.Horizon != 20 {
+		t.Fatalf("expected HK first rebalance with file horizon=20 on Sunday, got %+v", dec)
+	}
+	decSoon := fqShouldRebalance(targets, hkPaperFQ, "2026-11-10", true, fqDay("2026-11-22"))
+	if decSoon.Rebalance || decSoon.Code != fqCodeTooSoon || decSoon.Horizon != 20 {
+		t.Fatalf("expected too_soon with gap 12 < 20, got %+v", decSoon)
+	}
+	decReady := fqShouldRebalance(targets, hkPaperFQ, "2026-11-02", true, fqDay("2026-11-22"))
+	if !decReady.Rebalance || decReady.Horizon != 20 {
+		t.Fatalf("expected rebalance with gap 20 >= 20, got %+v", decReady)
 	}
 }

@@ -866,6 +866,14 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 			sb.WriteString("scanner_hint(程序化扫描,仅辅助证据,非交易结论): " + string(hintJSON) + "\n\n")
 			break
 		}
+		if len(coin.EqnNewsSignals) > 0 {
+			eqnHint := map[string]interface{}{
+				"source":  "eqn_news",
+				"signals": coin.EqnNewsSignals,
+			}
+			eqnJSON, _ := json.Marshal(eqnHint)
+			sb.WriteString("eqn_news_signal(EquationNews行情异动,仅触发/参考证据,必须结合K线/OI硬门槛独立判断): " + string(eqnJSON) + "\n\n")
+		}
 		// Concentration + own-history annotations — neutral evidence lines,
 		// same "可推翻但需给依据" contract as scanner_hint.
 		wroteNote := false
@@ -1339,6 +1347,8 @@ func (e *StrategyEngine) formatCoinSourceTag(sources []string) string {
 			return " (OI_Low OI decrease)"
 		case "piggy_dash":
 			return " (Piggy Dash breakout engine)"
+		case "eqn_news":
+			return " (EquationNews anomaly stream)"
 		case "short_scan":
 			return " (Short Scan)"
 		case "static":

@@ -116,7 +116,8 @@ func (r *ScanReport) TopMomentum(n int, exclude map[string]bool) []ScanResult {
 	return picks
 }
 
-// TopShort prioritizes bearish setups, then valid momentum below SMA200.
+// TopShort prioritizes shortable bearish setups, then valid momentum below SMA200.
+// Non-shortable symbols are skipped so they never waste ScanShortTopN slots.
 // Each group is ordered by ascending 12-1 momentum, with symbol as a tie break.
 func (r *ScanReport) TopShort(n int, exclude map[string]bool) []ScanResult {
 	if r == nil || n <= 0 {
@@ -124,7 +125,10 @@ func (r *ScanReport) TopShort(n int, exclude map[string]bool) []ScanResult {
 	}
 	var picks []ScanResult
 	for _, result := range r.Results {
-		if !exclude[result.Symbol] && (result.Cycle.ShortSetup || (result.Momentum.Valid && result.Momentum.BelowSMA200)) {
+		if !result.Shortable || exclude[result.Symbol] {
+			continue
+		}
+		if result.Cycle.ShortSetup || (result.Momentum.Valid && result.Momentum.BelowSMA200) {
 			picks = append(picks, result)
 		}
 	}

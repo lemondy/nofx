@@ -22,22 +22,24 @@ const StrategyTypeFactorQuant = "factor_quant"
 const (
 	FactorQuantMarketCrypto = "crypto"
 	FactorQuantMarketUS     = "us"
+	FactorQuantMarketHK     = "hk"
 )
 
 // FactorQuantConfig is the factor_quant strategy configuration. Zero values
 // mean "use the documented default" (see the Effective* resolvers), except
 // pointer-valued percentages where an explicit 0 disables protection.
 type FactorQuantConfig struct {
-	// Market: "crypto" (paper futures account, long/short) or "us" (bStock paper
-	// ledger, with optional paper perpetual shorts). Required.
+	// Market: "crypto" (paper/live futures account, long/short), "us" (bStock
+	// paper ledger, with optional paper perpetual shorts, or live equity perps),
+	// or "hk" (paper/live Binance HK_EQUITY USDT-M perpetuals). Required.
 	Market string `json:"market"`
 	// Horizon in days; must equal the targets file's horizon. crypto default 3;
-	// us default 0 = accept the horizon given by the file.
+	// us and hk default 0 = accept the horizon given by the file.
 	Horizon int `json:"horizon,omitempty"`
 	// CapitalFraction of equity the weights are applied to, (0,1]; default 1.
 	CapitalFraction float64 `json:"capital_fraction,omitempty"`
-	// Leverage: crypto only, paper futures leverage that keeps margin
-	// sufficient; 1..10, default 3.
+	// Leverage: futures leverage (crypto/hk paper & live, or us live) that
+	// keeps margin sufficient; 1..10, default 3.
 	Leverage int `json:"leverage,omitempty"`
 	// RebalanceBandPct: a symbol whose target notional differs from the held
 	// notional by less than this fraction of the target is left alone; [0,1),
@@ -91,6 +93,10 @@ type FactorQuantConfig struct {
 	USShortMode string `json:"us_short_mode,omitempty"`
 	// USShortFeeBps: US only; nil = 4 bp, explicit 0 disables. Valid 0..100.
 	USShortFeeBps *float64 `json:"us_short_fee_bps,omitempty"`
+	// USRebalanceSchedule: US only; "" / "5x23" (default) runs across the
+	// US 5×23 active window (Sun 21:00–Fri 20:00 ET, excl. 20:00–21:00 break,
+	// holidays & buffers); "rth_only" restricts to 09:45–15:45 ET.
+	USRebalanceSchedule string `json:"us_rebalance_schedule,omitempty"`
 	// TargetsPath overrides $FACTOR_MINING_DIR/{market}/quant_targets.json.
 	TargetsPath string `json:"targets_path,omitempty"`
 	// SizeTier restricts factor_quant targets by liquidity/size tier:
@@ -99,7 +105,14 @@ type FactorQuantConfig struct {
 	// MaxMidSmallExposurePct caps total |weight| of mid_small symbols as a
 	// percentage of equity (0 = disabled; valid (0, 100]).
 	MaxMidSmallExposurePct float64 `json:"max_mid_small_exposure_pct,omitempty"`
-	// AllowLive: crypto only; explicit opt-in to run on a live Binance Futures
+	// MaxPositionsPerSide concentrates each leg (long/short) to at most N top
+	// factor-ranked symbols, rescaling kept weights to preserve leg gross budget.
+	// 0 = disabled (use full quantile/regime leg size). Valid 0..50.
+	MaxPositionsPerSide int `json:"max_positions_per_side,omitempty"`
+	// MaxShortGrossPct caps total |short weight| as a percentage of equity
+	// (0 = disabled; valid (0, 100]), preventing bear regime_tilt from exceeding it.
+	MaxShortGrossPct float64 `json:"max_short_gross_pct,omitempty"`
+	// AllowLive: explicit opt-in to run on a live Binance Futures
 	// account instead of paper. Default false (paper-only).
 	AllowLive bool `json:"allow_live,omitempty"`
 }
@@ -108,6 +121,9 @@ const (
 	FactorQuantSizeTierAll       = "all"
 	FactorQuantSizeTierMegaLarge = "mega_large"
 	FactorQuantSizeTierMidSmall  = "mid_small"
+
+	FactorQuantUSSchedule5x23    = "5x23"
+	FactorQuantUSScheduleRTHOnly = "rth_only"
 )
 
 const (
@@ -128,8 +144,9 @@ const (
 
 func (f *FactorQuantConfig) IsCrypto() bool { return f != nil && f.Market == FactorQuantMarketCrypto }
 func (f *FactorQuantConfig) IsUS() bool     { return f != nil && f.Market == FactorQuantMarketUS }
+func (f *FactorQuantConfig) IsHK() bool     { return f != nil && f.Market == FactorQuantMarketHK }
 
-// EffectiveHorizon: configured horizon, crypto 3 when unset, us 0 (= follow the file).
+// EffectiveHorizon: configured horizon, crypto 3 when unset, us/hk 0 (= follow the file).
 func (f *FactorQuantConfig) EffectiveHorizon() int {
 	if f == nil {
 		return 0
@@ -234,6 +251,15 @@ func (f *FactorQuantConfig) EffectiveUSShortFeeBps() float64 {
 	return *f.USShortFeeBps
 }
 
+// EffectiveUSRebalanceSchedule resolves the US rebalance schedule: "" / "5x23"
+// (default) vs "rth_only".
+func (f *FactorQuantConfig) EffectiveUSRebalanceSchedule() string {
+	if f != nil && strings.ToLower(strings.TrimSpace(f.USRebalanceSchedule)) == FactorQuantUSScheduleRTHOnly {
+		return FactorQuantUSScheduleRTHOnly
+	}
+	return FactorQuantUSSchedule5x23
+}
+
 // EffectiveUSSlippageBps: per-fill adverse slippage of the US paper ledger, basis points.
 func (f *FactorQuantConfig) EffectiveUSSlippageBps() float64 {
 	if f == nil || f.USSlippageBps == nil {
@@ -326,8 +352,8 @@ func (f *FactorQuantConfig) Validate() error {
 	if f == nil {
 		return fmt.Errorf("factor_quant configuration is required")
 	}
-	if f.Market != FactorQuantMarketCrypto && f.Market != FactorQuantMarketUS {
-		return fmt.Errorf("factor_quant market must be %q or %q", FactorQuantMarketCrypto, FactorQuantMarketUS)
+	if f.Market != FactorQuantMarketCrypto && f.Market != FactorQuantMarketUS && f.Market != FactorQuantMarketHK {
+		return fmt.Errorf("factor_quant market must be %q, %q, or %q", FactorQuantMarketCrypto, FactorQuantMarketUS, FactorQuantMarketHK)
 	}
 	if f.Horizon < 0 {
 		return fmt.Errorf("factor_quant horizon must be >= 0")
@@ -361,8 +387,13 @@ func (f *FactorQuantConfig) Validate() error {
 	if utf8.RuneCountInString(f.KillResetID) > 64 || strings.ContainsRune(f.KillResetID, 0) {
 		return fmt.Errorf("factor_quant kill_reset_id must be at most 64 characters and contain no NUL")
 	}
-	if !f.IsUS() && (f.USShortMode != "" || f.USShortFeeBps != nil) {
-		return fmt.Errorf("factor_quant us_short_mode and us_short_fee_bps are only valid for market=us")
+	if !f.IsUS() && (f.USShortMode != "" || f.USShortFeeBps != nil || f.USRebalanceSchedule != "") {
+		return fmt.Errorf("factor_quant us_short_mode, us_short_fee_bps and us_rebalance_schedule are only valid for market=us")
+	}
+	switch strings.ToLower(strings.TrimSpace(f.USRebalanceSchedule)) {
+	case "", FactorQuantUSSchedule5x23, FactorQuantUSScheduleRTHOnly:
+	default:
+		return fmt.Errorf("factor_quant us_rebalance_schedule must be %q or %q, got %q", FactorQuantUSSchedule5x23, FactorQuantUSScheduleRTHOnly, f.USRebalanceSchedule)
 	}
 	switch f.EffectiveUSShortMode() {
 	case "off", "paper":
@@ -392,6 +423,12 @@ func (f *FactorQuantConfig) Validate() error {
 	}
 	if fqBadFloat(f.MaxMidSmallExposurePct) || f.MaxMidSmallExposurePct < 0 || f.MaxMidSmallExposurePct > 100 {
 		return fmt.Errorf("factor_quant max_mid_small_exposure_pct must be 0 or in (0,100]")
+	}
+	if f.MaxPositionsPerSide < 0 || f.MaxPositionsPerSide > 50 {
+		return fmt.Errorf("factor_quant max_positions_per_side must be in [0,50]")
+	}
+	if fqBadFloat(f.MaxShortGrossPct) || f.MaxShortGrossPct < 0 || f.MaxShortGrossPct > 100 {
+		return fmt.Errorf("factor_quant max_short_gross_pct must be 0 or in (0,100]")
 	}
 	if f.AllowLive {
 		if f.EffectiveLongStopPct() <= 0 {
