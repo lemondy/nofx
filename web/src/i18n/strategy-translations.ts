@@ -115,6 +115,81 @@ export const coinSource = {
     en: 'Enable Piggy Dash',
     es: 'Habilitar Cerdo Veloz',
   },
+  eqn_news: {
+    zh: 'EquationNews 异动',
+    en: 'EquationNews Anomalies',
+    es: 'Anomalías EquationNews',
+  },
+  eqn_newsDesc: {
+    zh: '实时价格异动、OI 异动与重大行情快讯',
+    en: 'Live price moves, OI spikes, and major market alerts',
+    es: 'Movimientos de precio, OI y alertas clave en vivo',
+  },
+  eqnNews: {
+    zh: 'EquationNews 异动',
+    en: 'EquationNews Anomalies',
+    es: 'Anomalías EquationNews',
+  },
+  eqnNewsOptions: {
+    zh: 'EquationNews · 异动信号源配置',
+    en: 'EquationNews · Anomaly Signal Stream',
+    es: 'EquationNews · Flujo de Anomalías',
+  },
+  eqnNewsChannels: {
+    zh: '订阅频道',
+    en: 'Subscribed Channels',
+    es: 'Canales suscritos',
+  },
+  eqnNewsChannelsDesc: {
+    zh: '选择进入候选池与触发分析的 EquationNews 加密异动频道',
+    en: 'Select EquationNews crypto channels used for candidate injection and event triggers',
+    es: 'Selecciona canales cripto de EquationNews para candidatas y disparadores',
+  },
+  eqnNewsChanOi: {
+    zh: 'OI 价格异动 (oi)',
+    en: 'OI Price Moves (oi)',
+    es: 'Movimientos OI (oi)',
+  },
+  eqnNewsChanMajor: {
+    zh: '加密重大行情 (major)',
+    en: 'Major Crypto News (major)',
+    es: 'Noticias Clave Cripto (major)',
+  },
+  eqnNewsChanPricechange: {
+    zh: '价格异动 (pricechange)',
+    en: 'Price Anomalies (pricechange)',
+    es: 'Anomalías Precio (pricechange)',
+  },
+  eqnNewsLimit: {
+    zh: '最大候选币数量',
+    en: 'Max Candidate Coins',
+    es: 'Máx. Monedas Candidatas',
+  },
+  eqnNewsLookback: {
+    zh: '信号回溯窗口（分钟）',
+    en: 'Signal Lookback (minutes)',
+    es: 'Ventana de señales (minutos)',
+  },
+  eqnNewsTrigger: {
+    zh: '异动快讯实时唤醒交易员（事件驱动）',
+    en: 'Wake AI trader immediately on new matching alerts (event-driven)',
+    es: 'Despertar al trader al instante ante nuevas alertas coincidentes',
+  },
+  eqnNewsTriggerDesc: {
+    zh: '收到新匹配快讯时立即插队触发一轮分析（带冷却与 15 分钟同币种去重，仍受硬门槛约束）',
+    en: 'Runs an off-schedule cycle on fresh matching alerts with cooldown & 15m per-symbol dedup (all hard gates still apply)',
+    es: 'Ejecuta un ciclo fuera de horario ante alertas nuevas con enfriamiento y deduplicación de 15m',
+  },
+  eqnNewsCooldown: {
+    zh: '事件触发冷却（秒）',
+    en: 'Trigger Cooldown (seconds)',
+    es: 'Enfriamiento (segundos)',
+  },
+  eqnNewsNote: {
+    zh: '信号标题仅作中性参考证据传入 AI，开仓仍需通过 OI、K 线与流动性硬门槛；未启用 Telegram 转发也会后台拉取信号',
+    en: 'Headlines are passed as neutral evidence; entries still require all OI, K-line, and liquidity gates. Polls automatically even if Telegram relay is off.',
+    es: 'Los titulares se pasan como evidencia neutral; todas las reglas duras siguen aplicando.',
+  },
   piggyDashLimit: { zh: '数量上限', en: 'Limit', es: 'Límite' },
   piggyDashTitle: {
     zh: '猪猪冲刺 · 突破监测引擎',
@@ -1373,6 +1448,26 @@ export const stockConfig = {
     zh: '盘后（16:00–20:00）',
     en: 'After-hours (16:00–20:00 ET)',
     id: 'Setelah jam pasar (16:00–20:00 ET)',
+  },
+  sessionOvernight: {
+    zh: '夜盘（美东 21:00–04:00 · 东八区冬令时 10:00–17:00）',
+    en: 'Overnight (21:00–04:00 ET · BJT winter 10:00–17:00)',
+    id: 'Semalam (21:00–04:00 ET)',
+  },
+  enable5x23: {
+    zh: '启用美股 5×23 全时段',
+    en: 'Enable US 5×23 all sessions',
+    id: 'Aktifkan semua sesi 5×23 AS',
+  },
+  enable5x23Active: {
+    zh: '已启用 5×23 全时段',
+    en: '5×23 all sessions active',
+    id: 'Semua sesi 5×23 aktif',
+  },
+  sessionsDstHint: {
+    zh: '美东时间自动适配夏/冬令时：冬令时周一 10:00–周六 09:00 BJT（每日 09:00–10:00 休市），夏令时整体提前 1 小时（周日 21:00 ET 开盘）。',
+    en: 'Automatically follows US Eastern DST: winter Mon 10:00–Sat 09:00 BJT (daily break 09:00–10:00 BJT); summer shifts 1 hour earlier (opens Sun 21:00 ET).',
+    id: 'Otomatis mengikuti DST Waktu Timur AS (buka Minggu 21:00 ET, jeda harian 20:00–21:00 ET).',
   },
   sessionsNote: {
     zh: '平仓与止损在任何时段都会执行；周末与美股休市日不开仓',

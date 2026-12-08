@@ -674,11 +674,15 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     customModelName?: string
   ) => {
     try {
-      const existingModel = allModels?.find((m) => m.id === modelId)
+      const modelTemplate = supportedModels?.find((m) => m.id === modelId)
+      const existingModel = allModels?.find(
+        (m) =>
+          m.id === modelId ||
+          (modelTemplate?.provider && m.provider === modelTemplate.provider)
+      )
       let updatedModels
 
-      const modelToUpdate =
-        existingModel || supportedModels?.find((m) => m.id === modelId)
+      const modelToUpdate = existingModel || modelTemplate
       if (!modelToUpdate) {
         toast.error(t('modelNotExist', language))
         return
@@ -687,7 +691,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       if (existingModel) {
         updatedModels =
           allModels?.map((m) =>
-            m.id === modelId
+            m.id === existingModel.id
               ? {
                   ...m,
                   apiKey,
@@ -732,7 +736,12 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setEditingModel(null)
     } catch (error) {
       console.error('Failed to save model config:', error)
-      toast.error(t('saveConfigFailed', language))
+      const detail = error instanceof Error ? error.message : ''
+      toast.error(
+        detail && detail !== 'Failed to update model configs'
+          ? `${t('saveConfigFailed', language)}: ${detail}`
+          : t('saveConfigFailed', language)
+      )
     }
   }
 

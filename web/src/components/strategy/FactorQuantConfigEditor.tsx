@@ -50,10 +50,18 @@ const fq = {
     zh: '默认只做多；可启用模拟做空，没有通过验证的因子时保持空仓',
     en: 'Long only by default; optional paper shorts, stays flat without validated factors',
   },
+  marketHk: {
+    zh: '港股（模拟合约）',
+    en: 'HK equities (paper futures)',
+  },
+  marketHkDesc: {
+    zh: '多空交易币安港股永续合约，horizon=0 跟随文件配置',
+    en: 'Long/short Binance HK equity perpetuals, horizon=0 follows file',
+  },
   horizon: { zh: '调仓周期 horizon（天）', en: 'Rebalance horizon (days)' },
   horizonDesc: {
-    zh: '必须等于 quant_targets.json 的 horizon；美股填 0 表示接受文件给出的值',
-    en: 'Must equal the targets file horizon; US 0 = accept whatever the file says',
+    zh: '必须等于 quant_targets.json 的 horizon；美股/港股填 0 表示接受文件给出的值',
+    en: 'Must equal the targets file horizon; US/HK 0 = accept whatever the file says',
   },
   capitalFraction: { zh: '资金使用比例', en: 'Capital fraction' },
   capitalFractionDesc: {
@@ -62,8 +70,8 @@ const fq = {
   },
   leverage: { zh: '杠杆', en: 'Leverage' },
   leverageDesc: {
-    zh: '仅加密：模拟合约杠杆（1–10），用来保证保证金充足；留空 = 默认 3',
-    en: 'Crypto only: paper-futures leverage (1–10) for margin headroom; empty = default 3',
+    zh: '加密/港股（或启用实盘时）：合约杠杆（1–10），用来保证保证金充足；留空 = 默认 3',
+    en: 'Crypto/HK (or live): futures leverage (1–10) for margin headroom; empty = default 3',
   },
   rebalanceBand: { zh: '调仓阈值 %', en: 'Rebalance band %' },
   rebalanceBandDesc: {
@@ -77,20 +85,20 @@ const fq = {
   },
   longStop: { zh: '止损（多）比例', en: 'Long stop fraction' },
   longStopDesc: {
-    zh: '仅加密：触发价 = 持仓均价 ×(1−N)；默认 0.2（20%）；填 0 关闭，范围 [0,1)',
-    en: 'Crypto only: stop at average entry × (1−N); default 0.2 (20%); 0 = disabled, range [0,1)',
+    zh: '加密/港股（或启用实盘时）：触发价 = 持仓均价 ×(1−N)；默认 0.2（20%）；填 0 关闭，范围 [0,1)',
+    en: 'Crypto/HK (or live): stop at average entry × (1−N); default 0.2 (20%); 0 = disabled, range [0,1)',
   },
   shortStop: { zh: '止损（空）比例', en: 'Short stop fraction' },
   shortStopDesc: {
-    zh: '仅加密：触发价 = 持仓均价 ×(1+N)；默认 0.2（20%）；填 0 关闭，范围 [0,10]',
-    en: 'Crypto only: stop at average entry × (1+N); default 0.2 (20%); 0 = disabled, range [0,10]',
+    zh: '加密/港股（或启用实盘时）：触发价 = 持仓均价 ×(1+N)；默认 0.2（20%）；填 0 关闭，范围 [0,10]',
+    en: 'Crypto/HK (or live): stop at average entry × (1+N); default 0.2 (20%); 0 = disabled, range [0,10]',
   },
   drawdownWarn: { zh: '回撤预警（%）', en: 'Drawdown warning (%)' },
   maxDrawdown: { zh: '回撤熔断清仓（%）', en: 'Drawdown kill switch (%)' },
   dailyLoss: { zh: '单日亏损熔断（%）', en: 'Daily loss halt (%)' },
   portfolioRiskDesc: {
-    zh: '两种市场均适用；填 0 关闭，留空恢复默认值',
-    en: 'Applies to both markets; 0 disables, empty restores the default',
+    zh: '所有市场均适用；填 0 关闭，留空恢复默认值',
+    en: 'Applies to all markets; 0 disables, empty restores the default',
   },
   killReset: { zh: '复位回撤熔断', en: 'Reset drawdown kill switch' },
   killResetHint: {
@@ -153,6 +161,22 @@ const fq = {
     zh: '默认开启：回撤达 10%/15%/20% 时将目标仓位分别缩减至 70%/40%/25%，在触发硬熔断前平滑控制回撤。',
     en: 'Enabled by default: scales target capital to 70%/40%/25% at 10%/15%/20% portfolio drawdown before the hard kill switch.',
   },
+  maxPositionsPerSide: {
+    zh: '单侧最大持仓币数（浓缩持仓）',
+    en: 'Max positions per side',
+  },
+  maxPositionsPerSideDesc: {
+    zh: '0 = 不限；设 N（如 6–8）只保留多空各前 N 只高排名标的并重分配预算，提升单币名义额，避免小资金被交易所最小下单额踢出 BTC/ETH。',
+    en: '0 = unlimited; keeps top N ranked names per leg and rescales leg budgets so small accounts clear venue min notionals.',
+  },
+  maxShortGrossPct: {
+    zh: '空头总敞口上限（%）',
+    en: 'Max short gross (%)',
+  },
+  maxShortGrossPctDesc: {
+    zh: '0 = 不限；限制空头最大总敞口占权益百分比（如 50% 可防止熊市趋势倾斜把山寨空头放大到 63%+）。',
+    en: '0 = unlimited; caps total short notional % of equity (e.g. 50% keeps bear tilt from overweighting altcoin shorts past 50%).',
+  },
   targetsPath: {
     zh: 'quant_targets.json 路径覆盖',
     en: 'quant_targets.json path override',
@@ -166,17 +190,32 @@ const fq = {
     en: 'Allow live Binance Futures execution (off by default; paper only)',
   },
   allowLiveDesc: {
-    zh: '支持加密与美股（币安美股永续合约）：开启后可绑定币安实盘合约子账户并真实下单；请确保子账户为双向持仓模式且余额充足（建议 ≥ 500 USDT 以覆盖完整权重组合）。美股实盘仅在美股交易日调仓以避开周末薄盘口滑点，止损单 24/7 生效。',
-    en: 'Supported for crypto and US (Binance TradFi equity perpetuals): allows binding a live Binance Futures sub-account and placing real orders. Ensure Hedge Mode is enabled and balance is sufficient (recommended ≥ 500 USDT). Live US rebalances on US trading days only to avoid thin weekend books while stops stay active 24/7.',
+    zh: '支持加密与美股（币安美股永续合约）：开启后可绑定币安实盘合约子账户并真实下单；请确保子账户为双向持仓模式且余额充足（建议 ≥ 500 USDT 以覆盖完整权重组合）。美股默认按 5×23 活跃窗口调仓（避开 20:00–21:00 ET 休市及缓冲），或可切换为仅正盘，止损单 24/7 生效。',
+    en: 'Supported for crypto and US (Binance TradFi equity perpetuals): allows binding a live Binance Futures sub-account and placing real orders. Ensure Hedge Mode is enabled and balance is sufficient (recommended ≥ 500 USDT). Live US follows the 5×23 active window by default (excluding 20:00–21:00 ET break and buffers) or optional RTH-only while stops stay active 24/7.',
+  },
+  usSchedule: { zh: '美股调仓时段', en: 'US rebalance schedule' },
+  usSchedule5x23: {
+    zh: '5×23 全时段（默认：周日 21:00–周五 20:00 ET）',
+    en: '5×23 full sessions (default: Sun 21:00–Fri 20:00 ET)',
+  },
+  usScheduleRth: {
+    zh: '仅正盘（09:45–15:45 ET）',
+    en: 'RTH only (09:45–15:45 ET)',
+  },
+  usScheduleDesc: {
+    zh: '默认 5×23 覆盖冬令时周一 10:00–周六 09:00 BJT（每日 09:00–10:00 休市；夏令时整体提前 1 小时），自动跳过 NYSE 假日与开收盘前后 15 分钟缓冲。',
+    en: 'Default 5×23 covers Sun 21:00–Fri 20:00 ET (winter Mon 10:00–Sat 09:00 BJT, daily break 09:00–10:00 BJT; summer 1h earlier), skipping NYSE holidays and 15m open/close/break buffers.',
   },
   defaultHint: { zh: '默认', en: 'Default' },
 }
 
 // Defaults applied when the market switches (crypto: 3-day horizon, 3x paper
-// leverage, both stops on; us: horizon 0 = accept the file's horizon).
+// leverage, both stops on; us: horizon 0 = accept the file's horizon; hk:
+// horizon 0 + 3x paper leverage + both stops on).
 const MARKET_DEFAULTS = {
   crypto: { horizon: 3, leverage: 3, long_stop_pct: 0.2, short_stop_pct: 0.2 },
   us: { horizon: 0 },
+  hk: { horizon: 0, leverage: 3, long_stop_pct: 0.2, short_stop_pct: 0.2 },
 } as const
 
 // Default config for a newly created factor_quant strategy (crypto, 3-day
@@ -210,7 +249,8 @@ export function FactorQuantConfigEditor({
     }
   }
 
-  const market = config.market === 'us' ? 'us' : 'crypto'
+  const market =
+    config.market === 'us' ? 'us' : config.market === 'hk' ? 'hk' : 'crypto'
 
   // Display percentages while persisting the backend's fractional values.
   const riskField = (
@@ -244,15 +284,19 @@ export function FactorQuantConfigEditor({
   // Market switch applies that market's defaults (see MARKET_DEFAULTS) and
   // always resets allow_live to false so switching markets never carries live
   // execution over unintentionally.
-  const switchMarket = (next: 'crypto' | 'us') => {
+  const switchMarket = (next: FactorQuantConfig['market']) => {
     if (disabled || next === market) return
     onChange({
       ...config,
       market: next,
       ...MARKET_DEFAULTS[next],
       allow_live: false,
-      ...(next === 'crypto'
-        ? { us_short_mode: '' as const, us_short_fee_bps: null }
+      ...(next !== 'us'
+        ? {
+            us_short_mode: '' as const,
+            us_short_fee_bps: null,
+            us_rebalance_schedule: '' as const,
+          }
         : {}),
     })
   }
@@ -270,7 +314,9 @@ export function FactorQuantConfigEditor({
       | 'short_stop_pct'
       | 'max_stale_days'
       | 'flatten_after_days'
-      | 'max_mid_small_exposure_pct',
+      | 'max_mid_small_exposure_pct'
+      | 'max_positions_per_side'
+      | 'max_short_gross_pct',
     label: string,
     defaultValue: number,
     opts: {
@@ -386,11 +432,12 @@ export function FactorQuantConfigEditor({
         <p className="text-[13px] mb-2 text-fg-2">
           {ts(fq.marketSection, language)}
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {(
             [
               ['crypto', fq.marketCrypto, fq.marketCryptoDesc],
               ['us', fq.marketUs, fq.marketUsDesc],
+              ['hk', fq.marketHk, fq.marketHkDesc],
             ] as const
           ).map(([value, label, desc]) => (
             <label
@@ -496,11 +543,13 @@ export function FactorQuantConfigEditor({
             max: 1,
             desc: ts(fq.capitalFractionDesc, language),
           })}
-          {(market === 'crypto' || Boolean(config.allow_live)) &&
+          {(market === 'crypto' ||
+            market === 'hk' ||
+            Boolean(config.allow_live)) &&
             numField(
               'leverage',
               ts(fq.leverage, language),
-              MARKET_DEFAULTS.crypto.leverage,
+              MARKET_DEFAULTS[market === 'hk' ? 'hk' : 'crypto'].leverage,
               {
                 step: 1,
                 min: 1,
@@ -520,19 +569,51 @@ export function FactorQuantConfigEditor({
             min: 0,
             desc: ts(fq.minOrderDesc, language),
           })}
-          {(market === 'crypto' || Boolean(config.allow_live)) &&
-            numField('long_stop_pct', ts(fq.longStop, language), 0.2, {
-              stop: true,
-              step: 0.01,
+          {numField(
+            'max_positions_per_side',
+            ts(fq.maxPositionsPerSide, language),
+            0,
+            {
+              step: 1,
               min: 0,
-              max: 0.99,
-              desc: ts(fq.longStopDesc, language),
-            })}
-          {(market === 'crypto' || Boolean(config.allow_live)) &&
+              max: 50,
+              integer: true,
+              desc: ts(fq.maxPositionsPerSideDesc, language),
+            }
+          )}
+          {numField(
+            'max_short_gross_pct',
+            ts(fq.maxShortGrossPct, language),
+            0,
+            {
+              step: 1,
+              min: 0,
+              max: 100,
+              desc: ts(fq.maxShortGrossPctDesc, language),
+            }
+          )}
+          {(market === 'crypto' ||
+            market === 'hk' ||
+            Boolean(config.allow_live)) &&
+            numField(
+              'long_stop_pct',
+              ts(fq.longStop, language),
+              MARKET_DEFAULTS[market === 'hk' ? 'hk' : 'crypto'].long_stop_pct,
+              {
+                stop: true,
+                step: 0.01,
+                min: 0,
+                max: 0.99,
+                desc: ts(fq.longStopDesc, language),
+              }
+            )}
+          {(market === 'crypto' ||
+            market === 'hk' ||
+            Boolean(config.allow_live)) &&
             numField(
               'short_stop_pct',
               ts(fq.shortStop, language),
-              MARKET_DEFAULTS.crypto.short_stop_pct,
+              MARKET_DEFAULTS[market === 'hk' ? 'hk' : 'crypto'].short_stop_pct,
               {
                 stop: true,
                 step: 0.01,
@@ -561,6 +642,30 @@ export function FactorQuantConfigEditor({
                   <option value="paper">Paper</option>
                 </select>
               </label>
+              <div className="p-3 rounded-lg bg-surface-2 border border-line">
+                <label className="block text-[13px] mb-1 text-fg-2">
+                  {ts(fq.usSchedule, language)}
+                </label>
+                <p className="text-xs mb-2 text-fg-3">
+                  {ts(fq.usScheduleDesc, language)}
+                </p>
+                <select
+                  aria-label={ts(fq.usSchedule, language)}
+                  data-testid="factor-us_rebalance_schedule"
+                  value={config.us_rebalance_schedule || '5x23'}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    updateField(
+                      'us_rebalance_schedule',
+                      e.target.value as '5x23' | 'rth_only'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded bg-surface-2 border border-line text-fg text-sm"
+                >
+                  <option value="5x23">{ts(fq.usSchedule5x23, language)}</option>
+                  <option value="rth_only">{ts(fq.usScheduleRth, language)}</option>
+                </select>
+              </div>
               <label>
                 {language === 'zh' ? '规模分层' : 'Size tier'}
                 <select
@@ -663,7 +768,7 @@ export function FactorQuantConfigEditor({
               updateField('targets_path', v.length > 0 ? v : undefined)
             }}
             disabled={disabled}
-            placeholder="data/factor_mining/crypto/quant_targets.json"
+            placeholder={`data/factor_mining/${market}/quant_targets.json`}
             className="w-full px-3 num bg-surface-2 border border-line text-fg"
           />
         </div>

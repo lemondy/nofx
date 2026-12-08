@@ -453,6 +453,7 @@ export function TraderConfigModal({
                           oi_top: 'OI Top',
                           oi_low: 'OI Low',
                           piggy_dash: '猪猪冲刺',
+                          eqn_news: 'EquationNews异动',
                           short_scan: '做空扫描',
                           mixed: '混合',
                         }
@@ -462,6 +463,7 @@ export function TraderConfigModal({
                           if (cs.use_oi_top) n++
                           if (cs.use_oi_low) n++
                           if (cs.use_piggy_dash) n++
+                          if (cs.use_eqn_news) n++
                           if (cs.use_short_scan) n++
                           if (
                             cs.use_static !== false &&

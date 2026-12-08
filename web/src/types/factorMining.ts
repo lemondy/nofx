@@ -1,7 +1,7 @@
 // 因子挖掘接口数据契约，见 docs/research/factor-mining-design.md「落盘文件」。
 // 后端读取 data/factor_mining/ 下的 JSON，zoo 因子经精简后返回；字段可能缺失或为 null。
 
-export type FactorMarket = 'crypto' | 'us'
+export type FactorMarket = 'crypto' | 'us' | 'hk'
 
 export type FactorStatus = 'accepted' | 'candidate' | 'redundant' | 'rejected'
 
@@ -123,10 +123,95 @@ export interface FactorMiningStatus {
   markets?: Record<string, MarketCoverage | null> | null
 }
 
+export interface QlibMetrics {
+  rank_ic?: number | null
+  icir?: number | null
+  nw_t?: number | null
+  ls_sharpe?: number | null
+  ls_ret?: number | null
+  turnover?: number | null
+  pos_month_pct?: number | null
+  n?: number | null
+}
+
+export interface QlibModelSummary {
+  name: string
+  train_oof?: QlibMetrics | null
+  val_raw?: QlibMetrics | null
+  val_neutral?: QlibMetrics | null
+  val_tradable?: QlibMetrics | null
+}
+
+export interface QlibFeatureImportance {
+  name: string
+  importance: number
+}
+
+export interface QlibTopPick {
+  symbol: string
+  score: number
+}
+
+export interface QlibMarketSummary {
+  market?: string | null
+  horizon?: number | null
+  generated_at?: string | null
+  qlib_version?: string | null
+  engine?: string | null
+  universe_mode?: string | null
+  train_symbols?: number | null
+  eval_symbols?: number | null
+  tradable_subset_symbols?: number | null
+  feature_count?: number | null
+  neutralizers?: string[] | null
+  split?: {
+    train?: [string, string] | null
+    val?: [string, string] | null
+    holdout_sealed?: boolean | null
+  } | null
+  models?: QlibModelSummary[] | null
+  top_features?: QlibFeatureImportance[] | null
+  topk_dropout?: {
+    topk?: number
+    n_drop?: number
+    latest_as_of?: string | null
+    top_long?: QlibTopPick[]
+    top_short?: QlibTopPick[]
+  } | null
+}
+
 export interface FactorMiningOverview {
   status?: FactorMiningStatus | null
   zoo?: Partial<Record<FactorMarket, FactorZoo | null>> | null
   ensemble?: Partial<Record<FactorMarket, FactorEnsemble | null>> | null
+  qlib?: Partial<Record<FactorMarket, QlibMarketSummary | null>> | null
+}
+
+export interface FactorMiningLLMModel {
+  id: string
+  name: string
+  provider: string
+  enabled: boolean
+  custom_model_name: string
+  custom_api_url: string
+  has_api_key: boolean
+}
+
+export interface FactorMiningLLMConfig {
+  enabled: boolean
+  provider: string
+  model_id: string
+  model_name: string
+  custom_model_name: string
+  updated_at: string | null
+}
+
+export interface FactorMiningLLMConfigResponse {
+  config: FactorMiningLLMConfig
+  models: FactorMiningLLMModel[]
+  errors?: {
+    llm_config?: string
+  }
 }
 
 export interface FactorMiningRun {

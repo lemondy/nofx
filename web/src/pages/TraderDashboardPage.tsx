@@ -575,10 +575,13 @@ export function TraderDashboardPage({
   return (
     <div className="w-full space-y-3 px-4 pb-10 pt-4 md:px-6">
       {/* Trader header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+      <div
+        data-testid="trader-dashboard-header"
+        className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between"
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="relative shrink-0">
               <PunkAvatar
                 seed={getTraderAvatar(
                   selectedTrader.trader_id,
@@ -639,39 +642,55 @@ export function TraderDashboardPage({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-testid="trader-dashboard-controls"
+          className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap md:justify-end"
+        >
           {/* F17 (2026-10-01 review): the status used to read ONLINE
               unconditionally — stale account/position data looked live.
               Fetch failure => STALE (red). */}
-          <Badge variant={isStale ? 'down' : 'up'} title="System status">
+          <Badge
+            variant={isStale ? 'down' : 'up'}
+            className="shrink-0"
+            title="System status"
+          >
             {isStale ? 'STALE' : 'ONLINE'}
           </Badge>
           {account ? (
-            <span className="num hidden text-[11px] text-fg-3 sm:inline">
+            <span className="num hidden shrink-0 whitespace-nowrap text-[11px] text-fg-3 sm:inline">
               {lastUpdate}
             </span>
           ) : accountFailed ? (
-            <span className="text-xs text-down">
+            <span className="shrink-0 whitespace-nowrap text-xs text-down">
               {t('traderDashboard.accountFetchFailed', language)}
             </span>
           ) : null}
 
-          {/* Trader Selector */}
-          {traders && traders.length > 0 && (
-            <NofxSelect
-              value={selectedTraderId || ''}
-              onChange={(val) => onTraderSelect(val)}
-              options={traders.map((t) => ({
-                value: t.trader_id,
-                label: t.trader_name,
-              }))}
-              className="h-8 rounded-md border border-line bg-surface-2 px-2 text-[13px] font-medium text-fg"
-            />
-          )}
+          {/* Trader Selector (running traders only; stopped traders are viewed from config page) */}
+          {(() => {
+            const runningTraders = (traders ?? []).filter((t) =>
+              Boolean(t.is_running)
+            )
+            if (runningTraders.length === 0) return null
+            return (
+              <NofxSelect
+                value={selectedTraderId || ''}
+                placeholder={selectedTrader.trader_name}
+                aria-label={language === 'zh' ? '切换交易员' : 'Select trader'}
+                title={selectedTrader.trader_name}
+                onChange={(val) => onTraderSelect(val)}
+                options={runningTraders.map((t) => ({
+                  value: t.trader_id,
+                  label: t.trader_name,
+                }))}
+                className="h-8 w-56 shrink-0 rounded-md border border-line bg-surface-2 px-2.5 text-[13px] font-medium text-fg sm:w-64"
+              />
+            )
+          })()}
 
           {/* Wallet Address Display for Perp-DEX */}
           {exchanges && isPerpDex && (
-            <div className="flex h-8 items-center gap-1 rounded-md border border-line bg-surface-2 px-2">
+            <div className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-line bg-surface-2 px-2">
               {walletAddress ? (
                 <>
                   <span className="num text-xs text-brand">

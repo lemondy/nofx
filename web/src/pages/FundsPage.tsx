@@ -312,11 +312,25 @@ export default function FundsPage({ language }: { language: string }) {
       : 'all'
   const tz = data?.tz || DEFAULT_TZ
 
+  const selectedAccount = useMemo(
+    () =>
+      effectiveFilter === 'all'
+        ? null
+        : (accounts.find((a) => a.trader_id === effectiveFilter) ?? null),
+    [accounts, effectiveFilter]
+  )
+
   /** 每日明细/图表使用的数据: 全部(实盘合计) 或 指定账户 */
   const dailyRows: FundsDailyTotal[] | FundsDaily[] = useMemo(() => {
     if (!data) return []
     if (effectiveFilter === 'all') return data.daily_total
     return data.daily.filter((d) => d.trader_id === effectiveFilter)
+  }, [data, effectiveFilter])
+
+  const filteredFlows = useMemo(() => {
+    if (!data) return []
+    if (effectiveFilter === 'all') return data.flows
+    return data.flows.filter((f) => f.trader_id === effectiveFilter)
   }, [data, effectiveFilter])
 
   useEffect(() => {
@@ -379,12 +393,29 @@ export default function FundsPage({ language }: { language: string }) {
   const latestClose = dailyRows[0]?.close_equity // 行按日期降序
 
   const totals = data?.totals
-  const realPnl =
-    totals != null
-      ? totals.trading_pnl - totals.fees + totals.funding + totals.other_income
+  const activeTotals = selectedAccount ?? totals
+  const realizedNet =
+    activeTotals != null
+      ? activeTotals.trading_pnl -
+        activeTotals.fees +
+        activeTotals.funding +
+        activeTotals.other_income
       : 0
+  const unrealizedPnl = activeTotals?.unrealized_pnl ?? 0
+  const preSnapshotPnL = activeTotals?.pre_snapshot_pnl ?? 0
+  const adjustedPnl = activeTotals?.adjusted_pnl ?? 0
   // 净成本：手续费支出减去资金费收入，正数为净支出
-  const netCost = totals != null ? totals.fees - totals.funding : 0
+  const netCost =
+    activeTotals != null ? activeTotals.fees - activeTotals.funding : 0
+  const pnlHintParts = [
+    `${L('已实现净', 'realized', language)} ${fmtSignedMoney(realizedNet)}`,
+    `${L('浮盈', 'unrealized', language)} ${fmtSignedMoney(unrealizedPnl)}`,
+  ]
+  if (Math.abs(preSnapshotPnL) >= 0.01) {
+    pnlHintParts.push(
+      `${L('快照前', 'pre-snap', language)} ${fmtSignedMoney(preSnapshotPnL)}`
+    )
+  }
 
   return (
     <div className="min-h-screen bg-bg text-fg">
@@ -480,34 +511,38 @@ export default function FundsPage({ language }: { language: string }) {
           />
         ) : (
           <>
-            {/* 1. 总览卡片（实盘合计） */}
+            {/* 1. 总览卡片（实盘合计或所选账户，按建户以来全历史） */}
             <Card className="mb-3 grid grid-cols-2 gap-4 p-4 lg:grid-cols-6">
               <Stat
-                label={L('总权益', 'Total equity', language)}
-                value={fmtMoney(totals?.current_equity ?? 0)}
-                hint="USDT"
+                label={
+                  selectedAccount
+                    ? L('当前权益', 'Current equity', language)
+                    : L('总权益', 'Total equity', language)
+                }
+                value={fmtMoney(activeTotals?.current_equity ?? 0)}
+                hint={
+                  Math.abs(unrealizedPnl) >= 0.005
+                    ? `USDT / ${L('当前浮盈', 'unrealized', language)} ${fmtSignedMoney(unrealizedPnl)}`
+                    : 'USDT'
+                }
               />
               <Stat
                 label={L('净转入', 'Net transfers', language)}
-                value={fmtSignedMoney(totals?.net_transfers ?? 0)}
+                value={fmtSignedMoney(activeTotals?.net_transfers ?? 0)}
                 hint={L('转入 − 转出', 'transfers in − out', language)}
-                tone={statTone(totals?.net_transfers ?? 0)}
+                tone={statTone(activeTotals?.net_transfers ?? 0)}
               />
               <Stat
-                label={L('真实交易盈亏', 'Real trading PnL', language)}
-                value={fmtSignedMoney(realPnl)}
-                hint={L(
-                  '交易 − 手续费 + 资金费 + 其他',
-                  'trading − fees + funding + other',
-                  language
-                )}
-                tone={statTone(realPnl)}
+                label={L('剔除转账后盈亏', 'PnL ex-transfers', language)}
+                value={fmtSignedMoney(adjustedPnl)}
+                hint={pnlHintParts.join(' / ')}
+                tone={statTone(adjustedPnl)}
               />
               <Stat
                 label={L('剔除转账后收益率', 'Return ex-transfers', language)}
-                value={fmtPct(totals?.adjusted_return_pct ?? 0)}
-                hint={L('Modified Dietz', 'Modified Dietz', language)}
-                tone={statTone(totals?.adjusted_return_pct ?? 0)}
+                value={fmtPct(activeTotals?.adjusted_return_pct ?? 0)}
+                hint={L('Modified Dietz（全历史）', 'Modified Dietz (lifetime)', language)}
+                tone={statTone(activeTotals?.adjusted_return_pct ?? 0)}
               />
               <Stat
                 label={L(
@@ -525,9 +560,17 @@ export default function FundsPage({ language }: { language: string }) {
               />
               <Stat
                 label={L('未解释差额', 'Unexplained', language)}
-                value={fmtSignedMoney(totals?.unexplained ?? 0)}
-                hint={L('对账残差中的噪声', 'reconciliation noise', language)}
-                tone={statTone(totals?.unexplained ?? 0)}
+                value={fmtSignedMoney(activeTotals?.unexplained ?? 0)}
+                hint={
+                  Math.abs(preSnapshotPnL) >= 0.01
+                    ? L(
+                        `日对账残差（另有快照前 ${fmtSignedMoney(preSnapshotPnL)}）`,
+                        `reconciliation noise (plus ${fmtSignedMoney(preSnapshotPnL)} pre-snap)`,
+                        language
+                      )
+                    : L('对账残差中的噪声', 'reconciliation noise', language)
+                }
+                tone={statTone(activeTotals?.unexplained ?? 0)}
               />
             </Card>
 
@@ -536,8 +579,8 @@ export default function FundsPage({ language }: { language: string }) {
               <CardHeader
                 title={L('账户', 'Accounts', language)}
                 subtitle={L(
-                  '原始收益率 vs 剔除转账后收益率并排对比',
-                  'Raw return vs return excluding transfers, side by side',
+                  '建户以来全历史累计：原始收益率 vs 剔除转账后收益率并排对比',
+                  'Lifetime since inception: raw return vs return ex-transfers, side by side',
                   language
                 )}
               />
@@ -601,8 +644,8 @@ export default function FundsPage({ language }: { language: string }) {
               <CardHeader
                 title={L('图表', 'Charts', language)}
                 subtitle={L(
-                  '转账不计入盈亏，单独标记',
-                  'transfers are excluded from PnL and marked separately',
+                  `近 ${days} 天按日展示（转账不计入盈亏，单独标记）`,
+                  `Last ${days}d daily view (transfers excluded from PnL and marked separately)`,
                   language
                 )}
               />
@@ -807,8 +850,8 @@ export default function FundsPage({ language }: { language: string }) {
               <CardHeader
                 title={L('每日明细', 'Daily detail', language)}
                 subtitle={L(
-                  '按日对账: 权益变化 = 盈亏 + 转账 + 未解释',
-                  'Daily reconciliation: Δ equity = PnL + transfers + unexplained',
+                  `近 ${days} 天按日对账：权益变化 = 盈亏 + 转账 + 未解释`,
+                  `Last ${days}d reconciliation: Δ equity = PnL + transfers + unexplained`,
                   language
                 )}
               />
@@ -1046,12 +1089,12 @@ export default function FundsPage({ language }: { language: string }) {
               <CardHeader
                 title={L('转账列表', 'Transfers', language)}
                 subtitle={L(
-                  '转入为绿、转出为红; 来源分「交易所确认」与「推断」',
-                  'transfers in green / out red; source is exchange-confirmed or inferred',
+                  `近 ${days} 天转账记录（转入为绿、转出为红；来源分「交易所确认」与「推断」）`,
+                  `Last ${days}d transfers (in green / out red; source is exchange-confirmed or inferred)`,
                   language
                 )}
               />
-              {data.flows.length === 0 ? (
+              {filteredFlows.length === 0 ? (
                 <EmptyState
                   className="py-10"
                   title={L('暂无转账记录', 'No transfers', language)}
@@ -1085,7 +1128,7 @@ export default function FundsPage({ language }: { language: string }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.flows.map((f) => (
+                      {filteredFlows.map((f) => (
                         <tr key={f.id} className={TR_CLS}>
                           <td className="num whitespace-nowrap px-3 py-0 text-fg-2">
                             {fmtTimeTz(f.time, tz)}
@@ -1121,8 +1164,8 @@ export default function FundsPage({ language }: { language: string }) {
 
             <p className="mt-3 max-w-[100ch] text-xs text-fg-3">
               {L(
-                `口径：金额均为 USDT（USDC 等稳定币按 1:1 折算）；合计仅含实盘账户，模拟盘需勾选「含模拟盘」；「剔除转账后」= 权益 − 初始资金 − 净转账，收益率用 Modified Dietz。生成时间 ${fmtTimeTz(data.generated_at, tz)}（${tz}）。`,
-                `Scope: amounts in USDT (stablecoins at 1:1); totals cover live accounts only — tick "Include paper" for paper accounts; "ex-transfers" = equity − initial − net transfers, return via Modified Dietz. Generated at ${fmtTimeTz(data.generated_at, tz)} (${tz}).`,
+                `口径：金额均为 USDT（USDC 等稳定币按 1:1 折算）；上方总览卡片与账户表均按建户以来全历史累计（仅实盘合计，模拟盘需勾选「含模拟盘」），下方图表/每日明细/转账列表按所选近 ${days} 天展示；「剔除转账后盈亏」= 权益 − 初始资金 − 净转账 = 已实现净额 + 当前浮盈 + 快照前变动 + 对账残差，收益率用 Modified Dietz。生成时间 ${fmtTimeTz(data.generated_at, tz)}（${tz}）。`,
+                `Scope: amounts in USDT (stablecoins at 1:1); overview cards and accounts table are lifetime cumulative (live accounts only unless "Include paper" is ticked), while charts/daily detail/transfers show the selected last ${days}d; "PnL ex-transfers" = equity − initial − net transfers = realized net + unrealized + pre-snapshot + unexplained, return via Modified Dietz. Generated at ${fmtTimeTz(data.generated_at, tz)} (${tz}).`,
                 language
               )}
             </p>

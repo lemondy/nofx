@@ -15,6 +15,7 @@ interface NofxSelectProps {
   value: string | number
   onChange: (value: string) => void
   options: SelectOption[]
+  placeholder?: string
   disabled?: boolean
   className?: string
   style?: React.CSSProperties
@@ -27,6 +28,7 @@ export function NofxSelect({
   value,
   onChange,
   options,
+  placeholder,
   disabled,
   className,
   style,
@@ -93,7 +95,9 @@ export function NofxSelect({
           if (!disabled) setOpen(!open)
         }}
       >
-        <span className="truncate">{selected?.label ?? String(value)}</span>
+        <span className="truncate">
+          {selected?.label ?? placeholder ?? String(value)}
+        </span>
         <ChevronDown
           className={cn(
             'w-3 h-3 shrink-0 opacity-50 transition-transform',

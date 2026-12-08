@@ -37,6 +37,8 @@ export interface FundsAccountAmounts {
   funding: number
   /** 返佣/奖励等其他收入 */
   other_income: number
+  /** 首条快照之前的余额变动 = 首条快照余额 − 初始资金 */
+  pre_snapshot_pnl?: number
   /** 对账残差中的小额噪声 */
   unexplained: number
   /** 剔除转账后的真实盈亏 = current_equity − initial_balance − net_transfers */

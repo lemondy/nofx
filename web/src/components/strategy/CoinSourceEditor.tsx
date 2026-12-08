@@ -10,6 +10,7 @@ import {
   List,
   Ban,
   Zap,
+  Radio,
   Shuffle,
   ArrowDownRight,
 } from 'lucide-react'
@@ -39,6 +40,7 @@ export function CoinSourceEditor({
     { value: 'oi_top', icon: TrendingUp, color: 'text-up' },
     { value: 'oi_low', icon: TrendingDown, color: 'text-down' },
     { value: 'piggy_dash', icon: Zap, color: 'text-ai' },
+    { value: 'eqn_news', icon: Radio, color: 'text-brand' },
     { value: 'short_scan', icon: ArrowDownRight, color: 'text-down' },
   ] as const
 
@@ -53,6 +55,7 @@ export function CoinSourceEditor({
       if (config.use_oi_top) s.push('oi_top')
       if (config.use_oi_low) s.push('oi_low')
       if (config.use_piggy_dash) s.push('piggy_dash')
+      if (config.use_eqn_news) s.push('eqn_news')
       if (config.use_short_scan) s.push('short_scan')
       // Legacy mixed configs (no use_static flag) always included static coins
       if (config.use_static !== false) s.push('static')
@@ -78,6 +81,7 @@ export function CoinSourceEditor({
         use_oi_top: t === 'oi_top',
         use_oi_low: t === 'oi_low',
         use_piggy_dash: t === 'piggy_dash',
+        use_eqn_news: t === 'eqn_news',
         use_short_scan: t === 'short_scan',
       }
     }
@@ -89,6 +93,7 @@ export function CoinSourceEditor({
       use_oi_top: sources.includes('oi_top'),
       use_oi_low: sources.includes('oi_low'),
       use_piggy_dash: sources.includes('piggy_dash'),
+      use_eqn_news: sources.includes('eqn_news'),
       use_short_scan: sources.includes('short_scan'),
     }
   }
@@ -135,6 +140,12 @@ export function CoinSourceEditor({
         `${ts(coinSource.piggyDash, language)}(${config.piggy_dash_limit || 5})`
       )
       totalLimit += config.piggy_dash_limit || 5
+    }
+    if (config.use_eqn_news) {
+      sources.push(
+        `${ts(coinSource.eqnNews, language)}(${config.eqn_news_limit || 10})`
+      )
+      totalLimit += config.eqn_news_limit || 10
     }
     if (config.use_short_scan) {
       sources.push(
@@ -902,6 +913,175 @@ export function CoinSourceEditor({
 
             <p className="text-xs pl-2 text-fg-3">
               {ts(coinSource.nofxosNote, language)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* EquationNews Anomaly Options - when eqn_news source is selected */}
+      {selectedSources.includes('eqn_news') && (
+        <div className="p-4 rounded-lg bg-surface-2 border border-line">
+          <div className="flex items-center gap-2 mb-3">
+            <Radio className="w-4 h-4 text-brand" />
+            <span className="font-medium text-fg">
+              {ts(coinSource.eqnNewsOptions, language)}
+            </span>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-[13px] mb-1 text-fg-2">
+                {ts(coinSource.eqnNewsChannels, language)}
+              </label>
+              <p className="text-xs mb-2 text-fg-3">
+                {ts(coinSource.eqnNewsChannelsDesc, language)}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'oi', label: ts(coinSource.eqnNewsChanOi, language) },
+                    {
+                      key: 'major',
+                      label: ts(coinSource.eqnNewsChanMajor, language),
+                    },
+                    {
+                      key: 'pricechange',
+                      label: ts(coinSource.eqnNewsChanPricechange, language),
+                    },
+                  ] as const
+                ).map(({ key, label }) => {
+                  const activeChannels =
+                    config.eqn_news_channels && config.eqn_news_channels.length > 0
+                      ? config.eqn_news_channels
+                      : ['oi', 'major', 'pricechange']
+                  const checked = activeChannels.includes(key)
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        const next = checked
+                          ? activeChannels.filter((c) => c !== key)
+                          : [...activeChannels, key]
+                        onChange({
+                          ...config,
+                          eqn_news_channels:
+                            next.length > 0
+                              ? next
+                              : ['oi', 'major', 'pricechange'],
+                        })
+                      }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-md text-xs font-medium border transition-colors',
+                        checked
+                          ? 'bg-brand-soft border-brand text-brand'
+                          : 'bg-surface border-line text-fg-3 hover:text-fg-2'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[13px] mb-2 text-fg-2">
+                  {ts(coinSource.eqnNewsLimit, language)}
+                </label>
+                <Input
+                  type="number"
+                  value={config.eqn_news_limit || 10}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      eqn_news_limit: Math.max(
+                        1,
+                        Math.min(50, parseInt(e.target.value) || 10)
+                      ),
+                    })
+                  }
+                  disabled={disabled}
+                  min={1}
+                  max={50}
+                  className="w-full px-3 bg-surface border border-line text-fg num"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] mb-2 text-fg-2">
+                  {ts(coinSource.eqnNewsLookback, language)}
+                </label>
+                <Input
+                  type="number"
+                  value={config.eqn_news_lookback_minutes || 120}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      eqn_news_lookback_minutes: Math.max(
+                        15,
+                        Math.min(1440, parseInt(e.target.value) || 120)
+                      ),
+                    })
+                  }
+                  disabled={disabled}
+                  min={15}
+                  max={1440}
+                  step={15}
+                  className="w-full px-3 bg-surface border border-line text-fg num"
+                />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-surface border border-line space-y-3">
+              <label className="flex items-center gap-2 text-[13px] font-medium text-fg-2">
+                <input
+                  type="checkbox"
+                  checked={!!config.eqn_news_trigger_enabled}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    onChange({
+                      ...config,
+                      eqn_news_trigger_enabled: e.target.checked,
+                    })
+                  }
+                  className="accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
+                />
+                {ts(coinSource.eqnNewsTrigger, language)}
+              </label>
+              <p className="text-xs text-fg-3">
+                {ts(coinSource.eqnNewsTriggerDesc, language)}
+              </p>
+              {config.eqn_news_trigger_enabled && (
+                <div>
+                  <label className="block text-xs mb-1.5 text-fg-2">
+                    {ts(coinSource.eqnNewsCooldown, language)}
+                  </label>
+                  <Input
+                    type="number"
+                    value={config.eqn_news_trigger_cooldown_seconds || 60}
+                    onChange={(e) =>
+                      onChange({
+                        ...config,
+                        eqn_news_trigger_cooldown_seconds: Math.max(
+                          15,
+                          Math.min(1800, parseInt(e.target.value) || 60)
+                        ),
+                      })
+                    }
+                    disabled={disabled}
+                    min={15}
+                    max={1800}
+                    step={15}
+                    className="w-40 px-3 bg-surface-2 border border-line text-fg num"
+                  />
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-fg-3">
+              {ts(coinSource.eqnNewsNote, language)}
             </p>
           </div>
         </div>

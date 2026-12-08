@@ -1,14 +1,35 @@
-// Read-only scripts/promotion/report.py output. Rates are fractions (0.01 = 1%).
-export type PromotionVerdict = 'insufficient' | 'ready' | 'hold' | 'ended'
+// Read-only scripts/promotion/report.py and fq_us_s2_report.py outputs. Rates are fractions (0.01 = 1%).
+export type PromotionVerdict =
+  | 'insufficient'
+  | 'ready'
+  | 'hold'
+  | 'ended'
+  | 'promote'
+  | 'pass'
+  | 'fail'
+  | 'pending'
+  | 'inconclusive'
+  | 'rollback_suggested'
+  | 'holdback_ok'
+  | 'holdback_done'
+  | 'harm_stop'
+  | 'reject'
+  | 'fewer_trades'
 
 export interface PromotionStats {
   trader_id?: string | null
   n?: number | null
+  n_days?: number | null
   net_pnl_usdt?: number | null
   period_return?: number | null
+  cum_return?: number | null
   max_drawdown?: number | null
   win_rate?: number | null
   avg_r?: number | null
+  sharpe?: number | null
+  mean_daily_return?: number | null
+  rebalances?: number | null
+  kill_fired?: boolean | null
 }
 
 export interface PromotionComparison {
@@ -21,16 +42,40 @@ export interface PromotionPair {
   id: string
   title?: string | null
   feature?: string | null
+  feature_value?: unknown
+  candidate_targets?: string | null
+  source?: 'report' | 'fq_report'
+  mode?: string | null
+  stage?: string | null
+  sample_stage?: string | null
   candidate_trader_id?: string | null
   control_trader_id?: string | null
   live_trader_id?: string | null
   started_at?: string | null
+  start?: string | null
+  start_as_of?: string | null
   /** Set when the pair was ended early; the report then skips scoring. */
   ended_at?: string | null
   end_reason?: string | null
+  promoted_at?: string | null
+  holdback_until?: string | null
+  rolled_back_at?: string | null
+  rollback_reason?: string | null
   elapsed_days?: number | null
   min_days?: number | null
   min_trades?: number | null
+  n_days?: number | null
+  rebalances?: number | null
+  common_rebalances?: number | null
+  cum_return?: number | null
+  max_drawdown?: number | null
+  nw_z?: number | null
+  mean_daily_return?: number | null
+  kill_fired?: boolean | null
+  thresholds?: {
+    min_days?: number | null
+    min_rebalances?: number | null
+  } | null
   candidate?: PromotionStats | null
   control?: PromotionStats | null
   live?: PromotionStats | null
@@ -53,8 +98,53 @@ export interface PromotionPair {
   caveats?: string | null
 }
 
+export interface LifecycleMarketStatus {
+  market: string
+  stage: string
+  s1_passed?: boolean
+  reason?: string | null
+  as_of?: string | null
+  run_id?: string | null
+  candidate_targets_path?: string | null
+  metrics?: Record<string, number | null> | null
+  updated_at?: string | null
+}
+
+export interface LifecycleReadyPair {
+  id: string
+  title?: string | null
+  source?: string
+  verdict?: string
+  promoted_at?: string | null
+}
+
+export interface LifecycleStatus {
+  schema_version?: number
+  updated_at?: string | null
+  markets?: Record<string, LifecycleMarketStatus>
+  ready_for_approval?: LifecycleReadyPair[]
+  ready_count?: number
+}
+
+export interface PromotionLifecycleResponse {
+  lifecycle_status?: LifecycleStatus | null
+  fq_report?: {
+    generated_at?: string | null
+    pairs?: PromotionPair[]
+  } | null
+  fq_pairs?: {
+    pairs?: PromotionPair[]
+  } | null
+}
+
 export interface PromotionReport {
   generated_at: string | null
   pairs: PromotionPair[]
   caveats?: string | null
+  lifecycle?: LifecycleStatus | null
+  lifecycle_status?: LifecycleStatus | null
+  fq_report?: {
+    generated_at?: string | null
+    pairs?: PromotionPair[]
+  } | null
 }

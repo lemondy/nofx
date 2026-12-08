@@ -174,8 +174,12 @@ export function SettingsPage() {
     customModelName?: string
   ) => {
     try {
-      const existingModel = configuredModels.find((m) => m.id === modelId)
       const modelTemplate = supportedModels.find((m) => m.id === modelId)
+      const existingModel = configuredModels.find(
+        (m) =>
+          m.id === modelId ||
+          (modelTemplate?.provider && m.provider === modelTemplate.provider)
+      )
       const modelToUpdate = existingModel || modelTemplate
       if (!modelToUpdate) {
         toast.error('Model not found')
@@ -185,7 +189,7 @@ export function SettingsPage() {
       let updatedModels: AIModel[]
       if (existingModel) {
         updatedModels = configuredModels.map((m) =>
-          m.id === modelId
+          m.id === existingModel.id
             ? {
                 ...m,
                 apiKey,
@@ -227,8 +231,13 @@ export function SettingsPage() {
       setConfiguredModels(refreshed)
       setShowModelModal(false)
       setEditingModel(null)
-    } catch {
-      toast.error('Failed to save model config')
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : ''
+      toast.error(
+        detail && detail !== 'Failed to update model configs'
+          ? `Failed to save model config: ${detail}`
+          : 'Failed to save model config'
+      )
     }
   }
 

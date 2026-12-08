@@ -9,6 +9,8 @@ import {
 } from '../components/ui'
 import EnsembleCard from '../components/factorMining/EnsembleCard'
 import FactorTable from '../components/factorMining/FactorTable'
+import LlmSettingsCard from '../components/factorMining/LlmSettingsCard'
+import QlibCard from '../components/factorMining/QlibCard'
 import RunsTable from '../components/factorMining/RunsTable'
 import {
   L,
@@ -36,8 +38,8 @@ async function fetchJSON<T>(url: string): Promise<T> {
 function methodNotes(language: string): string[] {
   return [
     L(
-      '目标：截面去均值的 h 日收益；t 日收盘出信号，t+1 开盘入场，t+1+h 开盘出场（crypto 去全宇宙等权均值，美股去 SPY 同期收益）。',
-      'Target: cross-sectionally demeaned h-day return; signal at close t, enter at open t+1, exit at open t+1+h (crypto: demeaned by the equal-weight universe mean; US: by SPY).',
+      '目标：截面去均值的 h 日收益；t 日收盘出信号，t+1 开盘入场，t+1+h 开盘出场（crypto 去全宇宙等权均值，美股去 SPY、港股去 2800.HK 同期收益）。',
+      'Target: cross-sectionally demeaned h-day return; signal at close t, enter at open t+1, exit at open t+1+h (crypto: equal-weight universe mean; US: SPY; HK: 2800.HK).',
       language
     ),
     L(
@@ -66,8 +68,8 @@ function methodNotes(language: string): string[] {
       language
     ),
     L(
-      '数据局限：日线级别；币圈只有 2–5 年样本；美股使用当前在售标的的调整后日线，存在幸存者偏差。',
-      'Data limits: daily bars only; crypto has just 2–5 years of history; US uses adjusted bars of currently listed tickers, so survivorship bias applies.',
+      '数据局限：日线级别；币圈只有 2–5 年样本；美股/港股使用当前成分股调整后日线，存在幸存者偏差。',
+      'Data limits: daily bars only; crypto has just 2–5 years of history; US/HK use adjusted bars of current constituents, so survivorship bias applies.',
       language
     ),
   ]
@@ -147,6 +149,7 @@ export default function FactorMiningPage({ language }: { language: string }) {
   const status = overview?.status ?? null
   const zoo = overview?.zoo?.[market] ?? null
   const ensemble = overview?.ensemble?.[market] ?? null
+  const qlib = overview?.qlib?.[market] ?? null
   const coverage = status?.markets?.[market] ?? null
 
   const horizonKeys = useMemo(
@@ -230,6 +233,8 @@ export default function FactorMiningPage({ language }: { language: string }) {
         )}
       </Card>
 
+      <LlmSettingsCard language={language} />
+
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Segmented<FactorMarket>
           value={market}
@@ -240,6 +245,7 @@ export default function FactorMiningPage({ language }: { language: string }) {
           items={[
             { key: 'crypto', label: L('虚拟币', 'Crypto', language) },
             { key: 'us', label: L('美股', 'US stocks', language) },
+            { key: 'hk', label: L('港股', 'HK stocks', language) },
           ]}
         />
         {horizonKeys.length > 0 && (
@@ -382,6 +388,7 @@ export default function FactorMiningPage({ language }: { language: string }) {
       )}
 
       <EnsembleCard ensemble={hEnsemble} language={language} />
+      <QlibCard qlib={qlib} language={language} />
       <RunsTable runs={runs} language={language} />
     </div>
   )

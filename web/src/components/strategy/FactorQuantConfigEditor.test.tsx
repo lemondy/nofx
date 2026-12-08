@@ -322,10 +322,10 @@ test('stop inputs show English defaults and respect disabled', () => {
   expect(onChange).not.toHaveBeenCalled()
 })
 
-test('portfolio risk percentages show defaults in both markets and preserve zero', () => {
+test('portfolio risk percentages show defaults in all markets and preserve zero', () => {
   const onChange = vi.fn()
   render(<Harness onChange={onChange} />)
-  for (const market of ['crypto', 'us'] as const) {
+  for (const market of ['crypto', 'us', 'hk'] as const) {
     fireEvent.click(screen.getByTestId(`factor-market-${market}`))
     for (const [key, defaultPct] of [
       ['drawdown_warn_pct', 15],
@@ -493,6 +493,18 @@ test('US controls persist values and crypto clears hidden short configuration', 
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ max_mid_small_exposure_pct: 25 })
   )
+  fireEvent.change(screen.getByTestId('factor-max_positions_per_side'), {
+    target: { value: '6' },
+  })
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ max_positions_per_side: 6 })
+  )
+  fireEvent.change(screen.getByTestId('factor-max_short_gross_pct'), {
+    target: { value: '50' },
+  })
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ max_short_gross_pct: 50 })
+  )
   fireEvent.click(screen.getByTestId('factor-market-crypto'))
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ us_short_mode: '', us_short_fee_bps: null })
@@ -535,4 +547,143 @@ test('allow_live works for crypto and US, resets on market switch, and reveals U
     expect.objectContaining({ market: 'crypto', allow_live: false })
   )
   expect(screen.getByTestId('factor-allow_live')).not.toBeChecked()
+})
+
+test('US rebalance schedule defaults to 5x23, switches to rth_only, and clears on crypto switch', () => {
+  const onChange = vi.fn()
+  render(<Harness onChange={onChange} />)
+
+  expect(
+    screen.queryByTestId('factor-us_rebalance_schedule')
+  ).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByTestId('factor-market-us'))
+  const sel = screen.getByTestId(
+    'factor-us_rebalance_schedule'
+  ) as HTMLSelectElement
+  expect(sel.value).toBe('5x23')
+  expect(screen.getByText(/冬令时周一 10:00/)).toBeInTheDocument()
+
+  fireEvent.change(sel, { target: { value: 'rth_only' } })
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ us_rebalance_schedule: 'rth_only' })
+  )
+  expect(sel.value).toBe('rth_only')
+
+  fireEvent.click(screen.getByTestId('factor-market-crypto'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      market: 'crypto',
+      us_rebalance_schedule: '',
+    })
+  )
+  expect(
+    screen.queryByTestId('factor-us_rebalance_schedule')
+  ).not.toBeInTheDocument()
+})
+
+test('switching to HK applies HK defaults, reveals futures controls, and hides US-only options', () => {
+  const onChange = vi.fn()
+  render(<Harness onChange={onChange} />)
+
+  // First select US and populate US-only fields + allow_live so we also verify
+  // switching from US -> HK clears US-only configuration and resets allow_live.
+  fireEvent.click(screen.getByTestId('factor-market-us'))
+  fireEvent.click(screen.getByTestId('factor-allow_live'))
+  fireEvent.change(screen.getByTestId('factor-us_short_mode'), {
+    target: { value: 'paper' },
+  })
+  fireEvent.change(screen.getByTestId('factor-us_rebalance_schedule'), {
+    target: { value: 'rth_only' },
+  })
+
+  // Switch to HK
+  fireEvent.click(screen.getByTestId('factor-market-hk'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      market: 'hk',
+      horizon: 0,
+      leverage: 3,
+      long_stop_pct: 0.2,
+      short_stop_pct: 0.2,
+      allow_live: false,
+      us_short_mode: '',
+      us_short_fee_bps: null,
+      us_rebalance_schedule: '',
+    })
+  )
+
+  const hkRadio = screen
+    .getByTestId('factor-market-hk')
+    .querySelector('input[type="radio"]') as HTMLInputElement
+  expect(hkRadio).toBeChecked()
+  expect(screen.getByText('港股（模拟合约）')).toBeInTheDocument()
+  expect(screen.getByTestId('factor-allow_live')).not.toBeChecked()
+
+  // Futures controls are rendered for HK even when allow_live is false
+  expect(screen.getByTestId('factor-leverage')).toHaveValue(3)
+  expect(screen.getByTestId('factor-long_stop_pct')).toHaveValue(0.2)
+  expect(screen.getByTestId('factor-short_stop_pct')).toHaveValue(0.2)
+  expect(screen.getByTestId('factor-horizon')).toHaveAttribute(
+    'placeholder',
+    '默认 0'
+  )
+  expect(screen.getByTestId('factor-max_stale_days')).toHaveAttribute(
+    'placeholder',
+    '默认 2'
+  )
+  expect(screen.getByTestId('factor-flatten_after_days')).toHaveAttribute(
+    'placeholder',
+    '默认 5'
+  )
+  expect(screen.getByTestId('factor-targets_path')).toHaveAttribute(
+    'placeholder',
+    'data/factor_mining/hk/quant_targets.json'
+  )
+
+  // US-only controls stay hidden
+  for (const usId of [
+    'factor-us_short_mode',
+    'factor-us_rebalance_schedule',
+    'factor-size_tier',
+    'factor-max_mid_small_exposure_pct',
+    'factor-us_fee_bps',
+    'factor-us_slippage_bps',
+  ]) {
+    expect(screen.queryByTestId(usId)).not.toBeInTheDocument()
+  }
+})
+
+test('preserves HK market on initial render and renders English HK copy and futures controls', () => {
+  const onChange = vi.fn()
+  render(
+    <FactorQuantConfigEditor
+      config={{ market: 'hk' }}
+      language="en"
+      onChange={onChange}
+    />
+  )
+
+  const hkRadio = screen
+    .getByTestId('factor-market-hk')
+    .querySelector('input[type="radio"]') as HTMLInputElement
+  expect(hkRadio).toBeChecked()
+  expect(screen.getByText('HK equities (paper futures)')).toBeInTheDocument()
+  expect(
+    screen.getByText(/Long\/short Binance HK equity perpetuals/)
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText(/US\/HK 0 = accept whatever the file says/)
+  ).toBeInTheDocument()
+  expect(screen.getByTestId('factor-horizon')).toHaveAttribute(
+    'placeholder',
+    'Default 0'
+  )
+  expect(screen.getByTestId('factor-leverage')).toBeInTheDocument()
+  expect(screen.getByTestId('factor-long_stop_pct')).toBeInTheDocument()
+  expect(screen.getByTestId('factor-short_stop_pct')).toBeInTheDocument()
+  expect(screen.queryByTestId('factor-us_short_mode')).not.toBeInTheDocument()
+  expect(
+    screen.queryByTestId('factor-us_rebalance_schedule')
+  ).not.toBeInTheDocument()
 })

@@ -70,8 +70,12 @@ export interface FactorQuantConfig {
   us_short_fee_bps?: number | null
   size_tier?: 'all' | 'mega_large' | 'mid_small'
   max_mid_small_exposure_pct?: number
-  // Required: "crypto" (paper perpetuals) or "us" (bStock paper ledger)
-  market: 'crypto' | 'us'
+  // Concentrate each side (long/short) to at most N top factor-ranked symbols (0 = off)
+  max_positions_per_side?: number
+  // Cap total |short weight| as % of equity (0 = off; prevents bear tilt > cap)
+  max_short_gross_pct?: number
+  // Required: "crypto" (paper perpetuals), "us" (bStock paper ledger), or "hk" (HK equity paper perpetuals)
+  market: 'crypto' | 'us' | 'hk'
   // Must equal the targets file's horizon; us 0 = accept whatever the file says
   horizon?: number
   // Fraction of equity executed against the target weights, (0, 1]
@@ -113,6 +117,9 @@ export interface FactorQuantConfig {
   // Override of the default data/factor_mining/{market}/quant_targets.json
   // path (testing only; empty = default)
   targets_path?: string
+  // US only: "" / "5x23" (default) rebalances across Sun 21:00–Fri 20:00 ET
+  // excluding the 20:00–21:00 ET daily break; "rth_only" restricts to 09:45–15:45 ET
+  us_rebalance_schedule?: '' | '5x23' | 'rth_only'
   // Crypto only: explicit opt-in to run on a live Binance Futures account
   allow_live?: boolean
 }
@@ -126,6 +133,8 @@ export interface StockSessions {
   pre_market?: boolean
   // 16:00-20:00 ET
   after_hours?: boolean
+  // 21:00-04:00 ET (5×23)
+  overnight?: boolean
 }
 
 export interface StockConfig {
@@ -160,8 +169,20 @@ export interface StockConfig {
   // program positions proportionally in the regular session (manual
   // positions untouched); omitted = true
   regime_trim?: boolean
+  // Wake running US-stock traders on matching EquationNews tfmoves anomalies during open sessions
+  eqn_news_trigger_enabled?: boolean
+  // Cooldown between event-driven EquationNews wakeups in seconds (default 60, 15-1800)
+  eqn_news_trigger_cooldown_seconds?: number
   // "swing" (default) | "position"
   preset?: 'swing' | 'position'
+  // Optional "HH:MM" ET decision slot overrides (empty = preset default)
+  decision_times?: string[]
+  // Scan liquidity/market-cap tier filter
+  scan_size_tier?: 'all' | 'mega_large' | 'mid_small'
+  // Paper-only equity perpetual shorts ("off" | "paper")
+  short_mode?: '' | 'off' | 'paper'
+  scan_short_top_n?: number
+  max_short_exposure_pct?: number
   sessions: StockSessions
   // Use Yahoo underlying data when bStock klines are too short; omitted = true
   data_fallback_yahoo?: boolean
@@ -280,6 +301,7 @@ export interface CoinSourceConfig {
     | 'oi_top'
     | 'oi_low'
     | 'piggy_dash'
+    | 'eqn_news'
     | 'short_scan'
     | 'mixed'
   static_coins?: string[]
@@ -311,6 +333,13 @@ export interface CoinSourceConfig {
   short_scan_min_score?: number
   // 候选币最低 OI 持仓价值（百万 USD），低于则跳过；0/缺省 = 默认 15M
   min_oi_value_millions?: number
+  // EquationNews anomaly stream ("oi", "major", "pricechange")
+  use_eqn_news?: boolean
+  eqn_news_channels?: string[]
+  eqn_news_limit?: number
+  eqn_news_lookback_minutes?: number
+  eqn_news_trigger_enabled?: boolean
+  eqn_news_trigger_cooldown_seconds?: number
   // Note: API URLs are now built automatically using nofxos_api_key from IndicatorConfig
 }
 

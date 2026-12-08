@@ -84,7 +84,7 @@ describe('PaperPromotionPage', () => {
       const content = within(card)
       expect(content.getByText(verdict)).toHaveClass(color)
       expect(screen.getByText(/模拟盘 ≥7 天仍为正向/)).toHaveTextContent(
-        '本页仅提示，不会修改任何配置'
+        'S2 报告本身只读提示'
       )
       expect(
         content.getByText('feature: enable_factor_ensemble')
@@ -272,5 +272,209 @@ describe('PaperPromotionPage', () => {
     await screen.findByRole('article')
     fireEvent(document, new Event('visibilitychange'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+
+  it('renders the closed-loop lifecycle banner and merges fq_report pairs', async () => {
+    const reportWithLifecycle: PromotionReport = {
+      generated_at: '2026-12-06T03:00:00Z',
+      pairs: [],
+      lifecycle_status: {
+        updated_at: '2026-12-06T03:15:00Z',
+        ready_count: 1,
+        markets: {
+          crypto: {
+            market: 'crypto',
+            stage: 'paper_validation',
+            s1_passed: true,
+            as_of: '2026-12-05',
+            candidate_targets_path: 'data/factor_mining/crypto/quant_targets_candidate.json',
+            reason: 's1_passed',
+          },
+          us: {
+            market: 'us',
+            stage: 's1_rejected',
+            s1_passed: false,
+            as_of: '2026-12-05',
+            reason: 'rank_ic <= 0',
+          },
+        },
+      },
+      fq_report: {
+        generated_at: '2026-12-06T03:15:00Z',
+        pairs: [
+          {
+            id: 'fq-us-cand',
+            title: '美股因子闭环候选',
+            mode: 'pair',
+            stage: 'S2',
+            verdict: 'pass',
+            start_as_of: '2026-11-01',
+            n_days: 130,
+            common_rebalances: 7,
+            thresholds: { min_days: 126, min_rebalances: 6 },
+            candidate_targets: 'data/factor_mining/us/quant_targets_candidate.json',
+            live_trader_id: 'trader-fq-live',
+            candidate: {
+              trader_id: 'fq-cand',
+              n_days: 130,
+              sharpe: 1.85,
+              cum_return: 0.142,
+              max_drawdown: 0.041,
+              mean_daily_return: 0.0012,
+              rebalances: 7,
+              kill_fired: false,
+            },
+            control: {
+              trader_id: 'fq-ctrl',
+              n_days: 130,
+              sharpe: 1.12,
+              cum_return: 0.085,
+              max_drawdown: 0.068,
+              mean_daily_return: 0.0007,
+              rebalances: 7,
+              kill_fired: false,
+            },
+          },
+          {
+            id: 'fq-crypto-unlinked',
+            title: '加密因子自动追踪候选',
+            stage: 'S2',
+            verdict: 'pass',
+            start: '2026-11-15T00:00:00Z',
+            n_days: 140,
+            rebalances: 10,
+            cum_return: 0.195,
+            max_drawdown: 0.055,
+            nw_z: 2.15,
+            mean_daily_return: 0.0014,
+            thresholds: { min_days: 126, min_rebalances: 6 },
+          },
+        ],
+      },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => reportWithLifecycle,
+      } as Response)
+    )
+
+    render(<PaperPromotionPage language="zh" />)
+    const banner = await screen.findByRole('region', { name: '因子闭环生命周期' })
+    expect(banner).toHaveTextContent('每日挖掘 → S1 筛选 → 模拟盘验证 → 实盘审批')
+    expect(banner).toHaveTextContent('1 个待审批')
+    expect(banner).toHaveTextContent('模拟盘验证中')
+    expect(banner).toHaveTextContent('S1 未通过')
+    expect(banner).toHaveTextContent('2026-12-05')
+
+    const fqCard = await screen.findByRole('article', { name: '美股因子闭环候选' })
+    const fqScope = within(fqCard)
+    expect(fqScope.getByText('pass')).toHaveClass('text-up')
+    expect(fqScope.getByRole('button', { name: '应用到实盘' })).toBeInTheDocument()
+    expect(fqScope.getByText('130 / 126')).toBeInTheDocument()
+    expect(fqScope.getByText('7 / 6')).toBeInTheDocument()
+    expect(fqScope.getByText('14.20%')).toBeInTheDocument()
+    expect(fqScope.getByText('1.85')).toBeInTheDocument()
+
+    // Eligible FQ pair without live_trader_id shows status badge instead of broken Approve button
+    const unlinkedCard = await screen.findByRole('article', { name: '加密因子自动追踪候选' })
+    const unlinkedScope = within(unlinkedCard)
+    expect(unlinkedScope.getByText('未绑定实盘交易员，仅在模拟观测')).toBeInTheDocument()
+    expect(unlinkedScope.queryByRole('button', { name: '应用到实盘' })).not.toBeInTheDocument()
+    expect(unlinkedScope.getByText('19.50%')).toBeInTheDocument()
+    expect(unlinkedScope.getByText('2.15')).toBeInTheDocument()
+  })
+
+  it('approves an eligible pair after confirmation and refreshes report', async () => {
+    localStorage.setItem('auth_token', 'test-token')
+    const promotedPair: PromotionPair = {
+      ...pair,
+      verdict: 'holdback_ok',
+      promoted_at: '2026-12-06T10:00:00Z',
+      holdback_until: '2027-01-03T10:00:00Z',
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response([{ ...pair, live_trader_id: 'live-id', feature_value: true, verdict: 'promote' }]))
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ message: 'promoted' }),
+      } as Response)
+      .mockResolvedValueOnce(response([promotedPair]))
+
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperPromotionPage language="zh" />)
+
+    const card = await screen.findByRole('article', { name: '因子组合实验' })
+    fireEvent.click(within(card).getByRole('button', { name: '应用到实盘' }))
+
+    const dialog = within(card).getByRole('dialog', { name: '确认应用到实盘' })
+    expect(dialog).toHaveTextContent('28 天保留对照观察期')
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认应用到实盘' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/promotion/pairs/ensemble/approve',
+        expect.objectContaining({ method: 'POST' })
+      )
+    )
+    expect(await screen.findByText(/已上线: 2026-12-06T10:00:00Z/)).toBeInTheDocument()
+    expect(screen.getByText(/保留对照至: 2027-01-03T10:00:00Z/)).toBeInTheDocument()
+  })
+
+  it('rolls back a promoted pair with reason and displays rollback error when rejected', async () => {
+    localStorage.setItem('auth_token', 'test-token')
+    const suggestedPair: PromotionPair = {
+      ...pair,
+      verdict: 'rollback_suggested',
+      promoted_at: '2026-12-01T00:00:00Z',
+      holdback_until: '2026-12-29T00:00:00Z',
+    }
+    const rolledBackPair: PromotionPair = {
+      ...suggestedPair,
+      rolled_back_at: '2026-12-06T12:00:00Z',
+    }
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response([suggestedPair]))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify({ error: 'conflict test' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ message: 'rolled_back' }),
+      } as Response)
+      .mockResolvedValueOnce(response([rolledBackPair]))
+
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PaperPromotionPage language="zh" />)
+
+    const card = await screen.findByRole('article', { name: '因子组合实验' })
+    expect(within(card).getByText('rollback_suggested')).toHaveClass('text-down')
+    fireEvent.click(within(card).getByRole('button', { name: '回滚实盘' }))
+
+    const dialog = within(card).getByRole('dialog', { name: '确认回滚实盘' })
+    fireEvent.change(within(dialog).getByLabelText('回滚原因（可选）'), {
+      target: { value: 'drawdown > 2SE' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回滚' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('conflict test')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回滚' }))
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/promotion/pairs/ensemble/rollback',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ reason: 'drawdown > 2SE' }),
+        })
+      )
+    )
+    expect(await screen.findByText(/已回滚: 2026-12-06T12:00:00Z/)).toBeInTheDocument()
   })
 })

@@ -124,6 +124,11 @@ const OVERVIEW = {
       horizons: { '5': { trials: 77, t_req: 2.5, accepted: 0, candidate: 0 } },
       factors: [],
     },
+    hk: {
+      market: 'hk',
+      horizons: { '5': { trials: 120, t_req: 2.8, accepted: 0, candidate: 0 } },
+      factors: [],
+    },
   },
   ensemble: {
     crypto: {
@@ -142,6 +147,7 @@ const OVERVIEW = {
       },
     },
     us: null,
+    hk: null,
   },
 }
 
@@ -262,14 +268,19 @@ describe('FactorMiningPage', () => {
     expect(
       await screen.findByText('暂无 accepted 因子组合')
     ).toBeInTheDocument()
+
+    // switch to HK market: shows HK horizon stats, no factors / no ensemble
+    fireEvent.click(screen.getByRole('button', { name: '港股' }))
+    expect(await screen.findByText('t_req 2.80')).toBeInTheDocument()
+    expect(screen.getByText('暂无 accepted 因子组合')).toBeInTheDocument()
   })
 
   it('does not crash when every field is null', async () => {
     mockFetch(
       {
         status: null,
-        zoo: { crypto: null, us: null },
-        ensemble: { crypto: null, us: null },
+        zoo: { crypto: null, us: null, hk: null },
+        ensemble: { crypto: null, us: null, hk: null },
       },
       []
     )
@@ -283,6 +294,8 @@ describe('FactorMiningPage', () => {
     expect(screen.getByText('暂无 accepted 因子组合')).toBeInTheDocument()
     expect(screen.getByText('暂无运行记录')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '美股' }))
+    expect(screen.getByText('暂无因子数据')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '港股' }))
     expect(screen.getByText('暂无因子数据')).toBeInTheDocument()
   })
 
@@ -481,6 +494,333 @@ describe('FactorMiningPage', () => {
         fireEvent.click(screen.getByTestId(`factor-row-${id}`))
       }
       expect(screen.getAllByTestId('factor-forward').length).toBe(1)
+    })
+  })
+
+  describe('QlibCard', () => {
+    it('renders Qlib model metrics, neutralizers, top features and TopkDropout preview per market', async () => {
+      const ov = {
+        ...structuredClone(OVERVIEW),
+        qlib: {
+          crypto: {
+            market: 'crypto',
+            horizon: 3,
+            generated_at: '2026-10-18T03:00:00Z',
+            qlib_version: '0.9.6',
+            engine: 'qlib',
+            universe_mode: 'all_liquid',
+            train_symbols: 120,
+            eval_symbols: 80,
+            tradable_subset_symbols: 40,
+            feature_count: 158,
+            neutralizers: ['Beta', 'Size', 'Vol', 'Liquidity'],
+            split: {
+              train: ['2022-01-01', '2025-05-31'],
+              val: ['2025-06-01', '2026-10-17'],
+              holdout_sealed: true,
+            },
+            models: [
+              {
+                name: 'LinearModel',
+                val_raw: { rank_ic: 0.021, nw_t: 2.1 },
+                val_neutral: { rank_ic: 0.019, nw_t: 1.95, ls_sharpe: 0.85 },
+                val_tradable: { rank_ic: 0.017, nw_t: 1.75 },
+              },
+              {
+                name: 'LGBModel',
+                val_raw: { rank_ic: 0.034, nw_t: 3.12 },
+                val_neutral: { rank_ic: 0.029, nw_t: 2.84, ls_sharpe: 1.32 },
+                val_tradable: { rank_ic: 0.026, nw_t: 2.41 },
+              },
+              {
+                name: 'DEnsembleModel',
+                val_raw: { rank_ic: 0.036, nw_t: 3.25 },
+                val_neutral: { rank_ic: 0.031, nw_t: 2.95, ls_sharpe: 1.44 },
+                val_tradable: { rank_ic: 0.028, nw_t: 2.55 },
+              },
+              {
+                name: 'ensemble',
+                val_raw: { rank_ic: 0.041, nw_t: 3.62 },
+                val_neutral: { rank_ic: 0.035, nw_t: 3.18, ls_sharpe: 1.61 },
+                val_tradable: { rank_ic: 0.032, nw_t: 2.89 },
+              },
+            ],
+            top_features: [
+              { name: 'RESI5', importance: 0.184 },
+              { name: 'KMID', importance: 0.142 },
+            ],
+            topk_dropout: {
+              topk: 10,
+              n_drop: 2,
+              latest_as_of: '2026-10-17',
+              top_long: [{ symbol: 'BTCUSDT', score: 0.8521 }],
+              top_short: [{ symbol: 'DOGEUSDT', score: -0.7134 }],
+            },
+          },
+          us: null,
+          hk: null,
+        },
+      }
+      mockFetch(ov, RUNS)
+      render(<FactorMiningPage language="zh" />)
+
+      const card = await screen.findByTestId('qlib-card')
+      await waitFor(() =>
+        expect(within(card).getByText('Qlib 0.9.6')).toBeInTheDocument()
+      )
+      expect(within(card).getByText('all_liquid')).toBeInTheDocument()
+      expect(within(card).getByText('120 / 80 / 40')).toBeInTheDocument()
+      expect(within(card).getByText('158')).toBeInTheDocument()
+      for (const chip of ['Beta', 'Size', 'Vol', 'Liquidity']) {
+        expect(within(card).getByText(chip)).toBeInTheDocument()
+      }
+
+      const ensRow = within(card).getByTestId('qlib-model-ensemble')
+      expect(ensRow).toHaveTextContent('0.041')
+      expect(ensRow).toHaveTextContent('3.62')
+      expect(ensRow).toHaveTextContent('0.035')
+      expect(ensRow).toHaveTextContent('3.18')
+      expect(ensRow).toHaveTextContent('1.61')
+      expect(ensRow).toHaveTextContent('0.032')
+      expect(ensRow).toHaveTextContent('2.89')
+
+      expect(within(card).getByText('RESI5')).toBeInTheDocument()
+      expect(within(card).getByText('0.184')).toBeInTheDocument()
+      expect(within(card).getByText(/Top-10 \/ Drop-2/)).toBeInTheDocument()
+      expect(within(card).getByText('BTCUSDT')).toBeInTheDocument()
+      expect(within(card).getByText('0.8521')).toBeInTheDocument()
+      expect(within(card).getByText('DOGEUSDT')).toBeInTheDocument()
+      expect(within(card).getByText('-0.7134')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: '美股' }))
+      expect(
+        within(screen.getByTestId('qlib-card')).getByText(
+          '暂无 Qlib 多因子模型结果'
+        )
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('LlmSettingsCard', () => {
+    it('loads models, selects model, toggles enabled and saves via PUT', async () => {
+      const models = [
+        {
+          id: 'm1',
+          name: 'OpenAI GPT',
+          provider: 'openai',
+          enabled: true,
+          custom_model_name: '',
+          custom_api_url: '',
+          has_api_key: true,
+        },
+        {
+          id: 'm2',
+          name: 'DeepSeek Custom',
+          provider: 'deepseek',
+          enabled: true,
+          custom_model_name: 'deepseek-reasoner',
+          custom_api_url: '',
+          has_api_key: true,
+        },
+        {
+          id: 'm3',
+          name: 'Disabled One',
+          provider: 'claude',
+          enabled: false,
+          custom_model_name: '',
+          custom_api_url: '',
+          has_api_key: false,
+        },
+      ]
+      const initialConfig = {
+        enabled: true,
+        provider: 'openai',
+        model_id: 'm1',
+        model_name: 'OpenAI GPT',
+        custom_model_name: '',
+        updated_at: null,
+      }
+      const savedConfig = {
+        enabled: false,
+        provider: 'deepseek',
+        model_id: 'm2',
+        model_name: 'DeepSeek Custom',
+        custom_model_name: 'deepseek-reasoner',
+        updated_at: '2026-12-06T06:00:00Z',
+      }
+
+      const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+        const u = String(url)
+        if (u.includes('/llm-config')) {
+          if (init?.method === 'PUT') {
+            return Promise.resolve({
+              ok: true,
+              status: 200,
+              text: () =>
+                Promise.resolve(
+                  JSON.stringify({ config: savedConfig, models })
+                ),
+            } as Response)
+          }
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({ config: initialConfig, models }),
+          } as Response)
+        }
+        const body = u.includes('/runs') ? RUNS : OVERVIEW
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(body),
+        } as Response)
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      render(<FactorMiningPage language="zh" />)
+      const card = await screen.findByTestId('llm-settings-card')
+
+      await waitFor(() =>
+        expect(within(card).getByRole('combobox')).toHaveTextContent(
+          'OpenAI GPT (openai)'
+        )
+      )
+
+      fireEvent.click(within(card).getByRole('combobox'))
+      expect(
+        screen.getByText('Disabled One (claude) [未启用, 缺 Key]')
+      ).toBeInTheDocument()
+      fireEvent.click(
+        screen.getByText('DeepSeek Custom (deepseek · deepseek-reasoner)')
+      )
+
+      const checkbox = within(card).getByRole('checkbox', {
+        name: '启用 LLM 因子提案',
+      })
+      expect(checkbox).toBeChecked()
+      fireEvent.click(checkbox)
+      expect(checkbox).not.toBeChecked()
+
+      fireEvent.click(within(card).getByRole('button', { name: '保存配置' }))
+
+      await waitFor(() =>
+        expect(within(card).getByRole('status')).toHaveTextContent('配置已保存')
+      )
+
+      const putCall = fetchMock.mock.calls.find(
+        ([u, init]) =>
+          String(u).includes('/llm-config') && init?.method === 'PUT'
+      )
+      expect(putCall).toBeTruthy()
+      expect(JSON.parse(String(putCall![1]?.body))).toEqual({
+        enabled: false,
+        provider: 'deepseek',
+        model_id: 'm2',
+      })
+      expect(
+        within(card).getByText(/更新于 2026-12-06T06:00:00Z/)
+      ).toBeInTheDocument()
+    })
+
+    it('shows PUT error feedback and handles corrupt/401 responses gracefully', async () => {
+      const models = [
+        {
+          id: 'm-bad',
+          name: 'Broken Model',
+          provider: 'openai',
+          enabled: false,
+          custom_model_name: '',
+          custom_api_url: '',
+          has_api_key: false,
+        },
+      ]
+      const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+        const u = String(url)
+        if (u.includes('/llm-config')) {
+          if (init?.method === 'PUT') {
+            return Promise.resolve({
+              ok: false,
+              status: 400,
+              text: () =>
+                Promise.resolve(
+                  JSON.stringify({
+                    error: 'Selected AI model must be enabled with an API key',
+                  })
+                ),
+            } as Response)
+          }
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                config: {
+                  enabled: true,
+                  provider: 'openai',
+                  model_id: 'm-bad',
+                  model_name: 'Broken Model',
+                  custom_model_name: '',
+                  updated_at: null,
+                },
+                models,
+                errors: { llm_config: 'invalid_or_unreadable' },
+              }),
+          } as Response)
+        }
+        const body = u.includes('/runs') ? RUNS : OVERVIEW
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(body),
+        } as Response)
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const { rerender } = render(<FactorMiningPage language="zh" />)
+      const card = await screen.findByTestId('llm-settings-card')
+
+      await waitFor(() =>
+        expect(within(card).getByText('未启用')).toBeInTheDocument()
+      )
+      expect(within(card).getByText('缺 API Key')).toBeInTheDocument()
+      expect(
+        within(card).getByText('配置文件内容损坏，当前展示默认配置')
+      ).toBeInTheDocument()
+
+      fireEvent.click(within(card).getByRole('button', { name: '保存配置' }))
+      await waitFor(() =>
+        expect(within(card).getByRole('alert')).toHaveTextContent(
+          'Selected AI model must be enabled with an API key'
+        )
+      )
+
+      // 401 from llm-config does not crash the page
+      const unauthMock = vi.fn((url: string) => {
+        const u = String(url)
+        if (u.includes('/llm-config')) {
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: () => Promise.resolve({ error: 'Unauthorized' }),
+          } as Response)
+        }
+        const body = u.includes('/runs') ? RUNS : OVERVIEW
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(body),
+        } as Response)
+      })
+      vi.stubGlobal('fetch', unauthMock)
+      rerender(<FactorMiningPage key="unauth" language="en" />)
+      expect(await screen.findByText(/crypto · mutation/)).toBeInTheDocument()
+      const enCard = screen.getByTestId('llm-settings-card')
+      await waitFor(() =>
+        expect(within(enCard).getByRole('alert')).toHaveTextContent(
+          'Failed to load LLM config (HTTP 401)'
+        )
+      )
     })
   })
 })

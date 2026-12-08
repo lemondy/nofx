@@ -419,15 +419,41 @@ describe('FundsPage', () => {
 
   it('renders the totals stat strip from totals', async () => {
     await renderPage()
-    // 总权益 1743.10; 真实交易盈亏 80.70−13.20−2.86+1.32 = 65.96
+    // 总权益 1743.10; 剔除转账后盈亏 +62.84（拆分: 已实现净 +65.96 / 浮盈 +3.21）
     // 剔除转账后收益率 5.71%; 净成本 手续费 13.20 − 资金费(−2.86) = 16.06
     expect(screen.getByText('1,743.10')).toBeInTheDocument()
-    expect(screen.getByText('+65.96')).toBeInTheDocument()
+    expect(screen.getByText('USDT / 当前浮盈 +3.21')).toBeInTheDocument()
+    expect(screen.getByText('+62.84')).toBeInTheDocument()
+    expect(screen.getByText('已实现净 +65.96 / 浮盈 +3.21')).toBeInTheDocument()
     expect(screen.getByText('+5.71%')).toBeInTheDocument()
     expect(screen.getByText('16.06')).toBeInTheDocument()
     expect(screen.getByText('+0.55')).toBeInTheDocument()
     // 净转入 +580.00 出现在总览卡片与每日明细合计行
     expect(screen.getAllByText('+580.00').length).toBeGreaterThan(0)
+  })
+
+  it('filters overview cards, daily table, and flows table consistently by account', async () => {
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('账户筛选'), {
+      target: { value: 't-us' },
+    })
+    expect(screen.getAllByText('当前权益').length).toBeGreaterThan(1)
+    expect(screen.getAllByText('730.76').length).toBeGreaterThan(0)
+    // 转账列表同步过滤: 只剩 us-stock 的 3 笔，mac-nofx 的转出 −50.00 被隐藏
+    const flows = screen.getByRole('table', { name: '转账列表' })
+    expect(within(flows).queryByText('mac-nofx')).toBeNull()
+    expect(within(flows).getByText('+191.00')).toBeInTheDocument()
+  })
+
+  it('shows pre-snapshot delta in breakdown hints when non-zero', async () => {
+    const base = buildOverview()
+    base.totals.pre_snapshot_pnl = 30.13
+    apiMock.getFundsOverview.mockImplementationOnce(() => Promise.resolve(base))
+    await renderPage()
+    expect(screen.getAllByText(/快照前 \+30\.13/)).toHaveLength(2)
+    expect(
+      screen.getByText('日对账残差（另有快照前 +30.13）')
+    ).toBeInTheDocument()
   })
 
   it('shows raw vs adjusted returns side by side and flags >10pp distortion', async () => {
@@ -606,9 +632,9 @@ describe('FundsPage', () => {
       screen.getByRole('heading', { name: 'Funds Overview' })
     ).toBeInTheDocument()
     expect(screen.getByText('Total equity')).toBeInTheDocument()
-    // 「Net transfers」同时出现在总览卡片与账户表表头
+    // 「Net transfers」与「PnL ex-transfers」同时出现在总览卡片与账户表表头
     expect(screen.getAllByText('Net transfers').length).toBeGreaterThan(1)
-    expect(screen.getByText('Real trading PnL')).toBeInTheDocument()
+    expect(screen.getAllByText('PnL ex-transfers').length).toBeGreaterThan(1)
     expect(screen.getAllByText('Exchange-confirmed').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Inferred').length).toBeGreaterThan(0)
     expect(screen.queryByText('资金总览')).toBeNull()
