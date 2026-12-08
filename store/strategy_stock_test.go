@@ -20,8 +20,11 @@ func TestStockConfigResolvers_Defaults(t *testing.T) {
 			if s.EffectivePreset() != StockPresetSwing {
 				t.Errorf("preset = %q", s.EffectivePreset())
 			}
-			if !s.AllowRegular() || s.AllowPreMarket() || s.AllowAfterHours() {
-				t.Errorf("sessions regular/pre/after = %v/%v/%v", s.AllowRegular(), s.AllowPreMarket(), s.AllowAfterHours())
+			if !s.AllowRegular() && !s.AllowPreMarket() && !s.AllowAfterHours() && !s.AllowOvernight() {
+				// handled below
+			}
+			if !s.AllowRegular() || s.AllowPreMarket() || s.AllowAfterHours() || s.AllowOvernight() {
+				t.Errorf("sessions regular/pre/after/overnight = %v/%v/%v/%v", s.AllowRegular(), s.AllowPreMarket(), s.AllowAfterHours(), s.AllowOvernight())
 			}
 			if !s.YahooFallback() || !s.IsPaper() {
 				t.Errorf("yahoo=%v paper=%v", s.YahooFallback(), s.IsPaper())
@@ -103,7 +106,7 @@ func TestStockConfigScanRank(t *testing.T) {
 func TestStockConfigResolvers_Overrides(t *testing.T) {
 	s := &StockConfig{
 		Preset:              StockPresetPosition,
-		Sessions:            StockSessions{Regular: stockBool(false), PreMarket: true, AfterHours: true},
+		Sessions:            StockSessions{Regular: stockBool(false), PreMarket: true, AfterHours: true, Overnight: true},
 		DataFallbackYahoo:   stockBool(false),
 		MaxDivergencePct:    2.5,
 		MaxPositionPct:      10,
@@ -112,7 +115,7 @@ func TestStockConfigResolvers_Overrides(t *testing.T) {
 		RiskPerTradePct:     0.5,
 		PaperTrading:        stockBool(false),
 	}
-	if s.EffectivePreset() != StockPresetPosition || s.AllowRegular() || !s.AllowPreMarket() || !s.AllowAfterHours() {
+	if s.EffectivePreset() != StockPresetPosition || s.AllowRegular() || !s.AllowPreMarket() || !s.AllowAfterHours() || !s.AllowOvernight() {
 		t.Errorf("preset/sessions override not honored")
 	}
 	if s.YahooFallback() || s.IsPaper() {
@@ -245,6 +248,9 @@ func TestStockConfigValidate(t *testing.T) {
 		{"preset bad", func(s *StockConfig) { s.Preset = "day" }, "preset"},
 		{"only pre-market", func(s *StockConfig) {
 			s.Sessions = StockSessions{Regular: stockBool(false), PreMarket: true}
+		}, ""},
+		{"only overnight", func(s *StockConfig) {
+			s.Sessions = StockSessions{Regular: stockBool(false), Overnight: true}
 		}, ""},
 		{"no session", func(s *StockConfig) { s.Sessions = StockSessions{Regular: stockBool(false)} }, "session"},
 		{"divergence 10 ok", func(s *StockConfig) { s.MaxDivergencePct = 10 }, ""},

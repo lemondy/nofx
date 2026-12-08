@@ -5,6 +5,7 @@ import (
 	"math"
 	"nofx/market/usstock"
 	"strings"
+	"time"
 )
 
 // MinEntryConfidence is the confidence gate (0–100): open_long / add_long below
@@ -161,11 +162,27 @@ func validateOne(ctx *Context, d Decision, seen map[string]bool, positionCount i
 			}
 		}
 
-		if s.Quote == nil || !s.Quote.RefFresh {
+		// maxOvernightRefAge covers weekend and 3-day holiday gaps (Fri/Thu 20:00 ET
+		// after-hours close through Mon 04:00 ET overnight end is <= 80h).
+		const maxOvernightRefAge = 84 * time.Hour
+		refOK := s.Quote != nil && s.Quote.RefFresh
+		overnightNoRefShort := false
+		if !refOK && ctx.Session == usstock.SessionOvernight && s.Quote != nil && positive(s.Quote.BStockPrice) {
+			bstockRecent := !s.Quote.BStockTime.IsZero() && !ctx.Now.Before(s.Quote.BStockTime) && ctx.Now.Sub(s.Quote.BStockTime) <= 15*time.Minute
+			if bstockRecent {
+				if s.Quote.RefPrice > 0 && !s.Quote.RefTime.IsZero() && !ctx.Now.Before(s.Quote.RefTime) && ctx.Now.Sub(s.Quote.RefTime) <= maxOvernightRefAge {
+					refOK = true
+				} else if short && s.Quote.RefPrice <= 0 && s.PerpQuote != nil && positive(s.PerpQuote.Price) {
+					refOK = true
+					overnightNoRefShort = true
+				}
+			}
+		}
+		if !refOK {
 			return "BSTOCK_REF_STALE", ""
 		}
 		limit := effectiveMaxDivergencePct(ctx.Config)
-		if limit >= 0 && (!finite(s.Quote.DivergencePct) || math.Abs(s.Quote.DivergencePct) > limit) {
+		if limit >= 0 && !overnightNoRefShort && (!finite(s.Quote.DivergencePct) || math.Abs(s.Quote.DivergencePct) > limit) {
 			return "BSTOCK_DIVERGENCE", ""
 		}
 		if short {
@@ -174,6 +191,12 @@ func validateOne(ctx *Context, d Decision, seen map[string]bool, positionCount i
 			// bStock quote age is enforced only at execution for longs).
 			if s.PerpQuote == nil || !positive(s.PerpQuote.Price) {
 				return "PERP_PRICE_MISSING", "No usable perpetual quote."
+			}
+			if limit >= 0 && !overnightNoRefShort && ctx.Session == usstock.SessionOvernight && !s.Quote.RefFresh && s.Quote.RefPrice > 0 {
+				perpDiv := (s.PerpQuote.Price - s.Quote.RefPrice) / s.Quote.RefPrice * 100
+				if !finite(perpDiv) || math.Abs(perpDiv) > limit {
+					return "BSTOCK_DIVERGENCE", ""
+				}
 			}
 			copy := *s
 			copy.Price = s.PerpQuote.Price

@@ -148,9 +148,62 @@ func TestSessionOverrides(t *testing.T) {
 		assertCode(t, Validate(c, []Decision{buy("AAPLBUSDT")})[0], "")
 	}
 	c := testContext()
+	c.Session = usstock.SessionOvernight
+	assertCode(t, Validate(c, []Decision{buy("AAPLBUSDT")})[0], "SESSION_NOT_ALLOWED")
+	c.Config.Sessions.Overnight = true
+	assertCode(t, Validate(c, []Decision{buy("AAPLBUSDT")})[0], "")
+
+	c = testContext()
 	disabled := false
 	c.Config.Sessions.Regular = &disabled
 	assertCode(t, Validate(c, []Decision{buy("AAPLBUSDT")})[0], "SESSION_NOT_ALLOWED")
+}
+
+func TestOvernightQuoteValidationFallback(t *testing.T) {
+	// Overnight at 02:00 ET (06:00 UTC in EDT): RefFresh=false because Yahoo 1m
+	// stopped at 19:59 ET (~6h ago <= 9h), BStockTime is recent.
+	now := time.Date(2026, 10, 13, 6, 0, 0, 0, time.UTC) // Tue 02:00 EDT
+	mk := func(refAge time.Duration, bstockAge time.Duration, divPct float64, refFresh bool) *Context {
+		c := testContext()
+		c.Now = now
+		c.Session = usstock.SessionOvernight
+		c.Config.Sessions.Overnight = true
+		c.Snapshots[0].Quote = &usstock.Quote{
+			BStockPrice:   100,
+			BStockTime:    now.Add(-bstockAge),
+			RefPrice:      100,
+			RefTime:       now.Add(-refAge),
+			RefFresh:      refFresh,
+			DivergencePct: divPct,
+			Session:       usstock.SessionOvernight,
+		}
+		return c
+	}
+	// Preceding session ref within 9h and recent bStock quote -> accepted
+	assertCode(t, Validate(mk(6*time.Hour, time.Minute, 0.5, false), []Decision{buy("AAPLBUSDT")})[0], "")
+	// Sunday 21:30 ET referencing Friday 19:59 ET (~49.5h <= 84h) -> accepted for overnight long
+	sunCtx := mk(49*time.Hour+31*time.Minute, time.Minute, 0.5, false)
+	sunCtx.Now = time.Date(2026, 10, 12, 1, 30, 0, 0, time.UTC) // Sun 21:30 EDT
+	sunCtx.Snapshots[0].Quote.BStockTime = sunCtx.Now.Add(-time.Minute)
+	sunCtx.Snapshots[0].Quote.RefTime = sunCtx.Now.Add(-(49*time.Hour + 31*time.Minute))
+	assertCode(t, Validate(sunCtx, []Decision{buy("AAPLBUSDT")})[0], "")
+	// 3-day holiday weekend (Thu 20:00 ET -> Sun 21:30 ET = ~73.5h <= 84h) -> accepted
+	assertCode(t, Validate(mk(74*time.Hour, time.Minute, 0.5, false), []Decision{buy("AAPLBUSDT")})[0], "")
+	// Divergence check still enforced on overnight long (including Sunday night)
+	assertCode(t, Validate(mk(6*time.Hour, time.Minute, 1.5, false), []Decision{buy("AAPLBUSDT")})[0], "BSTOCK_DIVERGENCE")
+	assertCode(t, Validate(mk(49*time.Hour, time.Minute, 1.5, false), []Decision{buy("AAPLBUSDT")})[0], "BSTOCK_DIVERGENCE")
+	// Stale bStockTime (>15m) -> BSTOCK_REF_STALE
+	assertCode(t, Validate(mk(6*time.Hour, 20*time.Minute, 0.5, false), []Decision{buy("AAPLBUSDT")})[0], "BSTOCK_REF_STALE")
+	// Zero bStockTime when RefFresh=false -> BSTOCK_REF_STALE
+	cZero := mk(6*time.Hour, 0, 0.5, false)
+	cZero.Snapshots[0].Quote.BStockTime = time.Time{}
+	assertCode(t, Validate(cZero, []Decision{buy("AAPLBUSDT")})[0], "BSTOCK_REF_STALE")
+	// Stale refTime > 84h -> BSTOCK_REF_STALE for long
+	assertCode(t, Validate(mk(90*time.Hour, time.Minute, 0.5, false), []Decision{buy("AAPLBUSDT")})[0], "BSTOCK_REF_STALE")
+	// RefFresh=true (live overnight Yahoo bars) -> accepted even without explicit BStockTime
+	cFresh := mk(time.Minute, 0, 0.5, true)
+	cFresh.Snapshots[0].Quote.BStockTime = time.Time{}
+	assertCode(t, Validate(cFresh, []Decision{buy("AAPLBUSDT")})[0], "")
 }
 
 func TestDuplicatesKeepFirstEvenIfRejected(t *testing.T) {

@@ -172,6 +172,9 @@ func (s *StockConfig) AllowPreMarket() bool { return s != nil && s.Sessions.PreM
 // AllowAfterHours reports whether opens/adds are allowed after hours (16:00–20:00 ET).
 func (s *StockConfig) AllowAfterHours() bool { return s != nil && s.Sessions.AfterHours }
 
+// AllowOvernight reports whether opens/adds are allowed overnight (21:00–04:00 ET).
+func (s *StockConfig) AllowOvernight() bool { return s != nil && s.Sessions.Overnight }
+
 // YahooFallback reports whether underlying-stock Yahoo data may replace a
 // timeframe with too few bStock bars. nil = true.
 func (s *StockConfig) YahooFallback() bool {
@@ -388,7 +391,7 @@ func (s *StockConfig) Validate() error {
 	if s.Preset != "" && s.Preset != StockPresetSwing && s.Preset != StockPresetPosition {
 		return fmt.Errorf("invalid stock preset %q: must be %q or %q", s.Preset, StockPresetSwing, StockPresetPosition)
 	}
-	if !s.AllowRegular() && !s.AllowPreMarket() && !s.AllowAfterHours() {
+	if !s.AllowRegular() && !s.AllowPreMarket() && !s.AllowAfterHours() && !s.AllowOvernight() {
 		return fmt.Errorf("at least one trading session must be enabled")
 	}
 	if s.MaxDivergencePct > maxStockDivergencePct {

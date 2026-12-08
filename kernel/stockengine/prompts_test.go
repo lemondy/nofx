@@ -256,3 +256,16 @@ func TestUserPromptRegimeLine(t *testing.T) {
 		t.Fatalf("missing-data line wrong:\n%s", p)
 	}
 }
+
+func TestSystemPromptOvernightAnd5x23(t *testing.T) {
+	cfg := &store.StockConfig{Sessions: store.StockSessions{Overnight: true, PreMarket: true, AfterHours: true}}
+	p := ResolvePreset(cfg)
+	en := BuildSystemPrompt(cfg, p, "en")
+	if !strings.Contains(en, "overnight 21:00–04:00 ET") || !strings.Contains(en, "5×23") {
+		t.Fatalf("en prompt missing overnight/5x23:\n%s", en)
+	}
+	zh := BuildSystemPrompt(cfg, p, "zh")
+	if !strings.Contains(zh, "夜盘（美东 21:00–04:00）") || !strings.Contains(zh, "5×23") {
+		t.Fatalf("zh prompt missing overnight/5x23:\n%s", zh)
+	}
+}

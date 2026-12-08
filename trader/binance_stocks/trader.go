@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nofx/logger"
+	"nofx/market/usstock"
 	"nofx/trader/types"
 )
 
@@ -238,6 +239,38 @@ func (t *StocksTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	}, nil
 }
 
+// PlaceLimit places an equity LIMIT order and selects the Binance tradingSession
+// ("RTH", "EXTENDED", or "24H") for the current US Eastern 5×23 session.
+// Closed sessions (20:00–21:00 ET break, weekend, NYSE holiday) are rejected.
+func (t *StocksTrader) PlaceLimit(symbol, side string, quantity, price float64) (map[string]interface{}, error) {
+	return t.placeLimitAt(symbol, side, quantity, price, time.Now())
+}
+
+func (t *StocksTrader) placeLimitAt(symbol, side string, quantity, price float64, now time.Time) (map[string]interface{}, error) {
+	if usstock.SessionAt(now) == usstock.SessionClosed {
+		return nil, fmt.Errorf("cannot place Binance Stocks limit order while US market is closed")
+	}
+	symbol = ticker(symbol)
+	order, err := t.client.PlaceOrder(context.Background(), OrderRequest{
+		Symbol:         symbol,
+		Side:           strings.ToUpper(strings.TrimSpace(side)),
+		OrderType:      "LIMIT",
+		Quantity:       quantity,
+		Price:          price,
+		TradingSession: TradingSessionAt(now),
+		TimeInForce:    "DAY",
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"orderId":        order.OrderID,
+		"symbol":         order.Symbol,
+		"status":         order.Status,
+		"tradingSession": order.TradingSession,
+	}, nil
+}
+
 // OpenShort is unsupported: Binance US equities are long-only cash positions.
 func (t *StocksTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
 	return nil, fmt.Errorf("short selling is not supported on Binance Stocks (long-only product)")
@@ -345,15 +378,11 @@ func (t *StocksTrader) FormatQuantity(symbol string, quantity float64) (string, 
 
 func (t *StocksTrader) stepSizeFor(symbol string) (string, error) {
 	t.rulesMu.RLock()
-	if t.rules != nil && time.Since(t.rulesTime) < 10*time.Minute {
-		r, ok := t.rules[symbol]
-		t.rulesMu.RUnlock()
-		if ok {
-			return r.StepSize, nil
-		}
-		t.rulesMu.RUnlock()
-	} else {
-		t.rulesMu.RUnlock()
+	r, ok := t.rules[symbol]
+	fresh := t.rules != nil && time.Since(t.rulesTime) < 10*time.Minute
+	t.rulesMu.RUnlock()
+	if fresh && ok {
+		return r.StepSize, nil
 	}
 	symbols, err := t.client.GetExchangeInfo(context.Background(), symbol)
 	if err != nil {
@@ -367,9 +396,10 @@ func (t *StocksTrader) stepSizeFor(symbol string) (string, error) {
 		t.rules[s.Symbol] = s
 	}
 	t.rulesTime = time.Now()
+	r, ok = t.rules[symbol]
 	t.rulesMu.Unlock()
 
-	if r, ok := t.rules[symbol]; ok {
+	if ok {
 		return r.StepSize, nil
 	}
 	return "", fmt.Errorf("symbol %s not found in equity exchangeInfo", symbol)

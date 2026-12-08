@@ -69,10 +69,11 @@ type Series struct {
 type Session string
 
 const (
-	SessionPre     Session = "pre"     // 04:00–09:30 ET on trading days
-	SessionRegular Session = "regular" // 09:30–16:00 ET (13:00 on half days)
-	SessionAfter   Session = "after"   // 16:00–20:00 ET (after the regular close)
-	SessionClosed  Session = "closed"  // nights, weekends, NYSE holidays
+	SessionOvernight Session = "overnight" // 21:00–04:00 ET on trading week (Sun 21:00..Fri 20:00 ET, excl. 20:00–21:00 break & holidays)
+	SessionPre       Session = "pre"       // 04:00–09:30 ET on trading days
+	SessionRegular   Session = "regular"   // 09:30–16:00 ET (13:00 on half days)
+	SessionAfter     Session = "after"     // 16:00–20:00 ET (after the regular close)
+	SessionClosed    Session = "closed"    // 20:00–21:00 ET daily break, Fri 20:00..Sun 21:00 ET, NYSE holidays
 )
 
 // Quote compares the bStock price with the underlying's reference price.

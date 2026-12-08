@@ -30,6 +30,9 @@ func TestQuoteReferencesFreshnessAndDivergence(t *testing.T) {
 		{"regular previous session", "2026-10-09 09:31", "2026-10-09 09:29", SessionRegular, false, false, 100},
 		{"pre uses latest 1m", "2026-10-09 08:00", "2026-10-09 07:59", SessionPre, true, true, 102},
 		{"after uses latest 1m", "2026-10-09 17:00", "2026-10-09 16:59", SessionAfter, true, true, 102},
+		{"overnight fresh", "2026-10-12 22:00", "2026-10-12 21:55", SessionOvernight, true, true, 102},
+		{"overnight midnight fresh", "2026-10-13 00:05", "2026-10-12 23:55", SessionOvernight, true, true, 102},
+		{"overnight previous session after-hours stale", "2026-10-12 21:05", "2026-10-12 19:59", SessionOvernight, false, true, 102},
 		{"half day after", "2026-11-27 13:05", "2026-11-27 13:04", SessionAfter, true, true, 102},
 		{"pre previous day", "2026-10-09 04:05", "2026-10-08 19:59", SessionPre, false, true, 102},
 		{"closed", "2026-10-10 12:00", "2026-10-09 15:59", SessionClosed, false, false, 100},
@@ -134,5 +137,32 @@ func TestQuoteRequestCrossesSessionBoundary(t *testing.T) {
 	quote, err := GetQuote(context.Background(), "AAPLBUSDT")
 	if err != nil || quote.Session != SessionAfter || quote.RefFresh {
 		t.Fatalf("delayed quote=%v err=%v", quote, err)
+	}
+}
+
+func TestQuoteBoundary2059To2100RefetchesPrePost(t *testing.T) {
+	start := et("2026-10-11 20:59").Add(59 * time.Second) // Sun 20:59:59 ET (SessionClosed)
+	finish := et("2026-10-11 21:00").Add(2 * time.Second) // Sun 21:00:02 ET (SessionOvernight)
+	var prePostCalls []string
+	setupHTTP(t, start, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "spot.test" {
+			return response(200, `{"price":"102"}`), nil
+		}
+		prePostCalls = append(prePostCalls, r.URL.Query().Get("includePrePost"))
+		nowFunc = func() time.Time { return finish }
+		if r.URL.Query().Get("includePrePost") == "false" {
+			return response(200, quoteJSON(et("2026-10-09 16:00"), 100, nil, nil)), nil
+		}
+		return response(200, quoteJSON(et("2026-10-09 16:00"), 100, []time.Time{finish.Add(-time.Second)}, []any{102})), nil
+	})
+	quote, err := GetQuote(context.Background(), "AAPLBUSDT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prePostCalls) != 2 || prePostCalls[0] != "false" || prePostCalls[1] != "true" {
+		t.Fatalf("expected false then true refetch on 20:59->21:00 crossing, got %v", prePostCalls)
+	}
+	if quote.Session != SessionOvernight || !quote.RefFresh || quote.RefPrice != 102 {
+		t.Fatalf("quote=%+v", quote)
 	}
 }

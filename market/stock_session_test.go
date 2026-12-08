@@ -139,3 +139,30 @@ func TestIsXyzDexAssetNativeListing(t *testing.T) {
 		t.Fatal("nil cache must fall back to legacy xyz routing")
 	}
 }
+
+func TestIsUSMarketWeekend5x23(t *testing.T) {
+	loc, _ := time.LoadLocation("America/New_York")
+	cases := []struct {
+		name string
+		at   time.Time
+		want bool
+	}{
+		{"Fri 19:59 EDT open", time.Date(2026, 9, 11, 19, 59, 0, 0, loc), false},
+		{"Fri 20:00 EDT closed", time.Date(2026, 9, 11, 20, 0, 0, 0, loc), true},
+		{"Sat 12:00 EDT closed", time.Date(2026, 9, 12, 12, 0, 0, 0, loc), true},
+		{"Sun 20:59 EDT closed", time.Date(2026, 9, 13, 20, 59, 0, 0, loc), true},
+		{"Sun 21:00 EDT open", time.Date(2026, 9, 13, 21, 0, 0, 0, loc), false},
+		// Winter EST (2026-11-06 Fri 20:00 EST -> Sat 09:00 BJT; Sun 21:00 EST -> Mon 10:00 BJT)
+		{"Winter Fri 19:59 EST open", time.Date(2026, 11, 6, 19, 59, 0, 0, loc), false},
+		{"Winter Fri 20:00 EST closed", time.Date(2026, 11, 6, 20, 0, 0, 0, loc), true},
+		{"Winter Sun 20:59 EST closed", time.Date(2026, 11, 8, 20, 59, 0, 0, loc), true},
+		{"Winter Sun 21:00 EST open", time.Date(2026, 11, 8, 21, 0, 0, 0, loc), false},
+		// Weekday 20:30 break is NOT weekend
+		{"Tue 20:30 EST not weekend", time.Date(2026, 11, 10, 20, 30, 0, 0, loc), false},
+	}
+	for _, c := range cases {
+		if got := IsUSMarketWeekend(c.at); got != c.want {
+			t.Errorf("%s (%s): IsUSMarketWeekend=%v, want %v", c.name, c.at, got, c.want)
+		}
+	}
+}

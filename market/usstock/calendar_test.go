@@ -23,13 +23,34 @@ func TestCalendarSessionEdges(t *testing.T) {
 		date    string
 		session Session
 	}{
-		{"2026-10-09 03:59", SessionClosed}, {"2026-10-09 04:00", SessionPre},
+		// Friday 2026-10-09
+		{"2026-10-09 00:00", SessionOvernight}, {"2026-10-09 03:59", SessionOvernight},
+		{"2026-10-09 04:00", SessionPre},
 		{"2026-10-09 09:29", SessionPre}, {"2026-10-09 09:30", SessionRegular},
 		{"2026-10-09 15:59", SessionRegular}, {"2026-10-09 16:00", SessionAfter},
 		{"2026-10-09 19:59", SessionAfter}, {"2026-10-09 20:00", SessionClosed},
+		{"2026-10-09 21:00", SessionClosed}, // Fri 21:00 ET stays closed for weekend
+		// Weekend Fri 20:00..Sun 21:00 ET
+		{"2026-10-10 12:00", SessionClosed}, {"2026-10-10 22:00", SessionClosed},
+		{"2026-10-11 04:00", SessionClosed}, {"2026-10-11 20:59", SessionClosed},
+		{"2026-10-11 21:00", SessionOvernight}, // Sun 21:00 ET opens week (Mon 10-12 is trading day)
+		// Monday 2026-10-12 (Columbus Day: NYSE open)
+		{"2026-10-12 00:00", SessionOvernight}, {"2026-10-12 03:59", SessionOvernight},
+		{"2026-10-12 04:00", SessionPre},
+		{"2026-10-12 19:59", SessionAfter}, {"2026-10-12 20:00", SessionClosed},
+		{"2026-10-12 20:59", SessionClosed}, {"2026-10-12 21:00", SessionOvernight},
+		// Thanksgiving 2026-11-26 (holiday) & Black Friday 2026-11-27 (half-day)
+		{"2026-11-25 20:00", SessionClosed}, {"2026-11-25 21:00", SessionClosed}, // Wed night before holiday closed
+		{"2026-11-26 02:00", SessionClosed},
 		{"2026-11-26 12:00", SessionClosed}, {"2026-11-26 18:00", SessionClosed},
+		{"2026-11-26 20:59", SessionClosed},
+		{"2026-11-26 21:00", SessionOvernight}, // Thu night opens into Black Friday
+		{"2026-11-27 03:59", SessionOvernight},
 		{"2026-11-27 12:59", SessionRegular}, {"2026-11-27 13:00", SessionAfter},
-		{"2026-10-10 12:00", SessionClosed}, {"2026-10-11 04:00", SessionClosed},
+		{"2026-11-27 19:59", SessionAfter}, {"2026-11-27 20:00", SessionClosed},
+		// Sunday night before Monday MLK holiday 2027-01-18 stays closed
+		{"2027-01-17 21:00", SessionClosed}, {"2027-01-18 02:00", SessionClosed},
+		{"2027-01-18 21:00", SessionOvernight},
 	} {
 		t.Run(tc.date, func(t *testing.T) {
 			if got := SessionAt(et(tc.date)); got != tc.session {
@@ -41,6 +62,43 @@ func TestCalendarSessionEdges(t *testing.T) {
 		if _, _, ok := SessionBounds(et(date)); ok || IsTradingDay(et(date)) {
 			t.Fatalf("nontrading date: %s", date)
 		}
+	}
+}
+
+func TestCalendarOvernightSessionStartAndDST(t *testing.T) {
+	// Evening overnight -> same calendar day 21:00 ET
+	if got := sessionStart(et("2026-10-11 21:30"), SessionOvernight); !got.Equal(et("2026-10-11 21:00")) {
+		t.Fatalf("sun evening sessionStart=%v", got)
+	}
+	// Early-morning overnight -> previous calendar day 21:00 ET
+	if got := sessionStart(et("2026-10-12 01:30"), SessionOvernight); !got.Equal(et("2026-10-11 21:00")) {
+		t.Fatalf("mon morning sessionStart=%v", got)
+	}
+	// Spring forward: 2026-03-08 (Sun) 21:00 EDT = 2026-03-09T01:00:00Z
+	springOpen := et("2026-03-08 21:00")
+	if SessionAt(springOpen.Add(-time.Minute)) != SessionClosed || SessionAt(springOpen) != SessionOvernight {
+		t.Fatalf("spring-forward Sun 21:00 EDT transition wrong")
+	}
+	if springOpen.UTC().Format(time.RFC3339) != "2026-03-09T01:00:00Z" {
+		t.Fatalf("springOpen UTC=%s", springOpen.UTC().Format(time.RFC3339))
+	}
+	if got := sessionStart(et("2026-03-09 02:30"), SessionOvernight); !got.Equal(springOpen) {
+		t.Fatalf("spring-forward sessionStart=%v want %v", got, springOpen)
+	}
+	// Fall back: 2026-11-01 (Sun) 21:00 EST = 2026-11-02T02:00:00Z
+	fallOpen := et("2026-11-01 21:00")
+	if SessionAt(fallOpen.Add(-time.Minute)) != SessionClosed || SessionAt(fallOpen) != SessionOvernight {
+		t.Fatalf("fall-back Sun 21:00 EST transition wrong")
+	}
+	if fallOpen.UTC().Format(time.RFC3339) != "2026-11-02T02:00:00Z" {
+		t.Fatalf("fallOpen UTC=%s", fallOpen.UTC().Format(time.RFC3339))
+	}
+	if got := sessionStart(et("2026-11-02 01:30"), SessionOvernight); !got.Equal(fallOpen) {
+		t.Fatalf("fall-back sessionStart=%v want %v", got, fallOpen)
+	}
+	// Month boundary: 2026-11-01 is Sunday, 2026-12-01 is Tuesday -> Mon 2026-11-30 21:00 EST
+	if got := sessionStart(et("2026-12-01 01:00"), SessionOvernight); !got.Equal(et("2026-11-30 21:00")) {
+		t.Fatalf("month-boundary sessionStart=%v", got)
 	}
 }
 

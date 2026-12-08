@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"nofx/market/usstock"
 )
 
 // ── API data types ──
@@ -140,6 +142,22 @@ type OrderRequest struct {
 	NewClientID    string
 }
 
+// TradingSessionAt maps an instant to Binance Stocks' tradingSession parameter
+// ("RTH", "EXTENDED", or "24H") using the US Eastern 5×23 calendar. When the
+// market is closed (daily 20:00–21:00 ET break, weekend, or NYSE holiday), it
+// falls back to "RTH" for callers that require a non-empty parameter;
+// StocksTrader.PlaceLimit rejects closed sessions before placing orders.
+func TradingSessionAt(t time.Time) string {
+	switch usstock.SessionAt(t) {
+	case usstock.SessionPre, usstock.SessionAfter:
+		return "EXTENDED"
+	case usstock.SessionOvernight:
+		return "24H"
+	default:
+		return "RTH"
+	}
+}
+
 // PlaceOrder places an equity order.
 func (c *Client) PlaceOrder(ctx context.Context, req OrderRequest) (*EquityOrder, error) {
 	symbol := strings.ToUpper(strings.TrimSpace(req.Symbol))
@@ -166,7 +184,7 @@ func (c *Client) PlaceOrder(ctx context.Context, req OrderRequest) (*EquityOrder
 			return nil, fmt.Errorf("LIMIT requires price and quantity")
 		}
 		if req.TradingSession == "" {
-			req.TradingSession = "RTH"
+			req.TradingSession = TradingSessionAt(time.Now())
 		}
 		params.Set("price", fToStr(req.Price))
 		params.Set("quantity", fToStr(req.Quantity))

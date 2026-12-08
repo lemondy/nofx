@@ -11,6 +11,10 @@ const shortDecisionContract = `{"reasoning":"Portfolio view over the coming week
 
 func buildShortSystemPrompt(cfg *store.StockConfig, preset Preset, lang string) string {
 	en, zh := sessionsText(cfg)
+	if cfg.AllowOvernight() {
+		en += " (US 5×23 week Sun 21:00–Fri 20:00 ET, daily break 20:00–21:00 ET, NYSE holidays closed; overnight may use the preceding session's reference within 84h or live perp quotes for shorts)"
+		zh += "（美股 5×23 交易周为美东周日 21:00–周五 20:00，每日 20:00–21:00 休市，NYSE 假日休市；夜盘可使用前一交易时段 84 小时内的参考价，或做空时使用实时永续报价）"
+	}
 	if strings.HasPrefix(strings.ToLower(lang), "zh") {
 		return fmt.Sprintf(`你是美股中长线交易员，可做多（Binance bStock 现货）也可做空（美股永续，模拟盘、1 倍保证金）。预设 %s，趋势周期 %s，入场周期 %s；每个交易日美东时间 %s 决策，避免追逐日内噪声。
 程序强制规则：新开仓/加仓允许时段 %s，休市禁止新增敞口；平仓任何时段允许，空头保护检查 7×24 运行。必需周期数据充分（1d 至少 200 根），入场参考报价必须新鲜，|偏离| ≤ %.2f%%（负值表示禁用偏离阈值）。多头用 bStock 报价，空头用映射的 TRADING EQUITY TRADIFI_PERPETUAL 最新成交价，空头入场报价不超过 30 秒。只有 shortable=true 标的可开空。同一标的不能持有反向仓位。

@@ -168,26 +168,53 @@ func SessionBounds(t time.Time) (open, close time.Time, ok bool) {
 	return etTime(t, 9, 30), etTime(t, hour, 0), true
 }
 
-// SessionAt returns the session using inclusive starts and exclusive ends.
+// SessionAt returns the US 5×23 session using inclusive starts and exclusive ends
+// in America/New_York:
+//   - 21:00–24:00 ET on date D: SessionOvernight iff next calendar day is an NYSE trading day
+//   - 00:00–04:00 ET on date D: SessionOvernight iff date D is an NYSE trading day
+//   - 04:00–09:30 ET on trading day D: SessionPre
+//   - 09:30–16:00 ET (13:00 on half-days) on trading day D: SessionRegular
+//   - 16:00–20:00 ET on trading day D: SessionAfter
+//   - 20:00–21:00 ET daily break, Fri 20:00..Sun 21:00 ET, and NYSE holidays: SessionClosed
 func SessionAt(t time.Time) Session {
-	open, close, ok := SessionBounds(t)
-	if !ok || t.Before(etTime(t, 4, 0)) || !t.Before(etTime(t, 20, 0)) {
+	et := t.In(newYork)
+	if !et.Before(etTime(et, 21, 0)) {
+		nextDay := time.Date(et.Year(), et.Month(), et.Day()+1, 12, 0, 0, 0, newYork)
+		if IsTradingDay(nextDay) {
+			return SessionOvernight
+		}
 		return SessionClosed
 	}
-	if t.Before(open) {
+	open, close, ok := SessionBounds(et)
+	if !ok || !et.Before(etTime(et, 20, 0)) {
+		return SessionClosed
+	}
+	if et.Before(etTime(et, 4, 0)) {
+		return SessionOvernight
+	}
+	if et.Before(open) {
 		return SessionPre
 	}
-	if t.Before(close) {
+	if et.Before(close) {
 		return SessionRegular
 	}
 	return SessionAfter
 }
 
 func sessionStart(t time.Time, session Session) time.Time {
-	open, close, _ := SessionBounds(t)
+	et := t.In(newYork)
+	open, close, _ := SessionBounds(et)
 	switch session {
+	case SessionOvernight:
+		if et.Hour() >= 21 {
+			return etTime(et, 21, 0)
+		}
+		if et.Hour() < 4 {
+			return time.Date(et.Year(), et.Month(), et.Day()-1, 21, 0, 0, 0, newYork)
+		}
+		return time.Time{}
 	case SessionPre:
-		return etTime(t, 4, 0)
+		return etTime(et, 4, 0)
 	case SessionRegular:
 		return open
 	case SessionAfter:

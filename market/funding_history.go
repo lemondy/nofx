@@ -88,20 +88,27 @@ func FundingRolloverDetected(prev, cur, periodThreshold float64) bool {
 	return prev > periodThreshold && cur < prev
 }
 
-// IsUSMarketWeekend reports whether `now` falls on a Saturday or Sunday in US
-// Eastern time — the non-trading days of the tokenized-stock underlyings.
+// IsUSMarketWeekend reports whether `now` falls inside the US 5×23 weekend
+// closure in US Eastern time (Fri >= 20:00 ET, all Saturday, Sun < 21:00 ET).
 // (The trader's gate delegates here so prompt-side and execution-side share
 // one calendar definition.)
 func IsUSMarketWeekend(now time.Time) bool {
 	loc, err := time.LoadLocation("America/New_York")
 	if err != nil {
-		// IANA data unavailable: fall back to a fixed UTC-5 estimate (no DST
-		// handling — weekend boundaries are day-granular, a DST-hour is
-		// irrelevant).
+		// IANA data unavailable: fall back to a fixed UTC-5 estimate.
 		loc = time.FixedZone("EST", -5*3600)
 	}
 	et := now.In(loc)
-	return et.Weekday() == time.Saturday || et.Weekday() == time.Sunday
+	switch et.Weekday() {
+	case time.Friday:
+		return et.Hour() >= 20
+	case time.Saturday:
+		return true
+	case time.Sunday:
+		return et.Hour() < 21
+	default:
+		return false
+	}
 }
 
 // ============================================================================

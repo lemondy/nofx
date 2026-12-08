@@ -46,22 +46,33 @@ func GetQuote(ctx context.Context, symbol string) (*Quote, error) {
 	if err != nil || price <= 0 {
 		return nil, fmt.Errorf("invalid bStock ticker price %q", ticker.Price)
 	}
-	prePost := session == SessionPre || session == SessionAfter
+	fetchedPrePost := session == SessionPre || session == SessionAfter || session == SessionOvernight
 	// A 30s chart TTL ensures GetQuote never uses the longer series cache.
-	result, err := yahooChart(ctx, info.Underlying, "1m", "1d", prePost, 30*time.Second)
+	result, err := yahooChart(ctx, info.Underlying, "1m", "1d", fetchedPrePost, 30*time.Second)
 	if err != nil {
 		return nil, err
 	}
 	// Retries can cross a session boundary. Evaluate freshness at response time,
 	// so a delayed regular-session quote cannot remain fresh after the close.
+	// If the clock crossed from regular/closed into pre/after/overnight while the
+	// first request was in flight (e.g. 20:59->21:00 ET), re-fetch with includePrePost=true.
 	now = nowFunc()
 	session = SessionAt(now)
-	prePost = session == SessionPre || session == SessionAfter
+	needPrePost := session == SessionPre || session == SessionAfter || session == SessionOvernight
+	if needPrePost && !fetchedPrePost {
+		fetchedPrePost = true
+		result, err = yahooChart(ctx, info.Underlying, "1m", "1d", true, 30*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		now = nowFunc()
+		session = SessionAt(now)
+	}
 	quote := Quote{Symbol: symbol, BStockPrice: price, BStockTime: bstockTime, Session: session, RefPrice: result.Meta.RegularMarketPrice}
 	if result.Meta.RegularMarketTime > 0 {
 		quote.RefTime = time.Unix(result.Meta.RegularMarketTime, 0).UTC()
 	}
-	if prePost {
+	if fetchedPrePost {
 		// Only close and timestamp are needed for a reference; incomplete OHLCV
 		// arrays must not discard an otherwise valid pre/post quote.
 		quote.RefPrice, quote.RefTime = 0, time.Time{}

@@ -34,6 +34,7 @@ test('defaults: paper on, regular session on, no symbols, swing preset', () => {
   expect(defaultStockConfig.symbols).toEqual([])
   expect(defaultStockConfig.paper_trading).toBe(true)
   expect(defaultStockConfig.sessions.regular).toBe(true)
+  expect(defaultStockConfig.sessions.overnight).toBe(false)
   expect(defaultStockConfig.preset).toBe('swing')
 })
 
@@ -77,8 +78,38 @@ test('sessions, preset and paper toggle update config; live mode warns', async (
   fireEvent.click(screen.getByTestId('stock-session-pre'))
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      sessions: { regular: true, pre_market: true, after_hours: false },
+      sessions: {
+        regular: true,
+        pre_market: true,
+        after_hours: false,
+        overnight: false,
+      },
     })
+  )
+  fireEvent.click(screen.getByTestId('stock-session-overnight'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sessions: {
+        regular: true,
+        pre_market: true,
+        after_hours: false,
+        overnight: true,
+      },
+    })
+  )
+  fireEvent.click(screen.getByTestId('stock-session-5x23'))
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sessions: {
+        regular: true,
+        pre_market: true,
+        after_hours: true,
+        overnight: true,
+      },
+    })
+  )
+  expect(screen.getByTestId('stock-session-dst-hint')).toHaveTextContent(
+    /夏\/冬令时/
   )
   fireEvent.click(screen.getByTestId('stock-preset-position'))
   expect(onChange).toHaveBeenLastCalledWith(

@@ -13,6 +13,7 @@ import (
 	"nofx/kernel/stockengine"
 	"nofx/market/usstock"
 	"nofx/mcp"
+	"nofx/provider/eqnnews"
 	"nofx/store"
 	"nofx/trader/types"
 )
@@ -447,6 +448,67 @@ func TestNextStockDecisionTime(t *testing.T) {
 	}
 	if got := nextStockDecisionTime(et(2026, 3, 6, 16, 0), swing); !got.Equal(time.Date(2026, 3, 9, 13, 45, 0, 0, time.UTC)) {
 		t.Errorf("EDT after spring-forward: %v", got.UTC())
+	}
+	// 5x23 overnight slots: opens Sunday 21:30 ET, skips Friday 21:30 ET & Wed before Thanksgiving 21:30 ET,
+	// opens Thanksgiving Thu 21:30 ET into Black Friday.
+	slots5x23 := []string{"00:30", "03:30", "09:45", "15:30", "21:30", "23:30"}
+	for _, c := range []struct {
+		name  string
+		after time.Time
+		want  time.Time
+	}{
+		{"Fri 20:00 skips Fri 21:30 and Sat, opens Sun 21:30", et(2026, 10, 9, 20, 0), et(2026, 10, 11, 21, 30)},
+		{"Sun 23:30 rolls to Mon 00:30", et(2026, 10, 11, 23, 30), et(2026, 10, 12, 0, 30)},
+		{"Wed before Thanksgiving skips 21:30 and Thu morning, opens Thu 21:30", et(2026, 11, 25, 16, 0), et(2026, 11, 26, 21, 30)},
+		{"Spring-forward Sun 20:00 opens Sun 21:30 EDT", et(2026, 3, 8, 20, 0), et(2026, 3, 8, 21, 30)},
+		{"Fall-back Sun 20:00 opens Sun 21:30 EST", et(2026, 11, 1, 20, 0), et(2026, 11, 1, 21, 30)},
+	} {
+		if got := nextStockDecisionTime(c.after, slots5x23); !got.Equal(c.want) {
+			t.Errorf("%s: got %v want %v", c.name, got, c.want)
+		}
+	}
+
+	// Half-day (Black Friday 2026-11-27, regular close 13:00 ET): cfg-aware scheduler
+	// skips 13:30/14:30/15:30 when !AfterHours, and fires 13:30 when AfterHours is enabled.
+	swingHourly := []string{"09:45", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30"}
+	rthOnlyCfg := &store.StockConfig{}
+	if got := nextStockDecisionTimeFor(et(2026, 11, 27, 12, 31), swingHourly, rthOnlyCfg); !got.Equal(et(2026, 11, 30, 9, 45)) {
+		t.Errorf("half-day without AfterHours: got %v want Mon 09:45", got)
+	}
+	afterCfg := &store.StockConfig{Sessions: store.StockSessions{AfterHours: true}}
+	if got := nextStockDecisionTimeFor(et(2026, 11, 27, 12, 31), swingHourly, afterCfg); !got.Equal(et(2026, 11, 27, 13, 30)) {
+		t.Errorf("half-day with AfterHours: got %v want Fri 13:30", got)
+	}
+	overnightCfg := &store.StockConfig{Sessions: store.StockSessions{Overnight: true}}
+	if got := nextStockDecisionTimeFor(et(2026, 11, 27, 12, 31), slots5x23, overnightCfg); !got.Equal(et(2026, 11, 29, 21, 30)) {
+		t.Errorf("half-day without AfterHours + Overnight: got %v want Sun 21:30", got)
+	}
+}
+
+func TestHasStockHoldingsOvernightExitWakeup(t *testing.T) {
+	fx := newStockFixture(t, true, stockTestNow, func(int) string { return `{"decisions":[]}` })
+	if fx.at.hasStockHoldings() {
+		t.Fatal("expected no holdings on fresh fixture")
+	}
+	if _, err := fx.at.store.StockPaper().EnsureAccount(fx.at.id, 10000); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := fx.at.store.StockPaper().OpenOrAddSideWithFee(fx.at.id, "AAPLBUSDT", store.StockPaperLong, 2, 120, 115, 0, 0, stockTestNow); err != nil {
+		t.Fatal(err)
+	}
+	if !fx.at.hasStockHoldings() {
+		t.Fatal("expected hasStockHoldings() == true with open paper position")
+	}
+	// Overnight Tuesday 22:00 ET with Overnight=false: TriggerEqnNewsCycle still wakes
+	// because open holdings require overnight exit/stop management.
+	loc, _ := time.LoadLocation("America/New_York")
+	overnightNow := time.Date(2026, 12, 1, 22, 0, 0, 0, loc)
+	fx.at.config.StrategyConfig.StockConfig.EqnNewsTriggerEnabled = true
+	fx.at.eventNow = func() time.Time { return overnightNow }
+	if !fx.at.TriggerEqnNewsCycle([]eqnnews.SignalEvent{
+		{No: 1, Market: eqnnews.MarketUSStock, Symbol: "AAPL", Channels: []string{"tfmoves"}},
+	}) {
+		t.Fatal("expected overnight eqnnews wakeup when trader holds open positions")
 	}
 }
 

@@ -289,11 +289,51 @@ var stockET = func() *time.Location {
 	return loc
 }()
 
+// stockSessionAllowed reports whether scheduled decision slots in `sess` are
+// active for `cfg` (returns false for SessionClosed).
+func stockSessionAllowed(cfg *store.StockConfig, sess usstock.Session) bool {
+	if cfg == nil {
+		return sess != usstock.SessionClosed
+	}
+	switch sess {
+	case usstock.SessionOvernight:
+		return cfg.AllowOvernight()
+	case usstock.SessionPre:
+		return cfg.AllowPreMarket()
+	case usstock.SessionRegular:
+		return cfg.AllowRegular()
+	case usstock.SessionAfter:
+		return cfg.AllowAfterHours()
+	default:
+		return false
+	}
+}
+
+func (at *AutoTrader) hasStockHoldings() bool {
+	if at == nil || at.store == nil || !at.IsStockStrategy() {
+		return false
+	}
+	if at.stockPaper() {
+		open, err := at.store.StockPaper().ListOpen(at.id)
+		return err == nil && len(open) > 0
+	}
+	owned, err := at.stockOwnedRows()
+	return err == nil && len(owned) > 0
+}
+
 // nextStockDecisionTime returns the first decision instant strictly after
-// `after`: the preset's "HH:MM" ET slots on NYSE trading days. A half day's
-// 15:30 slot still fires (it falls in after-hours; the engine just rejects
-// opens). Zero when none is found within three weeks.
+// `after`: the preset's "HH:MM" ET slots on active 5×23 sessions (trading days
+// for < 20:00 ET slots including half-day 15:30, and SessionOvernight for
+// >= 21:00 ET evening slots such as Sunday 21:30 ET while excluding Friday/
+// pre-holiday nights). Zero when none is found within three weeks.
 func nextStockDecisionTime(after time.Time, slots []string) time.Time {
+	return nextStockDecisionTimeFor(after, slots, nil)
+}
+
+// nextStockDecisionTimeFor filters slots by cfg's enabled sessions when cfg != nil
+// (preventing NYSE half-day 13:30–15:30 after-hours slots from firing when
+// !cfg.AllowAfterHours()), while keeping 2-arg callers compatible when cfg == nil.
+func nextStockDecisionTimeFor(after time.Time, slots []string, cfg *store.StockConfig) time.Time {
 	type hm struct{ h, m int }
 	var parsed []hm
 	for _, s := range slots {
@@ -306,12 +346,20 @@ func nextStockDecisionTime(after time.Time, slots []string) time.Time {
 	day := after.In(stockET)
 	for i := 0; i < 21 && len(parsed) > 0; i++ {
 		d := time.Date(day.Year(), day.Month(), day.Day()+i, 12, 0, 0, 0, stockET)
-		if !usstock.IsTradingDay(d) {
-			continue
-		}
+		isTrading := usstock.IsTradingDay(d)
 		for _, p := range parsed {
 			t := time.Date(d.Year(), d.Month(), d.Day(), p.h, p.m, 0, 0, stockET)
-			if t.After(after) {
+			if !t.After(after) {
+				continue
+			}
+			sess := usstock.SessionAt(t)
+			if cfg != nil {
+				if stockSessionAllowed(cfg, sess) {
+					return t
+				}
+				continue
+			}
+			if (p.h < 20 && isTrading) || sess == usstock.SessionOvernight {
 				return t
 			}
 		}
@@ -380,13 +428,14 @@ func (at *AutoTrader) runStockLoop() error {
 	logger.Infof("🇺🇸 [%s] us_stock started: %d symbols (source=%s), preset %s, decision times %v ET, paper=%v",
 		at.name, len(symbols), cfg.EffectiveSymbolSource(), preset.Name, preset.DecisionTimes, paper)
 
-	// First cycle immediately only when a session is open (pre/regular/after).
+	// First cycle immediately only when a session is open (and overnight cycles
+	// require either Overnight enabled or existing holdings for exit management).
 	now := at.stockClock()
-	if usstock.SessionAt(now) != usstock.SessionClosed {
+	if s := usstock.SessionAt(now); s != usstock.SessionClosed && (s != usstock.SessionOvernight || cfg.AllowOvernight() || at.hasStockHoldings()) {
 		at.stock.lastSlot = now
 		at.runStockCycleSafe(ctx)
 	}
-	next := nextStockDecisionTime(maxTime(at.stockClock(), at.stock.lastSlot), preset.DecisionTimes)
+	next := nextStockDecisionTimeFor(maxTime(at.stockClock(), at.stock.lastSlot), preset.DecisionTimes, cfg)
 	logStockNext(at.name, next)
 
 	timer := time.NewTimer(stockWait(next, at.stockClock()))
@@ -405,9 +454,14 @@ func (at *AutoTrader) runStockLoop() error {
 				at.stock.lastSlot = next
 				at.runStockCycleSafe(ctx)
 			}
-			next = nextStockDecisionTime(maxTime(at.stockClock(), at.stock.lastSlot), preset.DecisionTimes)
+			next = nextStockDecisionTimeFor(maxTime(at.stockClock(), at.stock.lastSlot), preset.DecisionTimes, cfg)
 			logStockNext(at.name, next)
 			timer.Reset(stockWait(next, at.stockClock()))
+		case trig := <-at.ensureEventTriggerCh():
+			if s := usstock.SessionAt(at.stockClock()); s != usstock.SessionClosed && (s != usstock.SessionOvernight || cfg.AllowOvernight() || at.hasStockHoldings()) {
+				logger.Infof("⚡ [%s] Running us_stock event-driven cycle (%s)", at.name, trig.Reason)
+				at.runStockCycleSafe(ctx)
+			}
 		}
 	}
 }

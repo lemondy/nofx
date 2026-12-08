@@ -84,6 +84,25 @@ const STOP_ATR_DEFAULTS = {
   position: { min: 2.0, max: 4.0 },
 }
 
+const eqnTriggerTx = {
+  section: {
+    zh: 'EquationNews 异动即时唤醒',
+    en: 'EquationNews event-driven wakeup',
+  },
+  enable: {
+    zh: '美股重大行情 (tfmoves) 到来时即时触发分析',
+    en: 'Wake trader on matching US stock tfmoves alerts during open sessions',
+  },
+  enableDesc: {
+    zh: '仅在美股开市时段生效，并匹配观察池标的（已内置冷却与 15 分钟同股票去重）',
+    en: 'Active only during open US sessions for matched symbols (cooldown & 15m per-symbol dedup built in).',
+  },
+  cooldown: {
+    zh: '触发冷却（秒）',
+    en: 'Trigger cooldown (seconds)',
+  },
+}
+
 // Regime-scaler section texts, same {zh,en} shape consumed by ts() as the
 // shared stockConfig table (which has no keys for this section).
 const regimeTx = {
@@ -122,7 +141,12 @@ const regimeTx = {
 export const defaultStockConfig: StockConfig = {
   symbols: [],
   preset: 'swing',
-  sessions: { regular: true, pre_market: false, after_hours: false },
+  sessions: {
+    regular: true,
+    pre_market: false,
+    after_hours: false,
+    overnight: false,
+  },
   data_fallback_yahoo: true,
   max_divergence_pct: 0,
   max_position_pct: 0,
@@ -342,9 +366,26 @@ export function StockConfigEditor({
       regular: regularOn,
       pre_market: !!sessions.pre_market,
       after_hours: !!sessions.after_hours,
+      overnight: !!sessions.overnight,
       ...patch,
     })
-  const noSession = !regularOn && !sessions.pre_market && !sessions.after_hours
+  const is5x23All =
+    regularOn &&
+    !!sessions.pre_market &&
+    !!sessions.after_hours &&
+    !!sessions.overnight
+  const enableAll5x23 = () =>
+    updateField('sessions', {
+      regular: true,
+      pre_market: true,
+      after_hours: true,
+      overnight: true,
+    })
+  const noSession =
+    !regularOn &&
+    !sessions.pre_market &&
+    !sessions.after_hours &&
+    !sessions.overnight
 
   const preset = config.preset === 'position' ? 'position' : 'swing'
   const atrDefaults = STOP_ATR_DEFAULTS[preset]
@@ -931,13 +972,40 @@ export function StockConfigEditor({
 
       {/* Sessions */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Clock className="w-5 h-5 text-brand" />
-          <h3 className="font-medium text-fg">
-            {ts(tx.sessionsSection, language)}
-          </h3>
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <Clock className="w-5 h-5 text-brand" />
+            <h3 className="font-medium text-fg">
+              {ts(tx.sessionsSection, language)}
+            </h3>
+          </div>
+          <button
+            type="button"
+            data-testid="stock-session-5x23"
+            disabled={disabled || is5x23All}
+            onClick={enableAll5x23}
+            className={cn(
+              'px-2.5 py-1 rounded text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50',
+              is5x23All
+                ? 'border-brand bg-brand-soft text-brand'
+                : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-hover'
+            )}
+          >
+            {ts(is5x23All ? tx.enable5x23Active : tx.enable5x23, language)}
+          </button>
         </div>
         <div className="p-3 rounded-lg space-y-2 bg-surface-2 border border-line">
+          <label className="flex items-center gap-2 text-[13px] text-fg-2">
+            <input
+              type="checkbox"
+              data-testid="stock-session-overnight"
+              checked={!!sessions.overnight}
+              disabled={disabled}
+              onChange={(e) => updateSession({ overnight: e.target.checked })}
+              className="accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
+            />
+            {ts(tx.sessionOvernight, language)}
+          </label>
           <label className="flex items-center gap-2 text-[13px] text-fg-2">
             <input
               type="checkbox"
@@ -973,6 +1041,12 @@ export function StockConfigEditor({
           </label>
           <p className="text-xs pt-1 text-fg-3">
             {ts(tx.sessionsNote, language)}
+          </p>
+          <p
+            className="text-xs text-fg-3"
+            data-testid="stock-session-dst-hint"
+          >
+            {ts(tx.sessionsDstHint, language)}
           </p>
           {noSession && (
             <p className="text-xs text-down">
@@ -1182,6 +1256,53 @@ export function StockConfigEditor({
               </p>
             </div>
           </>
+        )}
+      </div>
+
+      {/* EquationNews real-time wakeup */}
+      <div className="p-3 rounded-lg bg-surface-2 border border-line space-y-3">
+        <div className="text-[13px] font-medium text-fg">
+          {ts(eqnTriggerTx.section, language)}
+        </div>
+        <label className="flex items-center gap-2 text-[13px] text-fg-2">
+          <input
+            type="checkbox"
+            data-testid="stock-eqn-news-trigger"
+            checked={!!config.eqn_news_trigger_enabled}
+            disabled={disabled}
+            onChange={(e) =>
+              updateField('eqn_news_trigger_enabled', e.target.checked)
+            }
+            className="accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50"
+          />
+          {ts(eqnTriggerTx.enable, language)}
+        </label>
+        <p className="text-xs text-fg-3">
+          {ts(eqnTriggerTx.enableDesc, language)}
+        </p>
+        {config.eqn_news_trigger_enabled && (
+          <div>
+            <label className="block text-xs mb-1.5 text-fg-2">
+              {ts(eqnTriggerTx.cooldown, language)}
+            </label>
+            <Input
+              type="number"
+              data-testid="stock-eqn-news-cooldown"
+              value={config.eqn_news_trigger_cooldown_seconds || 60}
+              onChange={(e) => {
+                const n = parseInt(e.target.value, 10)
+                updateField(
+                  'eqn_news_trigger_cooldown_seconds',
+                  Number.isFinite(n) ? Math.max(15, Math.min(1800, n)) : 60
+                )
+              }}
+              disabled={disabled}
+              min={15}
+              max={1800}
+              step={15}
+              className="w-40 px-3 bg-surface border border-line text-fg num"
+            />
+          </div>
         )}
       </div>
 

@@ -77,4 +77,30 @@ func TestDecisionTimesDefaultHourlyAndOverride(t *testing.T) {
 	if len(pos) != 1 || pos[0] != "15:30" {
 		t.Fatalf("position preset unchanged: %v", pos)
 	}
+	// Enabling overnight (or full 5x23) expands swing decision slots to cover overnight hours.
+	ov := ResolvePreset(&store.StockConfig{Sessions: store.StockSessions{Overnight: true}}).DecisionTimes
+	for _, wantSlot := range []string{"00:30", "03:30", "09:45", "15:30", "21:30", "23:30"} {
+		found := false
+		for _, s := range ov {
+			if s == wantSlot {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("overnight swing slots missing %s: %v", wantSlot, ov)
+		}
+	}
+	all5x23 := ResolvePreset(&store.StockConfig{Sessions: store.StockSessions{Overnight: true, PreMarket: true, AfterHours: true}}).DecisionTimes
+	if len(all5x23) != 23 {
+		t.Fatalf("expected 23 hourly slots for 5x23, got %d: %v", len(all5x23), all5x23)
+	}
+	// Explicit DecisionTimes override still wins over session-derived slots.
+	explicitOv := ResolvePreset(&store.StockConfig{
+		Sessions:      store.StockSessions{Overnight: true},
+		DecisionTimes: []string{"22:00", "10:00"},
+	}).DecisionTimes
+	if len(explicitOv) != 2 || explicitOv[0] != "10:00" || explicitOv[1] != "22:00" {
+		t.Fatalf("explicit override lost: %v", explicitOv)
+	}
 }

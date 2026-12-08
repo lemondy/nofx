@@ -35,6 +35,10 @@ func BuildSystemPrompt(cfg *store.StockConfig, preset Preset, lang string) strin
 		zhDivergence = "偏离阈值已禁用"
 	}
 	sessions, zhSessions := sessionsText(cfg)
+	if allowOvernight(cfg) {
+		sessions += " (US 5×23 week Sun 21:00–Fri 20:00 ET, daily break 20:00–21:00 ET, NYSE holidays closed; overnight may fall back to the preceding session's reference within 84h)"
+		zhSessions += "（美股 5×23 交易周为美东周日 21:00–周五 20:00，每日 20:00–21:00 休市，NYSE 假日休市；夜盘可使用前一交易时段 84 小时内的参考价）"
+	}
 	var enScan, zhScan string
 	if cfg.IsScanMode() {
 		if cfg.EffectiveSymbolSource() == store.StockSymbolSourceHybrid {
@@ -80,6 +84,9 @@ OUTPUT CONTRACT: output exactly one strict JSON object (a code fence is fine; no
 // sessionsText renders the sessions in which new exposure is allowed.
 func sessionsText(cfg *store.StockConfig) (en, zh string) {
 	var e, z []string
+	if allowOvernight(cfg) {
+		e, z = append(e, "overnight 21:00–04:00 ET"), append(z, "夜盘（美东 21:00–04:00）")
+	}
 	if allowPreMarket(cfg) {
 		e, z = append(e, "pre-market 04:00–09:30 ET"), append(z, "盘前（美东 04:00–09:30）")
 	}
