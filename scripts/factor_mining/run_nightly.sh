@@ -7,19 +7,27 @@ FM_ROOT=${FACTOR_MINING_DIR:-/Users/zhangyun/workspace/nofx/data/factor_mining}
 mkdir -p "$FM_ROOT"
 FM_LOG=$FM_ROOT/nightly.log
 if [ -f "$FM_LOG" ] && [ "$(wc -c < "$FM_LOG")" -gt 2097152 ]; then
-    : > "$FM_LOG"
+    mv -f "$FM_LOG" "${FM_LOG}.1"
 fi
 cd "$FM_REPO_DIR" || exit 1
 PYTHONPATH="$FM_REPO_DIR${PYTHONPATH:+:$PYTHONPATH}"
 PYTHONDONTWRITEBYTECODE=1
-NOFX_REPO_ROOT=${NOFX_REPO_ROOT:-$FM_REPO_DIR}
-NOFX_DB=${NOFX_DB:-$FM_REPO_DIR/data/data.db}
+NOFX_REPO_ROOT=${QORA_REPO_ROOT:-${NOFX_REPO_ROOT:-$FM_REPO_DIR}}
+QORA_REPO_ROOT=${QORA_REPO_ROOT:-$NOFX_REPO_ROOT}
+NOFX_DB=${QORA_DB:-${NOFX_DB:-$FM_REPO_DIR/data/data.db}}
+QORA_DB=${QORA_DB:-$NOFX_DB}
 FM_LLM_PROVIDER=${FM_LLM_PROVIDER:-}
 FM_LLM_MODEL_ID=${FM_LLM_MODEL_ID:-}
 FM_IC_DEDUP=${FM_IC_DEDUP:-1}
 FM_DSR_WARN=${FM_DSR_WARN:-1}
 FM_QLIB_MINING=${FM_QLIB_MINING:-1}
-export PYTHONPATH PYTHONDONTWRITEBYTECODE NOFX_REPO_ROOT NOFX_DB FM_LLM_PROVIDER FM_LLM_MODEL_ID FM_IC_DEDUP FM_DSR_WARN FM_QLIB_MINING
+export PYTHONPATH PYTHONDONTWRITEBYTECODE QORA_REPO_ROOT NOFX_REPO_ROOT QORA_DB NOFX_DB FM_LLM_PROVIDER FM_LLM_MODEL_ID FM_IC_DEDUP FM_DSR_WARN FM_QLIB_MINING
+FM_FAIL_FILE=$(mktemp "${TMPDIR:-/tmp}/fm_nightly_failures.XXXXXX")
+trap 'rm -f "$FM_FAIL_FILE"' EXIT
+record_failure() {
+    printf '%s\n' "$1" >> "$FM_FAIL_FILE"
+    echo "$1 exited non-zero"
+}
 # Data pre-flight: the Binance proxy occasionally drops for minutes. Before each market's
 # mining run, retry a fetch-only pass (incremental, so cheap) up to FM_FETCH_RETRIES rounds,
 # FM_FETCH_RETRY_SLEEP seconds apart. The extra waiting (sleeps plus later rounds) is capped
@@ -73,10 +81,19 @@ for FM_MARKET in crypto us hk; do
             echo "us mining paused (FM_US_MINING=$FM_US_MINING); fetching us bars only"
             [ "$FM_FETCH_RETRIES" -gt 0 ] || FM_FETCH_RETRIES=1
             fetch_preflight us || echo "us fetch-only failed; us targets use existing bars"
+            echo "=== us macro fetch $(date '+%Y-%m-%d %H:%M:%S') ==="
+            if [ -f "$FM_REPO_DIR/scripts/factor_mining/macro_data.py" ]; then
+                "$AR_PYTHON" -m scripts.factor_mining.macro_data --root "$FM_ROOT" || {
+                    record_failure "us macro fetch"
+                    echo "continuing with existing cache"
+                }
+            else
+                echo "us macro fetch skipped (scripts/factor_mining/macro_data.py missing)"
+            fi
             if [ "$FM_QLIB_MINING" = 1 ]; then
                 echo "=== us qlib $(date '+%Y-%m-%d %H:%M:%S') ==="
                 "$AR_PYTHON" -m scripts.factor_mining.qlib_kernel --market us --root "$FM_ROOT" || \
-                    echo "us qlib exited non-zero"
+                    record_failure "us qlib"
             fi
             exit 0
         fi
@@ -85,44 +102,97 @@ for FM_MARKET in crypto us hk; do
             exit 0
         fi
         fetch_preflight "$FM_MARKET" || true
+        if [ "$FM_MARKET" = us ]; then
+            echo "=== us macro fetch $(date '+%Y-%m-%d %H:%M:%S') ==="
+            if [ -f "$FM_REPO_DIR/scripts/factor_mining/macro_data.py" ]; then
+                "$AR_PYTHON" -m scripts.factor_mining.macro_data --root "$FM_ROOT" || {
+                    record_failure "us macro fetch"
+                    echo "continuing with existing cache"
+                }
+            else
+                echo "us macro fetch skipped (scripts/factor_mining/macro_data.py missing)"
+            fi
+        fi
         "$AR_PYTHON" -m scripts.factor_mining.run_mining --market "$FM_MARKET" \
             --mutations "${FM_MUTATIONS:-1500}" --llm "${FM_LLM:-60}" || \
-            echo "$FM_MARKET exited non-zero"
+            record_failure "$FM_MARKET"
         if [ "$FM_QLIB_MINING" = 1 ]; then
             echo "=== $FM_MARKET qlib $(date '+%Y-%m-%d %H:%M:%S') ==="
             "$AR_PYTHON" -m scripts.factor_mining.qlib_kernel --market "$FM_MARKET" --root "$FM_ROOT" || \
-                echo "$FM_MARKET qlib exited non-zero"
+                record_failure "$FM_MARKET qlib"
         fi
     ) >> "$FM_LOG" 2>&1
 done
 (
     echo "=== us momentum targets $(date '+%Y-%m-%d %H:%M:%S') ==="
     "$AR_PYTHON" -m scripts.factor_mining.quant_targets --market us --root "$FM_ROOT" --perp-map "$FM_US_PERP_MAP" --write || \
-        echo "us momentum targets exited non-zero"
+        record_failure "us momentum targets"
 ) >> "$FM_LOG" 2>&1
 (
     echo "=== us volscale targets $(date '+%Y-%m-%d %H:%M:%S') ==="
     "$AR_PYTHON" -m scripts.factor_mining.quant_targets --market us --root "$FM_ROOT" --perp-map "$FM_US_PERP_MAP" --rule volscale --write || \
-        echo "us volscale targets exited non-zero"
+        record_failure "us volscale targets"
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== us long100 targets $(date '+%Y-%m-%d %H:%M:%S') ==="
+    "$AR_PYTHON" -m scripts.factor_mining.quant_targets --market us --root "$FM_ROOT" --perp-map "$FM_US_PERP_MAP" --rule long100 --write || \
+        record_failure "us long100 targets"
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== crypto ema6_60 vol20 targets $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/factor_mining/ema_cta_targets.py" ]; then
+        "$AR_PYTHON" -m scripts.factor_mining.ema_cta_targets --root "$FM_ROOT" --write || \
+            record_failure "crypto ema6_60 vol20 targets"
+    else
+        echo "crypto ema6_60 vol20 targets skipped (scripts/factor_mining/ema_cta_targets.py missing)"
+    fi
 ) >> "$FM_LOG" 2>&1
 (
     echo "=== promotion report $(date '+%Y-%m-%d %H:%M:%S') ==="
-    NOFX_DB="${NOFX_DB:-/Users/zhangyun/workspace/nofx/data/data.db}" \
+    QORA_DB="$QORA_DB" \
+    NOFX_DB="$NOFX_DB" \
     FACTOR_MINING_DIR="$FM_ROOT" \
-    PROMOTION_DIR="${PROMOTION_DIR:-/Users/zhangyun/workspace/nofx/data/promotion}" \
+    PROMOTION_DIR="${PROMOTION_DIR:-$FM_REPO_DIR/data/promotion}" \
     "$AR_PYTHON" -m scripts.promotion.report || \
-        echo "promotion report exited non-zero"
+        record_failure "promotion report"
 ) >> "$FM_LOG" 2>&1
 (
     echo "=== dsr quality audit $(date '+%Y-%m-%d %H:%M:%S') ==="
     "$AR_PYTHON" -m scripts.backtest.dsr_audit --root "$FM_ROOT" \
         --out-json "$FM_ROOT/dsr_audit.json" --out-md "$FM_ROOT/dsr_audit.md" || \
-        echo "dsr quality audit exited non-zero"
+        record_failure "dsr quality audit"
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== quant breaker & data fingerprint audit $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/backtest/quant_breaker.py" ]; then
+        "$AR_PYTHON" -m scripts.backtest.quant_breaker --root "$FM_ROOT" \
+            --out-json "$FM_ROOT/quant_breaker_audit.json" || \
+            record_failure "quant breaker audit"
+    else
+        echo "quant breaker audit skipped (scripts/backtest/quant_breaker.py missing)"
+    fi
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== live markout & fee attribution $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/backtest/live_markout_attribution.py" ]; then
+        "$AR_PYTHON" -m scripts.backtest.live_markout_attribution \
+            --db "$NOFX_DB" --fm-root "$FM_ROOT" --days 30 --intraday \
+            --out-json "${PROMOTION_DIR:-$FM_REPO_DIR/data/promotion}/markout_attribution.json" || \
+            record_failure "live markout attribution"
+    else
+        echo "live markout attribution skipped (scripts/backtest/live_markout_attribution.py missing)"
+    fi
 ) >> "$FM_LOG" 2>&1
 (
     echo "=== pipeline lifecycle $(date '+%Y-%m-%d %H:%M:%S') ==="
     "$AR_PYTHON" -m scripts.factor_mining.pipeline_lifecycle --root "$FM_ROOT" \
-        --promotion-dir "${PROMOTION_DIR:-/Users/zhangyun/workspace/nofx/data/promotion}" \
+        --promotion-dir "${PROMOTION_DIR:-$FM_REPO_DIR/data/promotion}" \
         --db "$NOFX_DB" || \
-        echo "pipeline lifecycle exited non-zero"
+        record_failure "pipeline lifecycle"
 ) >> "$FM_LOG" 2>&1
+if [ -s "$FM_FAIL_FILE" ]; then
+    {
+        echo "=== nightly failure summary $(date '+%Y-%m-%d %H:%M:%S') ==="
+        sed 's/^/  - /' "$FM_FAIL_FILE"
+    } | tee -a "$FM_LOG" >&2
+fi

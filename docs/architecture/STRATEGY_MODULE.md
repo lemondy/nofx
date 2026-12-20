@@ -1,5 +1,7 @@
 # NOFX Strategy Module - Technical Documentation
 
+> **Severely Outdated / Archived (2026-12-19):** Describes the legacy `decision/` package (renamed to `kernel/` in Jan 2026). For current Qora architecture, see [README.md](README.md) and [System Review & Upgrade Log](../reviews/README.md).
+
 **Language:** [English](STRATEGY_MODULE.md) | [中文](STRATEGY_MODULE.zh-CN.md)
 
 ## Overview

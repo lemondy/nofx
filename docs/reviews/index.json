@@ -1,8 +1,139 @@
 {
   "version": 1,
-  "updated_at": "2026-11-07",
+  "updated_at": "2026-12-20",
   "repo_url": "https://github.com/lemondy/nofx",
   "reviews": [
+    {
+      "id": "2026-12-19-system-deep-review",
+      "date": "2026-12-19",
+      "title": "全栈系统深度审查与现状盘点（含 12 月研究与未提交变更）",
+      "title_en": "Full-stack system deep review and status snapshot (incl. Dec research & WIP)",
+      "kind": "fullstack",
+      "scope": [
+        "Go 后端与交易引擎",
+        "Python 量化与研究管线",
+        "Web 前端与 Qora 桌面端",
+        "Docker / Railway / CI 部署",
+        "文档与运行态"
+      ],
+      "baseline_commit": "c2093f1a",
+      "summary": "基于 dev (c2093f1a, 2026-12-08) 及 2026-12-19 工作区变更完成 4 路只读深度审查（48 项：P0×7、P1×17、P2×14、P3×10），完成两批修复及 2026-12-20 P1-16 核实闭环（累计 30/48：P0 6/7、P1 17/17 清零、P2/P3 7 项）：核实 美股做空模拟-对照/候选 均锁定 paper_trading=true（实盘表 0/0/0，纯纸面账本）；用户确认保留 因子量化-加密-EMA6_60-Vol20（模拟） 作探索性前向观察（不视为 S1 screen_pass 正式候选）。余 P0-7 基线锁定接入、14 GB 备份迁移、protectposition 移除及大文件/依赖重构。",
+      "findings": {
+        "total": 48,
+        "high": 24,
+        "medium": 14,
+        "low": 10,
+        "info": 0,
+        "scheme": "P0×7、P1×17（合计 high=24）、P2×14、P3×10"
+      },
+      "resolution": {
+        "status": "partial",
+        "fixed": 30,
+        "rejected": 0,
+        "open": 18
+      },
+      "commits": [
+        "c2093f1a"
+      ],
+      "prs": [],
+      "docs": [
+        {
+          "path": "reviews/SYSTEM_REVIEW_2026-12-19.md",
+          "title": "主报告（2026-12-19 深度审查）",
+          "role": "report"
+        },
+        {
+          "path": "reviews/README.md",
+          "title": "系统审查与升级日志",
+          "role": "evidence"
+        }
+      ]
+    },
+    {
+      "id": "2026-11-18-quant-system",
+      "date": "2026-11-18",
+      "title": "全链路量化系统跨模型深度审查与修复",
+      "title_en": "Full-stack cross-model quant system review and fixes",
+      "kind": "quant",
+      "scope": [
+        "NautilusTrader 回测引擎",
+        "factor_quant 执行与风控",
+        "多交易所适配",
+        "SSRF / SSE 安全",
+        "DSR 审计与运维"
+      ],
+      "baseline_commit": "a3ff9a0c8",
+      "summary": "2026-11-18/19 跨模型深度审查并完成 TDD 修复。共 23 项（P0×2、P1×12、P2/Perf×9）：20 项代码/契约/统计缺陷已修复（NT 平仓时序与 carry、多所挂单取消误删、OKX/Gate 合约数量、回撤即时减仓、SSE 错误处理、SSRF DNS rebind、DSR 审计等），3 项运维治理于 11-19 完成（S2 美股配对开关隔离、launchd 切回主仓、6.5 GB 历史快照迁 NAS）。",
+      "findings": {
+        "total": 23,
+        "high": 14,
+        "medium": 9,
+        "low": 0,
+        "info": 0,
+        "scheme": "P0×2、P1×12（high=14）、P2/Perf×9"
+      },
+      "resolution": {
+        "status": "fixed",
+        "fixed": 23,
+        "rejected": 0,
+        "open": 0
+      },
+      "commits": [
+        "e25e6ddd",
+        "35609902",
+        "1df6252c"
+      ],
+      "prs": [
+        122
+      ],
+      "docs": [
+        {
+          "path": "architecture/QUANT_SYSTEM_REVIEW_2026-11-18.md",
+          "title": "主报告（2026-11-18/19 审查与修复）",
+          "role": "report"
+        }
+      ]
+    },
+    {
+      "id": "2026-11-14-quant-system",
+      "date": "2026-11-14",
+      "title": "全链路量化系统只读审查（修订版）",
+      "title_en": "Read-only quant system review (revised)",
+      "kind": "quant",
+      "scope": [
+        "factor_quant",
+        "演化账本",
+        "数据偏差与风控",
+        "SQLite 模式"
+      ],
+      "baseline_commit": "81e5c698",
+      "summary": "只读量化系统审查修订版：未发现紧急代码 Bug；主要风险为幸存者偏差与 fq_crypto alpha 不足；记录 R1（factor_ids 为空属设计）、R2（baselines.json 未设）、R3（美股模拟盘空头止损可选）。注：报告误将遗留死代码 store/driver.go 的 DELETE 模式当作线上路径，实际生产路径为 store/gorm.go WAL。",
+      "findings": {
+        "total": 3,
+        "high": 0,
+        "medium": 2,
+        "low": 1,
+        "info": 0,
+        "scheme": "风险观察项 R1–R3（无确认紧急 Bug）"
+      },
+      "resolution": {
+        "status": "partial",
+        "fixed": 0,
+        "rejected": 0,
+        "open": 3
+      },
+      "commits": [
+        "81e5c698"
+      ],
+      "prs": [],
+      "docs": [
+        {
+          "path": "architecture/QUANT_SYSTEM_REVIEW_2026-11-14.md",
+          "title": "主报告（修订版）",
+          "role": "report"
+        }
+      ]
+    },
     {
       "id": "2026-11-07-fullstack",
       "date": "2026-11-07",
@@ -474,6 +605,48 @@
           "path": "architecture/PARAM_ITERATION_REVIEW_2026-10-08.md",
           "title": "主报告",
           "role": "report"
+        }
+      ]
+    },
+    {
+      "id": "2026-10-07-no-entry-incident",
+      "date": "2026-10-07",
+      "title": "线上诊断：29/29 限价入场 1–31 秒内被撤单",
+      "title_en": "Incident diagnosis: 29/29 limit entries cancelled in 1–31s",
+      "kind": "execution",
+      "scope": [
+        "限价入场",
+        "方向门控",
+        "15m K 线聚合"
+      ],
+      "baseline_commit": "",
+      "summary": "诊断 2026-10-07 线上 29/29 限价单在 1–31 秒（中位 3s）内全部被撤根因：pendingDirectionBlocked 将约 20 根聚合 15m K 线喂入 60 根门槛，持续触发 DATA_INSUFFICIENT 并缺失原因日志记录。本报告为根因诊断文档。",
+      "findings": {
+        "total": 1,
+        "high": 1,
+        "medium": 0,
+        "low": 0,
+        "info": 0,
+        "scheme": "根因诊断（1 项高优故障机制）"
+      },
+      "resolution": {
+        "status": "partial",
+        "fixed": null,
+        "rejected": null,
+        "open": null
+      },
+      "commits": [],
+      "prs": [],
+      "docs": [
+        {
+          "path": "architecture/NO_ENTRY_DIAGNOSIS_2026-10-07.md",
+          "title": "故障诊断主报告",
+          "role": "report"
+        },
+        {
+          "path": "architecture/incident-2026-10-07/README.md",
+          "title": "复现与证据目录",
+          "role": "evidence"
         }
       ]
     },

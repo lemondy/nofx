@@ -1,0 +1,710 @@
+{
+  "generated_at": "2026-12-09T16:06:53.731357+00:00",
+  "prereg": "docs/research/2026-12-09-p0-qlib-rank-mvo-prereg.md",
+  "prereg_sha256": "caec165f616a7438be1b7360b891d356879a7ec9db2d7cb46962e99c86fe9b53",
+  "nt_version": "1.222.0",
+  "placebos": 20,
+  "elapsed_sec": 763.13,
+  "markets": {
+    "us": {
+      "market": "us",
+      "track": "fq_us",
+      "horizon": 5,
+      "val_window": [
+        "2025-06-06",
+        "2026-05-28"
+      ],
+      "rebalances": 49,
+      "baseline_version": "qlib-us-linear-h5-stateless-invvol-asym0_20",
+      "baseline_qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": -0.00068,
+          "icir": -0.0089,
+          "nw_t": -0.079,
+          "pos_month_pct": 0.7,
+          "n": 203
+        },
+        "val_raw": {
+          "rank_ic": 0.0219,
+          "icir": 0.3121,
+          "nw_t": 3.121,
+          "pos_month_pct": 0.75,
+          "n": 245,
+          "ls_ret": -0.1596,
+          "ls_sharpe": -0.6095,
+          "turnover": 0.3173
+        },
+        "val_neutral": {
+          "rank_ic": 0.01819,
+          "icir": 0.2504,
+          "nw_t": 2.404,
+          "pos_month_pct": 0.6667,
+          "n": 245,
+          "ls_ret": 0.009,
+          "ls_sharpe": 0.0836,
+          "turnover": 0.3173
+        },
+        "val_tradable": {
+          "rank_ic": 0.03667,
+          "icir": 0.2602,
+          "nw_t": 2.502,
+          "pos_month_pct": 0.6667,
+          "n": 245,
+          "ls_ret": 0.167,
+          "ls_sharpe": 0.373,
+          "turnover": 0.2143
+        }
+      },
+      "baseline_nt": {
+        "total_return": 0.078965,
+        "annual_return": 0.0,
+        "sharpe": 0.5284,
+        "calmar": 0.6527,
+        "max_drawdown": -0.121978,
+        "fills": 0,
+        "avg_turnover": 0.775643
+      },
+      "h1a_lambdarank": {
+        "idea_id": "qlib-us-lambdarank-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LambdaRank",
+          "train_oof": {
+            "rank_ic": -0.00687,
+            "icir": -0.1309,
+            "nw_t": -1.141,
+            "pos_month_pct": 0.5,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.01489,
+            "icir": 0.1994,
+            "nw_t": 1.83,
+            "pos_month_pct": 0.6667,
+            "n": 245,
+            "ls_ret": 0.1394,
+            "ls_sharpe": 1.5194,
+            "turnover": 0.3041
+          },
+          "val_neutral": {
+            "rank_ic": 0.00783,
+            "icir": 0.1041,
+            "nw_t": 0.97,
+            "pos_month_pct": 0.5833,
+            "n": 245,
+            "ls_ret": 0.0773,
+            "ls_sharpe": 1.1418,
+            "turnover": 0.3041
+          },
+          "val_tradable": {
+            "rank_ic": -0.015,
+            "icir": -0.1175,
+            "nw_t": -1.113,
+            "pos_month_pct": 0.25,
+            "n": 245,
+            "ls_ret": -0.2469,
+            "ls_sharpe": -1.0796,
+            "turnover": 0.2061
+          }
+        },
+        "nt": {
+          "total_return": 0.015351,
+          "annual_return": 0.0,
+          "sharpe": 0.1868,
+          "calmar": 0.1299,
+          "max_drawdown": -0.119146,
+          "fills": 0,
+          "avg_turnover": 0.635599
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": -2.7317,
+          "z_week": -0.3427,
+          "ci95_bps": [
+            -18.3542,
+            12.8907
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -0.8327,
+          "p90_sharpe": 0.9695,
+          "placebo_p": 0.381
+        },
+        "verdict": "fail"
+      },
+      "h1b_blend": {
+        "idea_id": "qlib-us-lin-lambdarank-blend-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LinearLambdaRankBlend",
+          "train_oof": {
+            "rank_ic": -0.00472,
+            "icir": -0.0742,
+            "nw_t": -0.657,
+            "pos_month_pct": 0.4,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.02653,
+            "icir": 0.3724,
+            "nw_t": 3.45,
+            "pos_month_pct": 0.75,
+            "n": 245,
+            "ls_ret": -0.1563,
+            "ls_sharpe": -0.818,
+            "turnover": 0.3041
+          },
+          "val_neutral": {
+            "rank_ic": 0.01956,
+            "icir": 0.2709,
+            "nw_t": 2.513,
+            "pos_month_pct": 0.6667,
+            "n": 245,
+            "ls_ret": 0.1038,
+            "ls_sharpe": 1.1665,
+            "turnover": 0.3041
+          },
+          "val_tradable": {
+            "rank_ic": 0.02205,
+            "icir": 0.1667,
+            "nw_t": 1.586,
+            "pos_month_pct": 0.75,
+            "n": 245,
+            "ls_ret": -0.4585,
+            "ls_sharpe": -1.2693,
+            "turnover": 0.2082
+          }
+        },
+        "nt": {
+          "total_return": -0.159609,
+          "annual_return": 0.0,
+          "sharpe": -0.549,
+          "calmar": -0.5654,
+          "max_drawdown": -0.284354,
+          "fills": 0,
+          "avg_turnover": 0.747664
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": -9.1847,
+          "z_week": -1.0461,
+          "ci95_bps": [
+            -26.3931,
+            8.0238
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -0.8327,
+          "p90_sharpe": 0.9695,
+          "placebo_p": 0.4762
+        },
+        "verdict": "fail"
+      },
+      "h2_convex_mvo": {
+        "idea_id": "fq-us-convex-mvo-v1",
+        "change_type": "B",
+        "diag": {
+          "rebalances": 49,
+          "avg_positions": 13.37,
+          "mean_abs_net_beta": 0.0428
+        },
+        "nt": {
+          "total_return": 0.255252,
+          "annual_return": 0.0,
+          "sharpe": 0.9918,
+          "calmar": 1.4442,
+          "max_drawdown": -0.178331,
+          "fills": 0,
+          "avg_turnover": 0.101528
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 6.8586,
+          "z_week": 0.9819,
+          "ci95_bps": [
+            -6.8317,
+            20.5489
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": 0.138,
+          "p90_sharpe": 1.4689,
+          "placebo_p": 0.1905
+        },
+        "verdict": "partial"
+      }
+    },
+    "crypto": {
+      "market": "crypto",
+      "track": "fq_crypto",
+      "horizon": 3,
+      "val_window": [
+        "2025-06-11",
+        "2026-06-05"
+      ],
+      "rebalances": 120,
+      "baseline_version": "qlib-crypto-linear-h3-stateless-invvol-protected",
+      "baseline_qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": 0.02171,
+          "icir": 0.1473,
+          "nw_t": 2.012,
+          "pos_month_pct": 0.9091,
+          "n": 301
+        },
+        "val_raw": {
+          "rank_ic": 0.01033,
+          "icir": 0.0734,
+          "nw_t": 1.136,
+          "pos_month_pct": 0.6923,
+          "n": 360,
+          "ls_ret": -0.1611,
+          "ls_sharpe": -0.7417,
+          "turnover": 0.34
+        },
+        "val_neutral": {
+          "rank_ic": 0.02057,
+          "icir": 0.1278,
+          "nw_t": 1.952,
+          "pos_month_pct": 0.6923,
+          "n": 360,
+          "ls_ret": 0.0004,
+          "ls_sharpe": 0.0032,
+          "turnover": 0.34
+        },
+        "val_tradable": {
+          "rank_ic": 0.01033,
+          "icir": 0.0734,
+          "nw_t": 1.136,
+          "pos_month_pct": 0.6923,
+          "n": 360,
+          "ls_ret": -0.2324,
+          "ls_sharpe": -0.6782,
+          "turnover": 0.24
+        }
+      },
+      "baseline_nt": {
+        "total_return": -0.257034,
+        "annual_return": 0.0,
+        "sharpe": -1.8514,
+        "calmar": -0.8687,
+        "max_drawdown": -0.300127,
+        "fills": 3973,
+        "funding_paid": 1111.67,
+        "avg_turnover": 0.072887
+      },
+      "h1a_lambdarank": {
+        "idea_id": "qlib-crypto-lambdarank-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LambdaRank",
+          "train_oof": {
+            "rank_ic": 0.02326,
+            "icir": 0.1488,
+            "nw_t": 1.997,
+            "pos_month_pct": 0.7273,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.0053,
+            "icir": 0.0332,
+            "nw_t": 0.462,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.2471,
+            "ls_sharpe": -1.301,
+            "turnover": 0.3171
+          },
+          "val_neutral": {
+            "rank_ic": 0.00169,
+            "icir": 0.0103,
+            "nw_t": 0.144,
+            "pos_month_pct": 0.5385,
+            "n": 360,
+            "ls_ret": -0.0618,
+            "ls_sharpe": -0.5016,
+            "turnover": 0.3171
+          },
+          "val_tradable": {
+            "rank_ic": 0.0053,
+            "icir": 0.0332,
+            "nw_t": 0.462,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.2479,
+            "ls_sharpe": -1.0364,
+            "turnover": 0.2142
+          }
+        },
+        "nt": {
+          "total_return": -0.360418,
+          "annual_return": 0.0,
+          "sharpe": -2.5778,
+          "calmar": -0.9539,
+          "max_drawdown": -0.382832,
+          "fills": 3838,
+          "funding_paid": 834.47,
+          "avg_turnover": 0.066286
+        },
+        "paired_vs_baseline": {
+          "n_days": 359,
+          "mean_diff_bps": -4.106,
+          "z_week": -0.8691,
+          "ci95_bps": [
+            -13.3654,
+            5.1535
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -1.8825,
+          "p90_sharpe": -0.4879,
+          "placebo_p": 0.9048
+        },
+        "verdict": "fail"
+      },
+      "h1b_blend": {
+        "idea_id": "qlib-crypto-lin-lambdarank-blend-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LinearLambdaRankBlend",
+          "train_oof": {
+            "rank_ic": 0.02871,
+            "icir": 0.1916,
+            "nw_t": 2.616,
+            "pos_month_pct": 0.8182,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.00874,
+            "icir": 0.0581,
+            "nw_t": 0.82,
+            "pos_month_pct": 0.6154,
+            "n": 360,
+            "ls_ret": -0.3061,
+            "ls_sharpe": -1.481,
+            "turnover": 0.33
+          },
+          "val_neutral": {
+            "rank_ic": 0.01204,
+            "icir": 0.0747,
+            "nw_t": 1.064,
+            "pos_month_pct": 0.7692,
+            "n": 360,
+            "ls_ret": -0.0357,
+            "ls_sharpe": -0.3031,
+            "turnover": 0.33
+          },
+          "val_tradable": {
+            "rank_ic": 0.00874,
+            "icir": 0.0581,
+            "nw_t": 0.82,
+            "pos_month_pct": 0.6154,
+            "n": 360,
+            "ls_ret": -0.0486,
+            "ls_sharpe": -0.1746,
+            "turnover": 0.2283
+          }
+        },
+        "nt": {
+          "total_return": -0.432452,
+          "annual_return": 0.0,
+          "sharpe": -3.3998,
+          "calmar": -0.9801,
+          "max_drawdown": -0.446691,
+          "fills": 3842,
+          "funding_paid": 1038.6,
+          "avg_turnover": 0.060504
+        },
+        "paired_vs_baseline": {
+          "n_days": 359,
+          "mean_diff_bps": -7.4531,
+          "z_week": -2.2848,
+          "ci95_bps": [
+            -13.8468,
+            -1.0595
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -1.8825,
+          "p90_sharpe": -0.4879,
+          "placebo_p": 1.0
+        },
+        "verdict": "fail"
+      },
+      "h2_convex_mvo": {
+        "idea_id": "fq-crypto-convex-mvo-v1",
+        "change_type": "B",
+        "diag": {
+          "rebalances": 120,
+          "avg_positions": 12.11,
+          "mean_abs_net_beta": 0.0317
+        },
+        "nt": {
+          "total_return": -0.460295,
+          "annual_return": 0.0,
+          "sharpe": -2.5684,
+          "calmar": -0.9424,
+          "max_drawdown": -0.494316,
+          "fills": 2269,
+          "funding_paid": 934.14,
+          "avg_turnover": 0.042738
+        },
+        "paired_vs_baseline": {
+          "n_days": 359,
+          "mean_diff_bps": -8.4787,
+          "z_week": -1.68,
+          "ci95_bps": [
+            -18.3703,
+            1.4129
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -1.2199,
+          "p90_sharpe": -0.1331,
+          "placebo_p": 0.9048
+        },
+        "verdict": "fail"
+      }
+    },
+    "hk": {
+      "market": "hk",
+      "track": "fq_hk",
+      "horizon": 20,
+      "val_window": [
+        "2025-05-26",
+        "2026-05-06"
+      ],
+      "rebalances": 12,
+      "baseline_version": "qlib-hk-linear-h20-stateless-invvol",
+      "baseline_qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": 0.01586,
+          "icir": 0.1777,
+          "nw_t": 0.886,
+          "pos_month_pct": 0.6,
+          "n": 184
+        },
+        "val_raw": {
+          "rank_ic": 0.00794,
+          "icir": 0.1006,
+          "nw_t": 0.557,
+          "pos_month_pct": 0.4615,
+          "n": 230,
+          "ls_ret": -0.1258,
+          "ls_sharpe": -0.818,
+          "turnover": 0.3292
+        },
+        "val_neutral": {
+          "rank_ic": 0.01431,
+          "icir": 0.172,
+          "nw_t": 0.957,
+          "pos_month_pct": 0.4615,
+          "n": 230,
+          "ls_ret": -0.1554,
+          "ls_sharpe": -1.5037,
+          "turnover": 0.3292
+        },
+        "val_tradable": {
+          "rank_ic": -0.09301,
+          "icir": -0.3121,
+          "nw_t": -2.849,
+          "pos_month_pct": 0.2308,
+          "n": 230,
+          "ls_ret": -0.2133,
+          "ls_sharpe": -1.0897,
+          "turnover": 0.2708
+        }
+      },
+      "baseline_nt": {
+        "total_return": 0.058484,
+        "annual_return": 0.0,
+        "sharpe": 0.3456,
+        "calmar": 0.1732,
+        "max_drawdown": -0.340351,
+        "fills": 0,
+        "avg_turnover": 0.454545
+      },
+      "h1a_lambdarank": {
+        "idea_id": "qlib-hk-lambdarank-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LambdaRank",
+          "train_oof": {
+            "rank_ic": 0.03191,
+            "icir": 0.4609,
+            "nw_t": 2.018,
+            "pos_month_pct": 0.6,
+            "n": 184
+          },
+          "val_raw": {
+            "rank_ic": -0.01225,
+            "icir": -0.1328,
+            "nw_t": -0.619,
+            "pos_month_pct": 0.6154,
+            "n": 230,
+            "ls_ret": -0.033,
+            "ls_sharpe": -0.2505,
+            "turnover": 0.3333
+          },
+          "val_neutral": {
+            "rank_ic": -0.00686,
+            "icir": -0.0857,
+            "nw_t": -0.466,
+            "pos_month_pct": 0.5385,
+            "n": 230,
+            "ls_ret": -0.0184,
+            "ls_sharpe": -0.1729,
+            "turnover": 0.3333
+          },
+          "val_tradable": {
+            "rank_ic": -0.02349,
+            "icir": -0.0663,
+            "nw_t": -0.395,
+            "pos_month_pct": 0.4615,
+            "n": 230,
+            "ls_ret": -0.0073,
+            "ls_sharpe": -0.064,
+            "turnover": 0.2708
+          }
+        },
+        "nt": {
+          "total_return": 0.348687,
+          "annual_return": 0.0,
+          "sharpe": 2.0061,
+          "calmar": 3.8708,
+          "max_drawdown": -0.090915,
+          "fills": 0,
+          "avg_turnover": 0.431818
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 8.8175,
+          "z_week": 0.723,
+          "ci95_bps": [
+            -15.0868,
+            32.7217
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -0.2606,
+          "p90_sharpe": 1.5896,
+          "placebo_p": 0.0952
+        },
+        "verdict": "fail"
+      },
+      "h1b_blend": {
+        "idea_id": "qlib-hk-lin-lambdarank-blend-v1",
+        "change_type": "A",
+        "qlib": {
+          "name": "LinearLambdaRankBlend",
+          "train_oof": {
+            "rank_ic": 0.0313,
+            "icir": 0.3818,
+            "nw_t": 1.674,
+            "pos_month_pct": 0.6,
+            "n": 184
+          },
+          "val_raw": {
+            "rank_ic": -0.00334,
+            "icir": -0.0384,
+            "nw_t": -0.195,
+            "pos_month_pct": 0.6923,
+            "n": 230,
+            "ls_ret": -0.1933,
+            "ls_sharpe": -1.6681,
+            "turnover": 0.3292
+          },
+          "val_neutral": {
+            "rank_ic": 0.00337,
+            "icir": 0.0388,
+            "nw_t": 0.203,
+            "pos_month_pct": 0.6923,
+            "n": 230,
+            "ls_ret": -0.1696,
+            "ls_sharpe": -1.5738,
+            "turnover": 0.3292
+          },
+          "val_tradable": {
+            "rank_ic": -0.11262,
+            "icir": -0.373,
+            "nw_t": -2.991,
+            "pos_month_pct": 0.3077,
+            "n": 230,
+            "ls_ret": 0.0633,
+            "ls_sharpe": 0.4474,
+            "turnover": 0.2708
+          }
+        },
+        "nt": {
+          "total_return": -0.196205,
+          "annual_return": 0.0,
+          "sharpe": -0.7051,
+          "calmar": -0.4936,
+          "max_drawdown": -0.400326,
+          "fills": 0,
+          "avg_turnover": 0.431818
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": -11.0041,
+          "z_week": -1.2403,
+          "ci95_bps": [
+            -28.3933,
+            6.3852
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -0.2606,
+          "p90_sharpe": 1.5896,
+          "placebo_p": 0.7143
+        },
+        "verdict": "fail"
+      },
+      "h2_convex_mvo": {
+        "idea_id": "fq-hk-convex-mvo-v1",
+        "change_type": "B",
+        "diag": {
+          "rebalances": 12,
+          "avg_positions": 5.58,
+          "mean_abs_net_beta": 0.0359
+        },
+        "nt": {
+          "total_return": 0.048888,
+          "annual_return": 0.0,
+          "sharpe": 0.3108,
+          "calmar": 0.1639,
+          "max_drawdown": -0.300735,
+          "fills": 0,
+          "avg_turnover": 0.393043
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": -0.3079,
+          "z_week": -0.0522,
+          "ci95_bps": [
+            -11.873,
+            11.2571
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -0.3851,
+          "p90_sharpe": 1.9067,
+          "placebo_p": 0.3333
+        },
+        "verdict": "fail"
+      }
+    }
+  }
+}

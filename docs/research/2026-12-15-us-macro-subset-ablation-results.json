@@ -1,0 +1,332 @@
+{
+  "generated_at": "2026-12-15T01:04:29.925544+00:00",
+  "prereg_sha256": "7833f94039fe6a32b96bb3664d8267002ca4c4f8f0a416ce99445796d4a2ad2a",
+  "elapsed_sec": 1637.6758205411024,
+  "track": "fq_us",
+  "baseline_version": "qlib-us-linear-h5-onid-mvo",
+  "horizon": 5,
+  "val_window": [
+    "2025-06-12",
+    "2026-06-03"
+  ],
+  "rebalances": 49,
+  "placebo_sharpe_mean": -0.19890499999999997,
+  "baseline": {
+    "feature_count": 176,
+    "qlib": {
+      "name": "LinearModel",
+      "train_oof": {
+        "rank_ic": -0.00172,
+        "icir": -0.0222,
+        "nw_t": -0.193,
+        "pos_month_pct": 0.4545,
+        "n": 203
+      },
+      "val_raw": {
+        "rank_ic": 0.0214,
+        "icir": 0.3089,
+        "nw_t": 3.125,
+        "pos_month_pct": 0.7692,
+        "n": 245,
+        "ls_ret": 0.2949,
+        "ls_sharpe": 1.8397,
+        "turnover": 0.3122
+      },
+      "val_neutral": {
+        "rank_ic": 0.01868,
+        "icir": 0.2639,
+        "nw_t": 2.534,
+        "pos_month_pct": 0.6923,
+        "n": 245,
+        "ls_ret": 0.1793,
+        "ls_sharpe": 1.6227,
+        "turnover": 0.3122
+      },
+      "val_tradable": {
+        "rank_ic": 0.04362,
+        "icir": 0.3062,
+        "nw_t": 2.856,
+        "pos_month_pct": 0.6154,
+        "n": 245,
+        "ls_ret": -0.0975,
+        "ls_sharpe": -0.193,
+        "turnover": 0.2122
+      }
+    },
+    "mvo_nt": {
+      "total_return": 0.396202,
+      "annual_return": 0.0,
+      "sharpe": 1.3774,
+      "calmar": 2.4784,
+      "max_drawdown": -0.161371,
+      "fills": 0,
+      "avg_turnover": 0.101799
+    },
+    "invvol_nt": {
+      "total_return": 0.457573,
+      "annual_return": 0.0,
+      "sharpe": 1.433,
+      "calmar": 3.0421,
+      "max_drawdown": -0.151859,
+      "fills": 0,
+      "avg_turnover": 0.757723
+    }
+  },
+  "trials": {
+    "a1": {
+      "subset": "rates4",
+      "idea_id": "qlib-us-macro-rates-v1",
+      "label": "A1 (rates4: 10Y/2Y Beta + Shock5/20)",
+      "change_type": "A",
+      "feature_count": 180,
+      "qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": -0.0012,
+          "icir": -0.0153,
+          "nw_t": -0.129,
+          "pos_month_pct": 0.4545,
+          "n": 203
+        },
+        "val_raw": {
+          "rank_ic": 0.01716,
+          "icir": 0.227,
+          "nw_t": 2.169,
+          "pos_month_pct": 0.6923,
+          "n": 245,
+          "ls_ret": 0.4491,
+          "ls_sharpe": 1.593,
+          "turnover": 0.3153
+        },
+        "val_neutral": {
+          "rank_ic": 0.01431,
+          "icir": 0.1853,
+          "nw_t": 1.696,
+          "pos_month_pct": 0.6154,
+          "n": 245,
+          "ls_ret": 0.0983,
+          "ls_sharpe": 0.8072,
+          "turnover": 0.3153
+        },
+        "val_tradable": {
+          "rank_ic": 0.03922,
+          "icir": 0.263,
+          "nw_t": 2.436,
+          "pos_month_pct": 0.5385,
+          "n": 245,
+          "ls_ret": 0.3607,
+          "ls_sharpe": 0.5365,
+          "turnover": 0.2122
+        }
+      },
+      "mvo_nt": {
+        "total_return": 0.330203,
+        "annual_return": 0.0,
+        "sharpe": 1.1784,
+        "calmar": 1.7916,
+        "max_drawdown": -0.186007,
+        "fills": 0,
+        "avg_turnover": 0.08944
+      },
+      "invvol_nt": {
+        "total_return": 0.583568,
+        "annual_return": 0.0,
+        "sharpe": 1.6854,
+        "calmar": 3.4282,
+        "max_drawdown": -0.171927,
+        "fills": 0,
+        "avg_turnover": 0.74458
+      },
+      "paired_mvo_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": -1.8791,
+        "z_week": -0.4496,
+        "ci95_bps": [
+          -10.0703,
+          6.3121
+        ]
+      },
+      "paired_invvol_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": 3.422,
+        "z_week": 0.8455,
+        "ci95_bps": [
+          -4.5111,
+          11.355
+        ]
+      },
+      "placebo_p": 0.09523809523809523,
+      "verdict": "fail"
+    },
+    "a2": {
+      "subset": "risk4",
+      "idea_id": "qlib-us-macro-risk-v1",
+      "label": "A2 (risk4: VIX Beta/Shock5 + Credit/DXY Beta)",
+      "change_type": "A",
+      "feature_count": 180,
+      "qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": -0.00605,
+          "icir": -0.0755,
+          "nw_t": -0.645,
+          "pos_month_pct": 0.4545,
+          "n": 203
+        },
+        "val_raw": {
+          "rank_ic": 0.02316,
+          "icir": 0.3374,
+          "nw_t": 3.448,
+          "pos_month_pct": 0.7692,
+          "n": 245,
+          "ls_ret": 0.2477,
+          "ls_sharpe": 1.5427,
+          "turnover": 0.3112
+        },
+        "val_neutral": {
+          "rank_ic": 0.01971,
+          "icir": 0.2791,
+          "nw_t": 2.71,
+          "pos_month_pct": 0.6923,
+          "n": 245,
+          "ls_ret": 0.1449,
+          "ls_sharpe": 1.433,
+          "turnover": 0.3112
+        },
+        "val_tradable": {
+          "rank_ic": 0.04233,
+          "icir": 0.3029,
+          "nw_t": 2.856,
+          "pos_month_pct": 0.6154,
+          "n": 245,
+          "ls_ret": -0.1052,
+          "ls_sharpe": -0.2031,
+          "turnover": 0.2102
+        }
+      },
+      "mvo_nt": {
+        "total_return": 0.520944,
+        "annual_return": 0.0,
+        "sharpe": 1.6906,
+        "calmar": 3.5178,
+        "max_drawdown": -0.149539,
+        "fills": 0,
+        "avg_turnover": 0.117477
+      },
+      "invvol_nt": {
+        "total_return": 0.374707,
+        "annual_return": 0.0,
+        "sharpe": 1.2514,
+        "calmar": 2.4464,
+        "max_drawdown": -0.154596,
+        "fills": 0,
+        "avg_turnover": 0.758952
+      },
+      "paired_mvo_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": 3.4401,
+        "z_week": 1.7019,
+        "ci95_bps": [
+          -0.5218,
+          7.4019
+        ]
+      },
+      "paired_invvol_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": -2.3842,
+        "z_week": -0.9588,
+        "ci95_bps": [
+          -7.2579,
+          2.4895
+        ]
+      },
+      "placebo_p": 0.047619047619047616,
+      "verdict": "screen_pass"
+    },
+    "a3": {
+      "subset": "core6",
+      "idea_id": "qlib-us-macro-core6-v1",
+      "label": "A3 (core6: 10Y/Shock5 + VIX/Credit/DXY/Oil)",
+      "change_type": "A",
+      "feature_count": 182,
+      "qlib": {
+        "name": "LinearModel",
+        "train_oof": {
+          "rank_ic": -0.00684,
+          "icir": -0.0841,
+          "nw_t": -0.719,
+          "pos_month_pct": 0.4545,
+          "n": 203
+        },
+        "val_raw": {
+          "rank_ic": 0.02131,
+          "icir": 0.3089,
+          "nw_t": 3.069,
+          "pos_month_pct": 0.7692,
+          "n": 245,
+          "ls_ret": 0.5597,
+          "ls_sharpe": 1.9992,
+          "turnover": 0.3082
+        },
+        "val_neutral": {
+          "rank_ic": 0.0174,
+          "icir": 0.2464,
+          "nw_t": 2.331,
+          "pos_month_pct": 0.6923,
+          "n": 245,
+          "ls_ret": 0.1606,
+          "ls_sharpe": 1.3896,
+          "turnover": 0.3082
+        },
+        "val_tradable": {
+          "rank_ic": 0.04111,
+          "icir": 0.2925,
+          "nw_t": 2.754,
+          "pos_month_pct": 0.6154,
+          "n": 245,
+          "ls_ret": 0.2222,
+          "ls_sharpe": 0.3239,
+          "turnover": 0.2041
+        }
+      },
+      "mvo_nt": {
+        "total_return": 0.484532,
+        "annual_return": 0.0,
+        "sharpe": 1.5755,
+        "calmar": 3.1592,
+        "max_drawdown": -0.154859,
+        "fills": 0,
+        "avg_turnover": 0.110091
+      },
+      "invvol_nt": {
+        "total_return": 0.382291,
+        "annual_return": 0.0,
+        "sharpe": 1.2498,
+        "calmar": 2.3329,
+        "max_drawdown": -0.165405,
+        "fills": 0,
+        "avg_turnover": 0.759683
+      },
+      "paired_mvo_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": 2.519,
+        "z_week": 0.7833,
+        "ci95_bps": [
+          -3.784,
+          8.8219
+        ]
+      },
+      "paired_invvol_vs_base": {
+        "n_days": 250,
+        "mean_diff_bps": -2.098,
+        "z_week": -0.7008,
+        "ci95_bps": [
+          -7.966,
+          3.7699
+        ]
+      },
+      "placebo_p": 0.047619047619047616,
+      "verdict": "partial"
+    }
+  }
+}

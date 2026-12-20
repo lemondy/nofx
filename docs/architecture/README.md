@@ -2,7 +2,7 @@
 
 **Language:** **English** | [中文](README.zh-CN.md)
 
-> Last updated: 2026-11-19 (based on the [2026-11-18/19 full-stack quantitative review & remediation](QUANT_SYSTEM_REVIEW_2026-11-18.md), baseline `dev`). Kept in sync with the Chinese version.
+> Last updated: 2026-12-19 (core body reflects the 2026-11-19 [full-stack review & remediation](QUANT_SYSTEM_REVIEW_2026-11-18.md); **post-11-19 capabilities and the latest deep audit are tracked in the [System Review & Upgrade Log](../reviews/README.md) and [SYSTEM_REVIEW_2026-12-19.md](../reviews/SYSTEM_REVIEW_2026-12-19.md)**, including `factor_quant` `allow_live` opt-in, US `5×23` scheduling, HK perpetual support, `pyqlib 0.9.7`, `provider/eqnnews/`, `Qora.app` macOS desktop, `scripts/promotion/apply_live.py`, and `scripts/papers_pipeline/`). Kept in sync with the Chinese version.
 
 Technical documentation for developers who want to understand NOFX internals.
 
@@ -360,8 +360,13 @@ Assorted dead code (store/driver.go, provider/coinank apikey, nofxos network cli
 
 | Document | Content | Status |
 |---|---|---|
-| [QUANT_SYSTEM_REVIEW_2026-11-18.md](QUANT_SYSTEM_REVIEW_2026-11-18.md) | 2026-11-18/19 full-stack quant review & remediation report | **Current (latest)** |
+| [../reviews/README.md](../reviews/README.md) | System Review & Upgrade Log (incl. 2026-12-19 deep review & history) | **Current index** |
+| [../reviews/SYSTEM_REVIEW_2026-12-19.md](../reviews/SYSTEM_REVIEW_2026-12-19.md) | 2026-12-19 full-stack deep review & status snapshot | **Current (latest)** |
+| [QUANT_SYSTEM_REVIEW_2026-11-18.md](QUANT_SYSTEM_REVIEW_2026-11-18.md) | 2026-11-18/19 full-stack quant review & remediation report | Historical (fixed) |
 | [QUANT_SYSTEM_REVIEW_2026-11-14.md](QUANT_SYSTEM_REVIEW_2026-11-14.md) | 2026-11-14 full quant review (revised) | Historical baseline |
+| [PAPER_RESEARCH_PIPELINE_DESIGN_2026-11-18.md](PAPER_RESEARCH_PIPELINE_DESIGN_2026-11-18.md) | Paper screening & deep-read pipeline design | Implemented |
+| [US_STOCK_SHORT_PAPER_DESIGN_2026-11-04.md](US_STOCK_SHORT_PAPER_DESIGN_2026-11-04.md) | US stock short paper design | Implemented |
+| [US_STOCK_BSTOCK_DESIGN_2026-10-09.md](US_STOCK_BSTOCK_DESIGN_2026-10-09.md) | US stock bStock design | Implemented (`5×23` extended) |
 | [INCREMENTAL_EVAL_DESIGN_2026-11-03.md](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) | Three-stage incremental evaluation design | S1/S2 active, S3 monitor wired |
 | [FACTOR_QUANT_TRADER_DESIGN_2026-11-01.md](FACTOR_QUANT_TRADER_DESIGN_2026-11-01.md) | factor_quant trader design | Implemented & extended |
 | [FQ_US_MOMENTUM_S2_DESIGN_2026-11-05.md](FQ_US_MOMENTUM_S2_DESIGN_2026-11-05.md) | fq_us momentum S2 design | Running |
@@ -374,7 +379,7 @@ Assorted dead code (store/driver.go, provider/coinank apikey, nofxos network cli
 
 ## Quick Links
 
-- [Latest Quant Review](QUANT_SYSTEM_REVIEW_2026-11-18.md) / [Incremental Eval](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) / [Getting Started](../getting-started/README.md) / [FAQ](../faq/README.md)
+- [System Review & Upgrade Log](../reviews/README.md) / [2026-12-19 Deep Review](../reviews/SYSTEM_REVIEW_2026-12-19.md) / [Incremental Eval](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) / [Getting Started](../getting-started/README.md) / [FAQ](../guides/faq.en.md)
 
 
 ---

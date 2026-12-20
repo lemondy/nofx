@@ -35,7 +35,14 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-DATA = Path('/Users/zhangyun/workspace/nofx/data')
+def _default_data_dir() -> Path:
+    env = os.environ.get('QORA_DATA_DIR') or os.environ.get('NOFX_DATA_DIR')
+    if env:
+        return Path(env)
+    return Path(__file__).resolve().parents[2] / 'data'
+
+
+DATA = _default_data_dir()
 ROOT = Path(os.environ.get('FACTOR_MINING_DIR') or DATA / 'factor_mining')
 # FM_PROXY may list several comma-separated candidates; the first is used until it keeps failing.
 PROXY = os.environ.get('FM_PROXY', 'http://127.0.0.1:7890')

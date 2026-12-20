@@ -58,7 +58,7 @@ _DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 @dataclass(frozen=True)
 class NasMysqlConfig:
-    host: str = '192.168.50.244'
+    host: str = '192.168.1.36'
     port: int = 3307
     user: str = 'nofx'
     password: str = ''
@@ -105,7 +105,7 @@ def load_config(
             return dotenv[env_key]
         return default
 
-    resolved_host = host or pick('NAS_MYSQL_HOST', '192.168.50.244')
+    resolved_host = host or pick('NAS_MYSQL_HOST', '192.168.1.36')
     resolved_port = int(port if port is not None else pick('NAS_MYSQL_PORT', '3307'))
     resolved_user = user or pick('NAS_MYSQL_USER', 'nofx')
     resolved_pass = password if password is not None else pick('NAS_MYSQL_PASSWORD', '')
@@ -629,14 +629,21 @@ def check_connection(config: NasMysqlConfig | None = None) -> dict:
             "SELECT TABLE_NAME, TABLE_ROWS, ROUND((DATA_LENGTH+INDEX_LENGTH)/1048576, 2) "
             "FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME"
         )
-        _, cr_bounds = cli.query("SELECT MIN(open_dt), MAX(open_dt) FROM crypto_klines")
+        _, cr_bounds = cli.query(
+            "SELECT MIN(open_dt), MAX(open_dt) FROM crypto_klines "
+            "WHERE market = 'binance_um' AND symbol = 'BTCUSDT' AND `interval` = '1d'"
+        )
         _, aapl_bounds = cli.query("SELECT MIN(`date`), MAX(`date`) FROM us_daily WHERE symbol = 'AAPL'")
     return {
         'user': info[0][0],
         'database': info[0][1],
         'version': info[0][2],
         'tables': [
-            {'name': r[0], 'approx_rows': int(r[1]), 'size_mb': float(r[2])}
+            {
+                'name': r[0],
+                'approx_rows': int(r[1]) if r[1] is not None else None,
+                'size_mb': float(r[2]) if r[2] is not None else None,
+            }
             for r in tables
         ],
         'crypto_klines_range': cr_bounds[0] if cr_bounds else None,

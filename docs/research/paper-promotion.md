@@ -67,21 +67,21 @@
 
 `scripts/promotion/create_pair.py` 从正式交易员克隆一对独立模拟账户、策略和交易员。默认 **dry-run**：以 SQLite `mode=ro` 打开数据库，只打印六条 INSERT SQL、绑定参数、对象和合并后的 `pairs.json`，不写数据库、配置、备份或目录。源交易所不能是 paper；源策略必须是 JSON 对象；数据库缺少 `exchanges.paper_config` 时会提示「请先用包含 paper 支持的新版后端启动一次完成迁移」，脚本不会代做迁移。
 
-在本工作树根目录执行预览，将 `<source-trader-id>` 换成现有正式交易员 id：
+在仓库根目录执行预览，将 `<source-trader-id>` 换成现有正式交易员 id：
 
 ```sh
-PROMOTION_DIR=/Users/zhangyun/workspace/nofx/.claude/worktrees/youthful-bassi-0f1445/data/promotion \
-/Users/zhangyun/workspace/nofx/.venv/bin/python -m scripts.promotion.create_pair \
-  --db /Users/zhangyun/workspace/nofx/data/data.db \
+PROMOTION_DIR="$PWD/data/promotion" \
+.venv/bin/python -m scripts.promotion.create_pair \
+  --db "$PWD/data/data.db" \
   --source-trader '<source-trader-id>' \
   --feature-path indicators.enable_factor_ensemble --feature-value true \
   --pair-id factor-ensemble-v1 --title '因子 ensemble 验证' \
   --initial-balance 1000 --taker-bps 5 --maker-bps 2 --slippage-bps 3 --leverage 5 \
   --min-days 7 --min-trades 20 \
-  --backup-dir /Users/zhangyun/workspace/nofx/.claude/worktrees/youthful-bassi-0f1445/data/promotion/backups
+  --backup-dir "$PWD/data/promotion/backups"
 ```
 
-核对后，**在同一命令末尾追加 `--apply`** 才会创建。`--db` 优先于 `NOFX_DB`，二者都未指定时使用主仓库 `data/data.db`（通过工作树 `.git/commondir` 定位）；`PROMOTION_DIR` 默认是脚本所在仓库根的 `data/promotion`，与 report.py 一致。`--backup-dir` 默认是 `PROMOTION_DIR/backups`。上例中的数值也是各参数默认值；费用和滑点须为 0–100 bps，模拟账户默认杠杆须为 1–125 的整数，最短验证期不能低于 7 天，最少成交笔数必须为正整数。
+核对后，**在同一命令末尾追加 `--apply`** 才会创建。`--db` 优先于 `NOFX_DB`，二者都未指定时使用主仓库 `data/data.db`（通过工作树 `.git/commondir` 定位）；`PROMOTION_DIR` 默认是脚本所在仓库根的 `data/promotion`，与 `report.py` 一致。`--backup-dir` 默认是 `PROMOTION_DIR/backups`。上例中的数值也是各参数默认值；费用和滑点须为 0–100 bps，模拟账户默认杠杆须为 1–125 的整数，最短验证期不能低于 7 天，最少成交笔数必须为正整数。
 
 候选和对照各有一个新 paper exchange（UUID），绝不共用虚拟账户；交易所名称均为 `Paper Futures (模拟盘)`，账户名为 `<pair-id>-cand` / `<pair-id>-ctrl`。`--leverage` 写入 paper_config 的 `default_leverage`；交易员原有杠杆、策略风控及其余交易设置均从源复制。策略及交易员名称是 `<title>-候选` / `<title>-对照`；交易员 id 沿用后端的「交易所 UUID 前 8 位 + 模型 id + UUID」风格。两侧均不运行、不参与竞赛，run_version 为 0，策略的 is_active/is_default/is_public 为 0。脚本不自动启动交易员。
 
@@ -89,11 +89,21 @@ PROMOTION_DIR=/Users/zhangyun/workspace/nofx/.claude/worktrees/youthful-bassi-0f
 
 apply 先取得写事务并使用 SQLite backup API 生成含已提交 WAL 内容的独立备份，再以单个事务插入 2 个交易所、2 个策略、2 个交易员。备份失败立即中止。`pairs.json` 经同目录临时文件、fsync、原子替换合并写入，保留原有 pair 和额外元数据，拒绝重复 pair-id；插入或配置文件写入失败会回滚全部新行，提交失败会恢复原配置文件。SQLite 与 JSON 文件不能组成跨文件的崩溃原子事务，进程或机器骤停后应对照备份与最终清单核对。
 
-新 pair 的 `live_trader_id` 指向源交易员，`started_at` 为 null，并按约定保留 `note: "首次启动后用 report.py --set-started 回填"`。当前 report.py 没有 `--set-started`，实际应先在界面手动启动两个新交易员，再在首次启动当天执行：
+新 pair 的 `live_trader_id` 指向源交易员，`started_at` 为 null（`create_pair.py` 当前写入的默认 `note` 文案仍为历史占位符，实际操作请勿使用不存在的 `--set-started` 参数）。先在界面手动启动两个新交易员，再在首次启动当天执行：
 
 ```sh
-PROMOTION_DIR=/Users/zhangyun/workspace/nofx/.claude/worktrees/youthful-bassi-0f1445/data/promotion \
-/Users/zhangyun/workspace/nofx/.venv/bin/python -m scripts.promotion.create_pair start factor-ensemble-v1
+PROMOTION_DIR="$PWD/data/promotion" \
+.venv/bin/python -m scripts.promotion.create_pair start factor-ensemble-v1
 ```
 
-`start` 是显式写入 `pairs.json` 的子命令，无需 `--apply`：仅将 started_at 记录为当前 UTC 并更新 note，不访问数据库、不启动交易员；已有时间会拒绝重置，避免缩短统计窗口。回填前不要运行该目录的 report.py（其要求每个 pair 都有有效 started_at）。之后以相同 `PROMOTION_DIR` 和所用数据库的 `NOFX_DB` 运行 report.py，至少验证一周再人工评估。
+`start` 是显式写入 `pairs.json` 的子命令，无需 `--apply`：仅将 `started_at` 记录为当前 UTC 并更新 `note`，不访问数据库、不启动交易员；已有时间会拒绝重置，避免缩短统计窗口。回填前不要运行该目录的 `report.py`（其要求每个 pair 都有有效 `started_at`）。之后以相同 `PROMOTION_DIR` 和所用数据库的 `NOFX_DB` 运行 `report.py`，至少验证一周再人工评估。
+
+## factor_quant 配对、基线与实验账本
+
+除 LLM 交易员使用的 `data/promotion/pairs.json` + `scripts/promotion/report.py` 外，程序化因子量化路径与增量晋升流程使用以下配套模块（更多细节见 `scripts/promotion/README.md`）：
+
+- **`data/promotion/fq_pairs.json`**：`factor_quant` 配对登记文件，与 `pairs.json` 分开维护（如 `fq-us-volscale-pair-v1`、`fq-us-candidate`、`fq-hk-candidate`、`fq-crypto-candidate`、`fq-crypto-ema6-60-vol20`）。
+- **`scripts/promotion/fq_us_s2_report.py`**：只读 `fq_us` S2 报告，支持单策略与 `--control` / `--candidate` 配对模式；读取 `decision_records`（调仓计数与 `as_of=YYYY-MM-DD` 交集）和 `factor_quant_state`（25% 回撤熔断锁存），按预注册门槛（`126` 交易日 / `6` 次共同调仓 / 最多延至 `252` 日）判定。
+- **`scripts/promotion/apply_live.py`**：模拟盘验证通过后的一键上线与回滚 CLI（`approve <pair_id> [--holdback-days 28]` / `rollback <pair_id> [--reason ...]`），支持 `--db`、`--promotion-dir`、`--factor-mining-dir`，仅在满足资格结论（`promote` / `ready` / `pass`）时操作并记录 `strategy_config_versions`。
+- **`scripts/promotion/baseline.py`**：按交易线登记当前/上一基线版本至 `data/evolution/baselines.json`（子命令 `show` / `set --track ... --strategy-id ... --note ...` / `rollback --track ...`，默认 dry-run，追加 `--yes` 才写 JSON，数据库始终只读）。
+- **`scripts/backtest/evolution_ledger.py`**：共享只追加实验账本 `data/evolution/ledger.jsonl`，通过文件锁保护多重检验计数 `K` 的读取与写入，覆盖交易线 `crypto_llm` / `us_llm` / `fq_crypto` / `fq_us` / `fq_hk` / `crypto_carry`。

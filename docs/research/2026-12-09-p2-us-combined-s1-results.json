@@ -1,0 +1,160 @@
+{
+  "generated_at": "2026-12-09T16:35:45.733860+00:00",
+  "prereg": "docs/research/2026-12-09-p2-us-combined-s1-prereg.md",
+  "prereg_sha256": "9e1667f512f0549b0495eb8499b36d690b75a36d07712f75fae775c37246704e",
+  "nt_version": "1.222.0",
+  "elapsed_sec": 602.31,
+  "result": {
+    "track": "fq_us",
+    "idea_id": "fq-us-qlib-onid-mvo-v1",
+    "change_type": "B",
+    "baseline_version": "qlib-us-linear-h5-stateless-invvol-asym0_20",
+    "horizon": 5,
+    "val_window": [
+      "2025-06-06",
+      "2026-05-28"
+    ],
+    "rebalances": 49,
+    "feature_counts": {
+      "baseline": 158,
+      "candidate": 176
+    },
+    "baseline_qlib": {
+      "name": "LinearModel",
+      "train_oof": {
+        "rank_ic": -0.00068,
+        "icir": -0.0089,
+        "nw_t": -0.079,
+        "pos_month_pct": 0.7,
+        "n": 203
+      },
+      "val_raw": {
+        "rank_ic": 0.0219,
+        "icir": 0.3121,
+        "nw_t": 3.121,
+        "pos_month_pct": 0.75,
+        "n": 245,
+        "ls_ret": -0.1596,
+        "ls_sharpe": -0.6095,
+        "turnover": 0.3173
+      },
+      "val_neutral": {
+        "rank_ic": 0.01819,
+        "icir": 0.2504,
+        "nw_t": 2.404,
+        "pos_month_pct": 0.6667,
+        "n": 245,
+        "ls_ret": 0.009,
+        "ls_sharpe": 0.0836,
+        "turnover": 0.3173
+      },
+      "val_tradable": {
+        "rank_ic": 0.03667,
+        "icir": 0.2602,
+        "nw_t": 2.502,
+        "pos_month_pct": 0.6667,
+        "n": 245,
+        "ls_ret": 0.167,
+        "ls_sharpe": 0.373,
+        "turnover": 0.2143
+      }
+    },
+    "candidate_qlib": {
+      "name": "LinearModel",
+      "train_oof": {
+        "rank_ic": -0.00141,
+        "icir": -0.0187,
+        "nw_t": -0.163,
+        "pos_month_pct": 0.4,
+        "n": 203
+      },
+      "val_raw": {
+        "rank_ic": 0.0232,
+        "icir": 0.3365,
+        "nw_t": 3.373,
+        "pos_month_pct": 0.75,
+        "n": 245,
+        "ls_ret": -0.1121,
+        "ls_sharpe": -0.4848,
+        "turnover": 0.3122
+      },
+      "val_neutral": {
+        "rank_ic": 0.02042,
+        "icir": 0.2897,
+        "nw_t": 2.775,
+        "pos_month_pct": 0.75,
+        "n": 245,
+        "ls_ret": 0.0497,
+        "ls_sharpe": 0.5166,
+        "turnover": 0.3122
+      },
+      "val_tradable": {
+        "rank_ic": 0.04516,
+        "icir": 0.3212,
+        "nw_t": 3.023,
+        "pos_month_pct": 0.5833,
+        "n": 245,
+        "ls_ret": 0.2919,
+        "ls_sharpe": 0.7299,
+        "turnover": 0.2143
+      }
+    },
+    "baseline_nt": {
+      "total_return": 0.078965,
+      "annual_return": 0.0,
+      "sharpe": 0.5284,
+      "calmar": 0.6527,
+      "max_drawdown": -0.121978,
+      "fills": 0,
+      "avg_turnover": 0.775643
+    },
+    "diagnostic_onid_invvol_nt": {
+      "total_return": 0.418174,
+      "annual_return": 0.0,
+      "sharpe": 1.1632,
+      "calmar": 2.6627,
+      "max_drawdown": -0.15854,
+      "fills": 0,
+      "avg_turnover": 0.740048
+    },
+    "candidate_onid_mvo_nt": {
+      "total_return": 0.507371,
+      "annual_return": 0.0,
+      "sharpe": 1.6567,
+      "calmar": 3.2832,
+      "max_drawdown": -0.156044,
+      "fills": 0,
+      "avg_turnover": 0.110936
+    },
+    "mvo_diag": {
+      "rebalances": 49,
+      "avg_positions": 13.82,
+      "mean_abs_net_beta": 0.0409
+    },
+    "paired_vs_baseline": {
+      "n_days": 250,
+      "mean_diff_bps": 14.2439,
+      "z_week": 1.7213,
+      "ci95_bps": [
+        -1.9757,
+        30.4635
+      ]
+    },
+    "diagnostic_mvo_vs_onid_invvol": {
+      "n_days": 250,
+      "mean_diff_bps": 1.7591,
+      "z_week": 0.1589,
+      "ci95_bps": [
+        -19.9413,
+        23.4596
+      ]
+    },
+    "placebo": {
+      "draws": 20,
+      "median_sharpe": -0.0632,
+      "p90_sharpe": 0.9564,
+      "placebo_p": 0.0476
+    },
+    "verdict": "screen_pass"
+  }
+}

@@ -315,6 +315,106 @@ def _series_to_panel(pred: pd.Series, index: pd.DatetimeIndex, columns: pd.Index
     return unstacked.reindex(index=index, columns=columns)
 
 
+def _quantize_rank_relevance(df_seg: pd.DataFrame, bins: int = 10) -> tuple[np.ndarray, np.ndarray, list[int], pd.MultiIndex]:
+    """Prepare contiguous date-grouped features and 0..(bins-1) decile labels for LGBMRanker."""
+    feats = df_seg['feature']
+    labels = df_seg['label'].iloc[:, 0].astype(np.float64)
+    valid = np.isfinite(labels.to_numpy(dtype=np.float64))
+    feats = feats.loc[valid]
+    labels = labels.loc[valid]
+
+    dt_vals = feats.index.get_level_values('datetime')
+    inst_vals = feats.index.get_level_values('instrument')
+    order = np.lexsort((inst_vals.astype(str), dt_vals.to_numpy()))
+    feats = feats.iloc[order]
+    labels = labels.iloc[order]
+
+    dt_sorted = feats.index.get_level_values('datetime')
+    groups: list[int] = []
+    rel_parts: list[np.ndarray] = []
+    keep_idx: list[int] = []
+    start = 0
+    dt_arr = dt_sorted.to_numpy()
+    n_rows = len(dt_arr)
+    while start < n_rows:
+        end = start + 1
+        while end < n_rows and dt_arr[end] == dt_arr[start]:
+            end += 1
+        cnt = end - start
+        if cnt >= 5:
+            y_slice = labels.iloc[start:end].to_numpy(dtype=np.float64)
+            pct = pd.Series(y_slice).rank(method='average', pct=True).to_numpy(dtype=np.float64)
+            rel = np.clip(np.floor(pct * bins - 1e-9), 0, bins - 1).astype(np.int32)
+            groups.append(int(cnt))
+            rel_parts.append(rel)
+            keep_idx.extend(range(start, end))
+        start = end
+
+    if not groups:
+        raise ValueError('Insufficient date groups for LGBMRanker')
+    sub_feats = feats.iloc[keep_idx]
+    return sub_feats.to_numpy(dtype=np.float32), np.concatenate(rel_parts), groups, sub_feats.index
+
+
+def _fit_lambdarank_panels(
+    ds_inner: Any,
+    in_va_dates: pd.DatetimeIndex,
+    dates: pd.DatetimeIndex,
+    sym_idx: pd.Index,
+    seed: int,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fit bagged LightGBM LambdaRank strictly inside ds_inner and return (oof_panel, full_panel)."""
+    import lightgbm as lgb
+    from qlib.data.dataset.handler import DataHandlerLP
+
+    df_tr = ds_inner.prepare('train', col_set=['feature', 'label'], data_key=DataHandlerLP.DK_L)
+    df_va = ds_inner.prepare('valid', col_set=['feature', 'label'], data_key=DataHandlerLP.DK_L)
+    df_te = ds_inner.prepare('test', col_set='feature', data_key=DataHandlerLP.DK_I)
+
+    x_tr, y_tr, g_tr, _ = _quantize_rank_relevance(df_tr, bins=10)
+    x_va, y_va, g_va, idx_va = _quantize_rank_relevance(df_va, bins=10)
+    x_te = df_te.to_numpy(dtype=np.float32)
+
+    oof_preds: list[pd.DataFrame] = []
+    all_preds: list[pd.DataFrame] = []
+    for s_i in (seed, seed + 17):
+        ranker = lgb.LGBMRanker(
+            objective='lambdarank',
+            label_gain=list(range(10)),
+            ndcg_eval_at=[5, 10],
+            n_estimators=320,
+            learning_rate=0.03,
+            num_leaves=15,
+            max_depth=4,
+            colsample_bytree=0.65,
+            subsample=0.80,
+            subsample_freq=1,
+            reg_alpha=2.0,
+            reg_lambda=25.0,
+            min_child_samples=35,
+            random_state=int(s_i),
+            n_jobs=4,
+            verbose=-1,
+        )
+        ranker.fit(
+            x_tr,
+            y_tr,
+            group=g_tr,
+            eval_set=[(x_va, y_va)],
+            eval_group=[g_va],
+            eval_at=[5, 10],
+            callbacks=[lgb.early_stopping(40, verbose=False)],
+        )
+        p_va = pd.Series(ranker.predict(x_va), index=idx_va)
+        p_te = pd.Series(ranker.predict(x_te), index=df_te.index)
+        oof_preds.append(_cs_zscore_df(_series_to_panel(p_va, in_va_dates, sym_idx)))
+        all_preds.append(_cs_zscore_df(_series_to_panel(p_te, dates, sym_idx)))
+
+    oof_panel = _cs_zscore_df(sum(oof_preds) / len(oof_preds))
+    full_panel = _cs_zscore_df(sum(all_preds) / len(all_preds))
+    return oof_panel, full_panel
+
+
 def run_qlib_job(arrays: dict[str, np.ndarray], meta: dict[str, Any]) -> dict[str, Any]:
     """Execute the full Qlib Multi-Factor + Neutralization pipeline on panel arrays."""
     import qlib
@@ -423,6 +523,7 @@ def run_qlib_job(arrays: dict[str, np.ndarray], meta: dict[str, Any]) -> dict[st
                     RobustZScoreNorm(fit_start_time=tr_start, fit_end_time=tr_end, fields_group='feature', clip_outlier=True),
                     Fillna(fields_group='feature', fill_value=0.0),
                     CSZScoreNorm(fields_group='feature', method='zscore'),
+                    Fillna(fields_group='feature', fill_value=0.0),
                 ],
                 learn_processors=[
                     DropnaLabel(fields_group='label'),
@@ -489,83 +590,99 @@ def run_qlib_job(arrays: dict[str, np.ndarray], meta: dict[str, Any]) -> dict[st
             lm_oof_panel = _series_to_panel(lm_oof_pred, in_va_dates, sym_idx)
 
             # --- Model 2: Qlib LGBModel (inner-valid early stopping -> bagging, zero val leakage) ---
-            lgb_oof_list = []
-            lgb_all_list = []
+            linear_only = bool(meta.get('linear_only', False))
             gains = np.zeros(len(feature_names), dtype=np.float64)
-            lgb_seeds = (seed, seed + 17)
-            for s_i in lgb_seeds:
-                lgbm = LGBModel(
+            if linear_only:
+                model_panels = [('LinearModel', lm_oof_panel, lm_full_panel)]
+                score_model = 'LinearModel'
+                selected_panel = lm_full_panel
+            else:
+                lgb_oof_list = []
+                lgb_all_list = []
+                lgb_seeds = (seed, seed + 17)
+                for s_i in lgb_seeds:
+                    lgbm = LGBModel(
+                        loss='mse',
+                        num_boost_round=320,
+                        early_stopping_rounds=40,
+                        learning_rate=0.03,
+                        num_leaves=15,
+                        max_depth=4,
+                        feature_fraction=0.65,
+                        bagging_fraction=0.80,
+                        bagging_freq=1,
+                        lambda_l1=2.0,
+                        lambda_l2=25.0,
+                        min_data_in_leaf=35,
+                        seed=s_i,
+                        n_jobs=4,
+                        verbose=-1,
+                    )
+                    lgbm.fit(ds_inner, verbose_eval=0)
+                    lgb_oof_list.append(_series_to_panel(lgbm.predict(ds_inner, segment='valid'), in_va_dates, sym_idx))
+                    lgb_all_list.append(_series_to_panel(lgbm.predict(ds_inner, segment='test'), dates, sym_idx))
+                    gains += lgbm.model.feature_importance(importance_type='gain')
+                gains /= len(lgb_seeds)
+                lgb_oof_panel = sum(lgb_oof_list) / len(lgb_oof_list)
+                lgb_full_panel = sum(lgb_all_list) / len(lgb_all_list)
+
+                # --- Model 3: Qlib DEnsembleModel (DoubleEnsemble: hard-sample + feature selection) ---
+                dem = DEnsembleModel(
+                    base_model='gbm',
                     loss='mse',
-                    num_boost_round=320,
-                    early_stopping_rounds=40,
+                    num_models=3,
+                    enable_sr=True,
+                    enable_fs=True,
+                    bins_sr=8,
+                    bins_fs=5,
+                    decay=0.5,
+                    epochs=60,
+                    early_stopping_rounds=25,
                     learning_rate=0.03,
-                    num_leaves=15,
+                    num_leaves=12,
                     max_depth=4,
-                    feature_fraction=0.65,
-                    bagging_fraction=0.80,
-                    bagging_freq=1,
-                    lambda_l1=2.0,
-                    lambda_l2=25.0,
-                    min_data_in_leaf=35,
-                    seed=s_i,
+                    colsample_bytree=0.70,
+                    subsample=0.80,
+                    reg_alpha=2.0,
+                    reg_lambda=25.0,
+                    min_child_samples=35,
+                    seed=seed,
                     n_jobs=4,
                     verbose=-1,
                 )
-                lgbm.fit(ds_inner, verbose_eval=0)
-                lgb_oof_list.append(_series_to_panel(lgbm.predict(ds_inner, segment='valid'), in_va_dates, sym_idx))
-                lgb_all_list.append(_series_to_panel(lgbm.predict(ds_inner, segment='test'), dates, sym_idx))
-                gains += lgbm.model.feature_importance(importance_type='gain')
-            gains /= len(lgb_seeds)
-            lgb_oof_panel = sum(lgb_oof_list) / len(lgb_oof_list)
-            lgb_full_panel = sum(lgb_all_list) / len(lgb_all_list)
+                dem.fit(ds_inner)
+                de_oof_panel = _series_to_panel(dem.predict(ds_inner, segment='valid'), in_va_dates, sym_idx)
+                de_full_panel = _series_to_panel(dem.predict(ds_inner, segment='test'), dates, sym_idx)
 
-            # --- Model 3: Qlib DEnsembleModel (DoubleEnsemble: hard-sample + feature selection) ---
-            dem = DEnsembleModel(
-                base_model='gbm',
-                loss='mse',
-                num_models=3,
-                enable_sr=True,
-                enable_fs=True,
-                bins_sr=8,
-                bins_fs=5,
-                decay=0.5,
-                epochs=60,
-                early_stopping_rounds=25,
-                learning_rate=0.03,
-                num_leaves=12,
-                max_depth=4,
-                colsample_bytree=0.70,
-                subsample=0.80,
-                reg_alpha=2.0,
-                reg_lambda=25.0,
-                min_child_samples=35,
-                seed=seed,
-                n_jobs=4,
-                verbose=-1,
-            )
-            dem.fit(ds_inner)
-            de_oof_panel = _series_to_panel(dem.predict(ds_inner, segment='valid'), in_va_dates, sym_idx)
-            de_full_panel = _series_to_panel(dem.predict(ds_inner, segment='test'), dates, sym_idx)
+                # --- Equal cross-sectional z-score ensemble ---
+                ens_oof_panel = (
+                    _cs_zscore_df(lm_oof_panel) + _cs_zscore_df(lgb_oof_panel) + _cs_zscore_df(de_oof_panel)
+                ) / 3.0
+                ens_full_panel = (
+                    _cs_zscore_df(lm_full_panel) + _cs_zscore_df(lgb_full_panel) + _cs_zscore_df(de_full_panel)
+                ) / 3.0
 
-            # --- Equal cross-sectional z-score ensemble ---
-            ens_oof_panel = (
-                _cs_zscore_df(lm_oof_panel) + _cs_zscore_df(lgb_oof_panel) + _cs_zscore_df(de_oof_panel)
-            ) / 3.0
-            ens_full_panel = (
-                _cs_zscore_df(lm_full_panel) + _cs_zscore_df(lgb_full_panel) + _cs_zscore_df(de_full_panel)
-            ) / 3.0
-
-            model_panels = [
-                ('LinearModel', lm_oof_panel, lm_full_panel),
-                ('LGBModel', lgb_oof_panel, lgb_full_panel),
-                ('DEnsembleModel', de_oof_panel, de_full_panel),
-                ('ensemble', ens_oof_panel, ens_full_panel),
-            ]
-            model_panel_map = {name: pnl for name, _, pnl in model_panels}
-            score_model = str(meta.get('score_model') or 'ensemble')
-            if score_model not in model_panel_map:
-                score_model = 'ensemble'
-            selected_panel = model_panel_map[score_model]
+                model_panels = [
+                    ('LinearModel', lm_oof_panel, lm_full_panel),
+                    ('LGBModel', lgb_oof_panel, lgb_full_panel),
+                    ('DEnsembleModel', de_oof_panel, de_full_panel),
+                    ('ensemble', ens_oof_panel, ens_full_panel),
+                ]
+                if bool(meta.get('include_lambdarank', False)):
+                    rank_oof_panel, rank_full_panel = _fit_lambdarank_panels(
+                        ds_inner, in_va_dates, dates, sym_idx, seed,
+                    )
+                    blend_oof_panel = 0.5 * _cs_zscore_df(lm_oof_panel) + 0.5 * _cs_zscore_df(rank_oof_panel)
+                    blend_full_panel = 0.5 * _cs_zscore_df(lm_full_panel) + 0.5 * _cs_zscore_df(rank_full_panel)
+                    model_panels.extend([
+                        ('LambdaRank', rank_oof_panel, rank_full_panel),
+                        ('LinearLambdaRankBlend', blend_oof_panel, blend_full_panel),
+                    ])
+                model_panel_map = {name: pnl for name, _, pnl in model_panels}
+                score_model = str(meta.get('score_model') or 'ensemble')
+                if score_model not in model_panel_map:
+                    score_model = 'ensemble'
+                selected_panel = model_panel_map[score_model]
 
             models_summary = []
             for m_name, oof_p, full_p in model_panels:
@@ -646,7 +763,20 @@ def run_qlib_job(arrays: dict[str, np.ndarray], meta: dict[str, Any]) -> dict[st
                 'market': str(meta['market']),
                 'horizon': horizon,
                 'score_model': score_model,
+                'linear_only': linear_only,
                 'include_fundamentals': bool(meta.get('include_fundamentals', False)),
+                'include_overnight_intraday': bool(meta.get('include_overnight_intraday', False)),
+                'include_adr_leadlag': bool(meta.get('include_adr_leadlag', False)),
+                'include_carry_plus': bool(meta.get('include_carry_plus', False)),
+                'include_microstructure': bool(meta.get('include_microstructure', False)),
+                'microstructure_subset': meta.get('microstructure_subset') if bool(meta.get('include_microstructure', False)) else None,
+                'include_ap_events': bool(meta.get('include_ap_events', False)),
+                'ap_events_subset': meta.get('ap_events_subset') if bool(meta.get('include_ap_events', False)) else None,
+                'include_ap_crypto': bool(meta.get('include_ap_crypto', False)),
+                'ap_crypto_subset': meta.get('ap_crypto_subset') if bool(meta.get('include_ap_crypto', False)) else None,
+                'include_macro': bool(meta.get('include_macro', False)),
+                'macro_subset': meta.get('macro_subset') if bool(meta.get('include_macro', False)) else None,
+                'include_lambdarank': bool(meta.get('include_lambdarank', False)),
                 'generated_at': dt.datetime.now(dt.timezone.utc).isoformat(),
                 'qlib_version': getattr(qlib, '__version__', '0.9.7'),
                 'engine': 'qlib_DataHandlerLP_LinearModel_LGBModel_DEnsembleModel',

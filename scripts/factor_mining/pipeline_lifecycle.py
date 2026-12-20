@@ -338,6 +338,133 @@ def _capped_equal(symbols: list[str], gross: float, cap: float) -> dict[str, flo
     return {sym: per for sym in symbols}
 
 
+def _caps_for_mvo_us(
+    root: Path,
+    parsed_scores: dict[str, tuple[float, float | None]],
+    ordered: list[str],
+    as_of: str | None,
+    perp_map: dict[str, str | None] | None,
+    eff_max_name_weight: float,
+) -> tuple[dict[str, float], dict[str, str], dict[str, Any]] | None:
+    """Solve opt-in US Convex MVO weights when local us/daily history is present."""
+    from scripts.factor_mining import convex_mvo
+
+    excluded: dict[str, str] = {}
+    elig_raw: list[str] = []
+    score_by_raw: dict[str, float] = {}
+    can_short_map: dict[str, bool] = {}
+
+    for sym in ordered:
+        raw_sym = sym[:-5] if sym.endswith("BUSDT") else sym
+        sc_val = parsed_scores[sym][0]
+        if perp_map is not None:
+            if raw_sym not in perp_map:
+                excluded[f"{raw_sym}BUSDT"] = "not_listed"
+                continue
+            perp = perp_map.get(raw_sym)
+            has_perp = isinstance(perp, str) and bool(perp.strip())
+            if not has_perp and sc_val < 0:
+                excluded[f"{raw_sym}BUSDT"] = "no_perp"
+        else:
+            has_perp = True
+        if raw_sym not in score_by_raw:
+            elig_raw.append(raw_sym)
+            score_by_raw[raw_sym] = sc_val
+            can_short_map[raw_sym] = has_perp
+
+    if len(elig_raw) < 6:
+        return None
+
+    series_map: dict[str, pd.Series] = {}
+    for raw_sym in elig_raw:
+        closes_by_date = _load_daily_closes(root, "us", raw_sym, as_of)
+        if len(closes_by_date) >= 60:
+            series_map[raw_sym] = pd.Series(closes_by_date, dtype=float).sort_index()
+    if len(series_map) < 6:
+        return None
+
+    spy_closes = _load_daily_closes(root, "us", "SPY", as_of)
+    spy_sr = pd.Series(spy_closes, dtype=float).sort_index() if len(spy_closes) >= 60 else None
+    close_df = pd.DataFrame(series_map).sort_index()
+    vol30_df, beta60_df, bm_vol_sr = convex_mvo.compute_causal_style_inputs(
+        close_df, spy_sr, vol_window=30, beta_window=60, min_beta_periods=30,
+    )
+    # Pick latest date with broad cross-sectional volatility coverage (>= half of series)
+    cov_counts = vol30_df.notna().sum(axis=1)
+    min_cov = max(6, len(series_map) // 2)
+    broad_dates = cov_counts.index[cov_counts >= min_cov]
+    if not len(broad_dates):
+        return None
+    last_d = broad_dates[-1]
+
+    valid_syms = [
+        s for s in elig_raw
+        if s in vol30_df.columns
+        and s in score_by_raw
+        and np.isfinite(vol30_df.at[last_d, s])
+        and float(vol30_df.at[last_d, s]) > 0
+    ]
+    if len(valid_syms) < 6:
+        return None
+
+    state_path = root / "us" / "mvo_state.json"
+    state = read_json_safe(state_path)
+    prev_w: dict[str, float] = {}
+    if isinstance(state, dict):
+        if state.get("current_as_of") == as_of and isinstance(state.get("prev_weights"), dict):
+            prev_w = {str(k): float(v) for k, v in state["prev_weights"].items() if _finite(v) is not None}
+        elif isinstance(state.get("current_weights"), dict):
+            prev_w = {str(k): float(v) for k, v in state["current_weights"].items() if _finite(v) is not None}
+    if not prev_w:
+        prev_cand = read_json_safe(root / "us" / "quant_targets_candidate.json")
+        if isinstance(prev_cand, dict) and prev_cand.get("as_of") != as_of and isinstance(prev_cand.get("weights"), dict):
+            for k, v in prev_cand["weights"].items():
+                fv = _finite(v)
+                if fv is not None:
+                    base_k = str(k)[:-5] if str(k).endswith("BUSDT") else str(k)
+                    prev_w[base_k] = fv
+
+    scores_arr = np.asarray([score_by_raw[s] for s in valid_syms], dtype=float)
+    vols_arr = np.asarray([float(vol30_df.at[last_d, s]) for s in valid_syms], dtype=float)
+    betas_arr = np.asarray(
+        [float(beta60_df.at[last_d, s]) if np.isfinite(beta60_df.at[last_d, s]) else 1.0 for s in valid_syms],
+        dtype=float,
+    )
+    can_short_arr = np.asarray([can_short_map.get(s, True) for s in valid_syms], dtype=bool)
+    bm_v = float(bm_vol_sr.loc[last_d]) if (last_d in bm_vol_sr.index and np.isfinite(bm_vol_sr.loc[last_d])) else float("nan")
+    leg_n = max(1, min(MAX_TOPK_PER_LEG, int(math.floor(len(valid_syms) * DEFAULT_QUANTILE)) or 1))
+    cap_w = DEFAULT_MAX_NAME_WEIGHT
+    if leg_n > 0 and leg_n * DEFAULT_MAX_NAME_WEIGHT < DEFAULT_LONG_GROSS:
+        cap_w = min(0.25, round(DEFAULT_LONG_GROSS / leg_n, 6))
+
+    mvo_raw = convex_mvo.solve_convex_ls_weights(
+        valid_syms,
+        scores_arr,
+        vols_arr,
+        betas_arr,
+        bm_v,
+        prev_weights=prev_w,
+        can_short=can_short_arr,
+        long_gross=DEFAULT_LONG_GROSS,
+        short_gross=DEFAULT_SHORT_GROSS,
+        max_name_weight=cap_w,
+        lambda_risk=convex_mvo.DEFAULT_LAMBDA_RISK,
+        gamma_turn=convex_mvo.DEFAULT_GAMMA_TURN,
+        beta_limit=convex_mvo.DEFAULT_BETA_LIMIT,
+        min_weight_prune=convex_mvo.DEFAULT_MIN_WEIGHT_PRUNE,
+    )
+    if not mvo_raw:
+        return None
+    next_state = {
+        "as_of": as_of,
+        "prev_weights": prev_w,
+        "current_as_of": as_of,
+        "current_weights": mvo_raw,
+    }
+    formatted = {f"{s}BUSDT": float(w) for s, w in mvo_raw.items()}
+    return formatted, excluded, next_state
+
+
 def build_candidate_targets(
     market: str,
     root: Path,
@@ -347,6 +474,8 @@ def build_candidate_targets(
     *,
     perp_map: dict[str, str | None] | None = None,
     now: dt.datetime | None = None,
+    include_mvo_state: bool = False,
+    use_convex_mvo: bool | None = None,
 ) -> dict[str, Any]:
     """Build quant_targets_candidate.json in exact quant_targets.json v1 schema."""
     generated = _utc_now(now)
@@ -453,6 +582,33 @@ def build_candidate_targets(
     rule["max_name_weight"] = eff_max_name_weight
     shorts = ordered[:leg_n]
     longs = list(reversed(ordered[-leg_n:]))
+
+    # Keep US Convex MVO opt-in (default OFF) until validated beyond a single window.
+    eff_use_mvo = (
+        os.environ.get("FM_US_CONVEX_MVO", "").strip() == "1"
+        if use_convex_mvo is None
+        else bool(use_convex_mvo)
+    )
+    mvo_outcome = (
+        _caps_for_mvo_us(root, parsed_scores, ordered, as_of, perp_map, eff_max_name_weight)
+        if market == "us" and eff_use_mvo
+        else None
+    )
+    if mvo_outcome is not None:
+        from scripts.factor_mining import convex_mvo
+
+        mvo_weights, mvo_excluded, mvo_next_state = mvo_outcome
+        result["excluded"].update(mvo_excluded)
+        rule["name"] = "qlib_ls_convex_mvo_v1_us"
+        rule["lambda_risk"] = convex_mvo.DEFAULT_LAMBDA_RISK
+        rule["gamma_turn"] = convex_mvo.DEFAULT_GAMMA_TURN
+        rule["beta_limit"] = convex_mvo.DEFAULT_BETA_LIMIT
+        result["weights"] = mvo_weights
+        result["status"] = "ok"
+        result["reason"] = None
+        if include_mvo_state:
+            result["_mvo_state"] = mvo_next_state
+        return result
 
     if market == "us" and perp_map is not None:
         filtered_shorts = []
@@ -725,8 +881,41 @@ def _append_s1_ledger(
         return False
 
 
-def _collect_ready_pairs(promotion_dir: Path, fq_report: dict) -> list[dict[str, Any]]:
+def _extract_dsr_overfit_warning(dsr_audit: Any, market: str, horizon: int | None) -> bool | None:
+    """Return True/False if dsr_audit.json reports a DSR gate status for market/horizon, else None."""
+    if not isinstance(dsr_audit, dict):
+        return None
+    statuses: list[str] = []
+    zoo = dsr_audit.get(f"{market}_zoo")
+    if isinstance(zoo, dict) and isinstance(zoo.get("horizons"), dict) and horizon is not None:
+        h_doc = zoo["horizons"].get(str(horizon))
+        if isinstance(h_doc, dict) and isinstance(h_doc.get("ensemble"), dict):
+            gs = h_doc["ensemble"].get("gate_status")
+            if isinstance(gs, str) and gs:
+                statuses.append(gs)
+    if market == "crypto" and horizon == 3:
+        nt_replay = dsr_audit.get("nt_live_crypto_replay")
+        if isinstance(nt_replay, dict):
+            h3_doc = nt_replay.get("h=3")
+            if isinstance(h3_doc, dict) and isinstance(h3_doc.get("h_period_dsr_effective_N"), dict):
+                gs = h3_doc["h_period_dsr_effective_N"].get("gate_status")
+                if isinstance(gs, str) and gs:
+                    statuses.append(gs)
+    if not statuses:
+        return None
+    return any(s == "OVERFIT_WARNING" for s in statuses)
+
+
+def _collect_ready_pairs(
+    promotion_dir: Path,
+    fq_report: dict,
+    *,
+    blocked_pair_ids: set[str] | None = None,
+    blocked_markets: set[str] | None = None,
+) -> list[dict[str, Any]]:
     ready: list[dict[str, Any]] = []
+    blocked_ids = blocked_pair_ids or set()
+    blocked_mkts = blocked_markets or set()
     llm_report = read_json_safe(promotion_dir / "report.json")
     sources = (
         ("report", (llm_report or {}).get("pairs") if isinstance(llm_report, dict) else []),
@@ -739,6 +928,13 @@ def _collect_ready_pairs(promotion_dir: Path, fq_report: dict) -> list[dict[str,
             if not isinstance(item, dict):
                 continue
             verdict = item.get("verdict")
+            pair_id = item.get("id")
+            pair_market = item.get("market")
+            if source_name == "fq_report" and (
+                (isinstance(pair_id, str) and pair_id in blocked_ids)
+                or (isinstance(pair_market, str) and pair_market in blocked_mkts)
+            ):
+                continue
             if (
                 verdict in APPROVAL_VERDICTS
                 and not item.get("promoted_at")
@@ -746,7 +942,7 @@ def _collect_ready_pairs(promotion_dir: Path, fq_report: dict) -> list[dict[str,
                 and not item.get("rolled_back_at")
             ):
                 ready.append({
-                    "id": item.get("id"),
+                    "id": pair_id,
                     "title": item.get("title"),
                     "source": source_name,
                     "verdict": verdict,
@@ -764,6 +960,8 @@ def run_lifecycle(
     hk_universe_path: Path | None = None,
     ledger_path: Path | None = None,
     now: dt.datetime | None = None,
+    use_convex_mvo: bool | None = None,
+    record_s1_ledger: bool | None = None,
 ) -> dict[str, Any]:
     """Run one idempotent closed-loop lifecycle pass across crypto/us/hk."""
     now_dt = _utc_now(now)
@@ -772,16 +970,31 @@ def run_lifecycle(
     promotion_dir = Path(promotion_dir)
     db_path = Path(db_path)
 
+    # Nightly rolling qlib-{market}-{as_of} refits are NOT new pre-registered hypotheses;
+    # keep S1 ledger recording opt-in (default OFF) so they never inflate Bonferroni K.
+    eff_record_s1_ledger = (
+        os.environ.get("FM_RECORD_S1_LEDGER", "").strip() == "1"
+        if record_s1_ledger is None
+        else bool(record_s1_ledger)
+    )
+
     prev_status = read_json_safe(root / "lifecycle_status.json")
     prev_markets = prev_status.get("markets") if isinstance(prev_status, dict) else {}
     if not isinstance(prev_markets, dict):
         prev_markets = {}
+
+    breaker_audit = read_json_safe(root / "quant_breaker_audit.json")
+    breaker_markets = breaker_audit.get("markets") if isinstance(breaker_audit, dict) else {}
+    if not isinstance(breaker_markets, dict):
+        breaker_markets = {}
+    dsr_audit = read_json_safe(root / "dsr_audit.json")
 
     us_perp_map = quant_targets._load_perp_map(perp_map_path) if perp_map_path is not None else quant_targets._load_perp_map(quant_targets.DEFAULT_PERP_MAP)
     hk_perp_map = _load_hk_perp_map(hk_universe_path)
 
     market_statuses: dict[str, dict[str, Any]] = {}
     passed_markets: dict[str, dict[str, Any]] = {}
+    breaker_killed_markets: set[str] = set()
 
     for market in MARKETS:
         mdir = root / market
@@ -789,6 +1002,20 @@ def run_lifecycle(
         qlib_scores = read_json_safe(mdir / "qlib_scores.json")
         live_scores = read_json_safe(mdir / "live_scores.json")
         prev_mkt = prev_markets.get(market) if isinstance(prev_markets.get(market), dict) else {}
+
+        breaker_entry = breaker_markets.get(market) if isinstance(breaker_markets.get(market), dict) else {}
+        breaker_verdict = breaker_entry.get("verdict") if breaker_entry else None
+        breaker_killed = breaker_verdict == "BREAKER_KILLED"
+        breaker_killed_by = [str(x) for x in (breaker_entry.get("killed_by") or [])] if breaker_entry else []
+        if breaker_killed:
+            breaker_killed_markets.add(market)
+
+        horizon = int(
+            (qlib_scores or {}).get("horizon")
+            or (qlib_summary or {}).get("horizon")
+            or DEFAULT_HORIZONS[market]
+        )
+        dsr_overfit_warning = _extract_dsr_overfit_warning(dsr_audit, market, horizon)
 
         metrics, source_kind = extract_s1_metrics(qlib_summary, live_scores)
         topk = (qlib_summary or {}).get("topk_dropout") if isinstance(qlib_summary, dict) else {}
@@ -812,7 +1039,12 @@ def run_lifecycle(
         if not isinstance(deployed_baseline, dict) and prev_mkt.get("stage") == "live_approved":
             deployed_baseline = prev_mkt.get("metrics")
 
-        if passed:
+        if breaker_killed:
+            passed = False
+            stage = "breaker_killed"
+            detail = ", ".join(breaker_killed_by) if breaker_killed_by else "BREAKER_KILLED"
+            reason = f"breaker_killed ({detail})"
+        elif passed:
             mkt_perp_map: dict[str, str | None] | None = None
             if market == "us":
                 mkt_perp_map = us_perp_map
@@ -826,9 +1058,14 @@ def run_lifecycle(
                 live_scores,
                 perp_map=mkt_perp_map,
                 now=now_dt,
+                include_mvo_state=True,
+                use_convex_mvo=use_convex_mvo,
             )
+            mvo_state_to_save = target_doc.pop("_mvo_state", None)
             if target_doc.get("status") == "ok" and target_doc.get("weights"):
                 atomic_write_json(cand_path, target_doc)
+                if isinstance(mvo_state_to_save, dict):
+                    atomic_write_json(mdir / "mvo_state.json", mvo_state_to_save)
                 existing_cand = str(cand_path)
                 run_id = target_doc["run_id"]
                 stage = "paper_candidate"
@@ -838,7 +1075,7 @@ def run_lifecycle(
                     "metrics": metrics,
                     "candidate_targets_path": existing_cand,
                 }
-                if ledger_path is not None:
+                if ledger_path is not None and eff_record_s1_ledger:
                     baseline_ver = str(
                         (deployed_baseline or {}).get("run_id")
                         or prev_mkt.get("run_id")
@@ -881,6 +1118,9 @@ def run_lifecycle(
             "market": market,
             "stage": stage,
             "s1_passed": passed,
+            "breaker_killed": breaker_killed,
+            "breaker_verdict": breaker_verdict,
+            "dsr_overfit_warning": dsr_overfit_warning,
             "reason": reason,
             "as_of": as_of,
             "run_id": run_id,
@@ -888,17 +1128,24 @@ def run_lifecycle(
             "metrics": metrics,
             "updated_at": now_iso,
         }
+        if breaker_killed_by:
+            status_entry["breaker_killed_by"] = breaker_killed_by
         if isinstance(deployed_baseline, dict):
             status_entry["deployed_baseline"] = deployed_baseline
         market_statuses[market] = status_entry
 
     with _pairs_lock(promotion_dir):
         fq_pairs_doc = _update_fq_pairs_tracking_locked(promotion_dir, root, db_path, passed_markets, now_dt)
+        blocked_pair_ids: set[str] = set()
         for pair in fq_pairs_doc.get("pairs", []):
             if not isinstance(pair, dict):
                 continue
             mkt = pair.get("market")
             if mkt in market_statuses:
+                if market_statuses[mkt].get("breaker_killed"):
+                    if isinstance(pair.get("id"), str):
+                        blocked_pair_ids.add(pair["id"])
+                    continue
                 if pair.get("promoted_at") and not pair.get("rolled_back_at"):
                     market_statuses[mkt]["stage"] = "live_approved"
                 elif market_statuses[mkt]["s1_passed"] and pair.get("candidate_trader_id"):
@@ -907,7 +1154,12 @@ def run_lifecycle(
         fq_report = fq_us_s2_report.score_fq_pairs(fq_pairs_doc, db_path, now=now_dt)
         atomic_write_json(promotion_dir / "fq_report.json", fq_report)
 
-        ready_pairs = _collect_ready_pairs(promotion_dir, fq_report)
+        ready_pairs = _collect_ready_pairs(
+            promotion_dir,
+            fq_report,
+            blocked_pair_ids=blocked_pair_ids,
+            blocked_markets=breaker_killed_markets,
+        )
     lifecycle_status = {
         "schema_version": 1,
         "updated_at": now_iso,
@@ -950,6 +1202,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--perp-map", type=Path, default=quant_targets.DEFAULT_PERP_MAP)
     parser.add_argument("--ledger", default=None, help="Optional evolution ledger JSONL path")
+    parser.add_argument(
+        "--use-convex-mvo",
+        action="store_true",
+        default=None,
+        help="Opt into US Convex MVO target sizing (also controllable via FM_US_CONVEX_MVO=1).",
+    )
+    parser.add_argument(
+        "--record-s1-ledger",
+        action="store_true",
+        default=None,
+        help="Opt into recording rolling S1 ledger events (also FM_RECORD_S1_LEDGER=1; default OFF).",
+    )
     args = parser.parse_args(argv)
 
     ledger_path = _resolve_ledger_arg(args.ledger, args.root)
@@ -959,6 +1223,8 @@ def main(argv: list[str] | None = None) -> int:
         db_path=args.db,
         perp_map_path=args.perp_map,
         ledger_path=ledger_path,
+        use_convex_mvo=args.use_convex_mvo,
+        record_s1_ledger=args.record_s1_ledger,
     )
     ls = result["lifecycle_status"]
     summary = {

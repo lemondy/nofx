@@ -1,5 +1,7 @@
 # x402 Streaming Payment Architecture
 
+> **Obsolete / Removed (2026-12-19):** x402 / Claw402 wallet payment flows have been completely removed from Qora's Go backend and onboarding. Retained solely for upstream historical reference.
+
 ## Overview
 
 NOFX calls AI models (DeepSeek, GPT, Claude, etc.) through the claw402 gateway, using the [x402 protocol](https://github.com/coinbase/x402) to pay per request with USDC on Base L2.

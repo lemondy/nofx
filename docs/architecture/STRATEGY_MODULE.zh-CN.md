@@ -1,5 +1,7 @@
 # NOFX 策略模块技术文档
 
+> **严重过时 / 仅归档参考（2026-12-19）：** 本文描述旧版 `decision/` 包（已于 2026-01 重命名为 `kernel/`）。现行 Qora 架构请见 [README.zh-CN.md](README.zh-CN.md) 与 [系统审查与升级日志](../reviews/README.md)。
+
 **语言:** [English](STRATEGY_MODULE.md) | [中文](STRATEGY_MODULE.zh-CN.md)
 
 ## 概述

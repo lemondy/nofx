@@ -1,0 +1,612 @@
+{
+  "generated_at": "2026-12-18T01:17:23.142666+00:00",
+  "prereg_sha256": "b95f477a8151c1161c7831bbf97cea982f5eea49158de1d0e61cbe099a39da15",
+  "seed": 20261218,
+  "placebo_draws": 20,
+  "elapsed_sec": 982.78,
+  "us": {
+    "val_window": [
+      "2025-06-17",
+      "2026-06-08"
+    ],
+    "rebalances": 49,
+    "survivorship_diagnostic": {
+      "available": true,
+      "val_window": [
+        "2025-06-17",
+        "2026-06-08"
+      ],
+      "panel_symbols": 541,
+      "sp500_active_in_val": 526,
+      "panel_in_sp500_active_val": 490,
+      "panel_ever_sp500": 499,
+      "sp500_active_missing_from_panel": 36,
+      "missing_sample": [
+        "ANSS-202507",
+        "AVB",
+        "BLDR",
+        "CAG",
+        "CPB",
+        "CTRA",
+        "CTVA",
+        "CZR",
+        "DAY",
+        "EA",
+        "EMN",
+        "ENPH",
+        "EPAM",
+        "FDXF",
+        "HES"
+      ]
+    },
+    "trials": {
+      "ap_us1_sue4": {
+        "market": "us",
+        "track": "fq_us",
+        "subset": "us_sue4",
+        "idea_id": "qlib-us-ap-sue4-v1",
+        "label": "+4 US EPS Surprise / PEAD",
+        "change_type": "A",
+        "baseline_version": "qlib-us-linear-h5-onid-risk4-mvo",
+        "baseline_feature_count": 180,
+        "candidate_feature_count": 184,
+        "added_features": 4,
+        "baseline_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": -0.00359,
+            "icir": -0.0453,
+            "nw_t": -0.393,
+            "pos_month_pct": 0.4545,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.02217,
+            "icir": 0.3254,
+            "nw_t": 3.317,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": -0.0923,
+            "ls_sharpe": -0.2845,
+            "turnover": 0.3122
+          },
+          "val_neutral": {
+            "rank_ic": 0.01861,
+            "icir": 0.2645,
+            "nw_t": 2.56,
+            "pos_month_pct": 0.6154,
+            "n": 245,
+            "ls_ret": 0.0834,
+            "ls_sharpe": 0.885,
+            "turnover": 0.3122
+          },
+          "val_tradable": {
+            "rank_ic": 0.04087,
+            "icir": 0.2898,
+            "nw_t": 2.724,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 0.9974,
+            "ls_sharpe": 2.9139,
+            "turnover": 0.2082
+          }
+        },
+        "candidate_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": -0.00539,
+            "icir": -0.0683,
+            "nw_t": -0.595,
+            "pos_month_pct": 0.4545,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.02472,
+            "icir": 0.3652,
+            "nw_t": 3.702,
+            "pos_month_pct": 0.7692,
+            "n": 245,
+            "ls_ret": -0.1087,
+            "ls_sharpe": -0.3294,
+            "turnover": 0.3133
+          },
+          "val_neutral": {
+            "rank_ic": 0.02167,
+            "icir": 0.3098,
+            "nw_t": 2.982,
+            "pos_month_pct": 0.7692,
+            "n": 245,
+            "ls_ret": 0.1427,
+            "ls_sharpe": 1.4705,
+            "turnover": 0.3133
+          },
+          "val_tradable": {
+            "rank_ic": 0.04347,
+            "icir": 0.3066,
+            "nw_t": 2.851,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 0.9738,
+            "ls_sharpe": 2.6915,
+            "turnover": 0.2082
+          }
+        },
+        "baseline_nt": {
+          "total_return": 0.796954,
+          "annual_return": 0.0,
+          "sharpe": 2.2201,
+          "calmar": 4.2286,
+          "max_drawdown": -0.190463,
+          "fills": 0,
+          "avg_turnover": 0.112504
+        },
+        "candidate_nt": {
+          "total_return": 0.928875,
+          "annual_return": 0.0,
+          "sharpe": 2.4839,
+          "calmar": 6.5368,
+          "max_drawdown": -0.143654,
+          "fills": 0,
+          "avg_turnover": 0.106857
+        },
+        "baseline_invvol_nt": {
+          "total_return": 0.540044,
+          "annual_return": 0.0,
+          "sharpe": 2.6163,
+          "calmar": 5.8844,
+          "max_drawdown": -0.092681,
+          "fills": 0,
+          "avg_turnover": 0.7602
+        },
+        "candidate_invvol_nt": {
+          "total_return": 0.601234,
+          "annual_return": 0.0,
+          "sharpe": 2.8931,
+          "calmar": 7.756,
+          "max_drawdown": -0.078298,
+          "fills": 0,
+          "avg_turnover": 0.762498
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 2.8246,
+          "z_week": 1.0108,
+          "ci95_bps": [
+            -2.6526,
+            8.3017
+          ]
+        },
+        "paired_invvol_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 1.5408,
+          "z_week": 0.6702,
+          "ci95_bps": [
+            -2.965,
+            6.0466
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": 0.0344,
+          "placebo_p": 0.0476
+        },
+        "verdict": "partial"
+      },
+      "ap_us2_events7": {
+        "market": "us",
+        "track": "fq_us",
+        "subset": "us_events7",
+        "idea_id": "qlib-us-ap-events7-v1",
+        "label": "+7 US Events (SUE + Insider + Div)",
+        "change_type": "A",
+        "baseline_version": "qlib-us-linear-h5-onid-risk4-mvo",
+        "baseline_feature_count": 180,
+        "candidate_feature_count": 187,
+        "added_features": 7,
+        "baseline_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": -0.00359,
+            "icir": -0.0453,
+            "nw_t": -0.393,
+            "pos_month_pct": 0.4545,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.02217,
+            "icir": 0.3254,
+            "nw_t": 3.317,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": -0.0923,
+            "ls_sharpe": -0.2845,
+            "turnover": 0.3122
+          },
+          "val_neutral": {
+            "rank_ic": 0.01861,
+            "icir": 0.2645,
+            "nw_t": 2.56,
+            "pos_month_pct": 0.6154,
+            "n": 245,
+            "ls_ret": 0.0834,
+            "ls_sharpe": 0.885,
+            "turnover": 0.3122
+          },
+          "val_tradable": {
+            "rank_ic": 0.04087,
+            "icir": 0.2898,
+            "nw_t": 2.724,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 0.9974,
+            "ls_sharpe": 2.9139,
+            "turnover": 0.2082
+          }
+        },
+        "candidate_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": -0.00301,
+            "icir": -0.0377,
+            "nw_t": -0.328,
+            "pos_month_pct": 0.4545,
+            "n": 203
+          },
+          "val_raw": {
+            "rank_ic": 0.01599,
+            "icir": 0.2213,
+            "nw_t": 2.111,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 0.0918,
+            "ls_sharpe": 0.2687,
+            "turnover": 0.3102
+          },
+          "val_neutral": {
+            "rank_ic": 0.01205,
+            "icir": 0.1607,
+            "nw_t": 1.49,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 0.1436,
+            "ls_sharpe": 1.4161,
+            "turnover": 0.3102
+          },
+          "val_tradable": {
+            "rank_ic": 0.04069,
+            "icir": 0.2908,
+            "nw_t": 2.709,
+            "pos_month_pct": 0.6923,
+            "n": 245,
+            "ls_ret": 1.3681,
+            "ls_sharpe": 3.3733,
+            "turnover": 0.2061
+          }
+        },
+        "baseline_nt": {
+          "total_return": 0.796954,
+          "annual_return": 0.0,
+          "sharpe": 2.2201,
+          "calmar": 4.2286,
+          "max_drawdown": -0.190463,
+          "fills": 0,
+          "avg_turnover": 0.112504
+        },
+        "candidate_nt": {
+          "total_return": 0.859323,
+          "annual_return": 0.0,
+          "sharpe": 2.2931,
+          "calmar": 5.3155,
+          "max_drawdown": -0.163404,
+          "fills": 0,
+          "avg_turnover": 0.102253
+        },
+        "baseline_invvol_nt": {
+          "total_return": 0.540044,
+          "annual_return": 0.0,
+          "sharpe": 2.6163,
+          "calmar": 5.8844,
+          "max_drawdown": -0.092681,
+          "fills": 0,
+          "avg_turnover": 0.7602
+        },
+        "candidate_invvol_nt": {
+          "total_return": 0.551624,
+          "annual_return": 0.0,
+          "sharpe": 2.6677,
+          "calmar": 5.3113,
+          "max_drawdown": -0.104887,
+          "fills": 0,
+          "avg_turnover": 0.750426
+        },
+        "paired_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 1.4417,
+          "z_week": 0.572,
+          "ci95_bps": [
+            -3.4985,
+            6.3818
+          ]
+        },
+        "paired_invvol_vs_baseline": {
+          "n_days": 250,
+          "mean_diff_bps": 0.297,
+          "z_week": 0.1112,
+          "ci95_bps": [
+            -4.9389,
+            5.5329
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": 0.0344,
+          "placebo_p": 0.0476
+        },
+        "verdict": "partial"
+      }
+    }
+  },
+  "crypto": {
+    "val_window": [
+      "2025-06-20",
+      "2026-06-14"
+    ],
+    "rebalances": 120,
+    "trials": {
+      "ap_cr1_oi7": {
+        "market": "crypto",
+        "track": "fq_crypto",
+        "subset": "crypto_oi7",
+        "idea_id": "qlib-crypto-ap-oi7-v1",
+        "label": "+7 Crypto OI & Smart-Money Positioning",
+        "change_type": "A",
+        "baseline_version": "qlib-crypto-linear-h3-stateless-invvol-protected",
+        "baseline_feature_count": 164,
+        "candidate_feature_count": 171,
+        "added_features": 7,
+        "baseline_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": 0.02063,
+            "icir": 0.1348,
+            "nw_t": 1.844,
+            "pos_month_pct": 0.6364,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.01112,
+            "icir": 0.0787,
+            "nw_t": 1.22,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.2101,
+            "ls_sharpe": -0.9982,
+            "turnover": 0.3375
+          },
+          "val_neutral": {
+            "rank_ic": 0.0224,
+            "icir": 0.1398,
+            "nw_t": 2.143,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": 0.022,
+            "ls_sharpe": 0.1802,
+            "turnover": 0.3375
+          },
+          "val_tradable": {
+            "rank_ic": 0.01112,
+            "icir": 0.0787,
+            "nw_t": 1.22,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.3867,
+            "ls_sharpe": -1.0716,
+            "turnover": 0.245
+          }
+        },
+        "candidate_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": 0.02886,
+            "icir": 0.1938,
+            "nw_t": 2.547,
+            "pos_month_pct": 0.6364,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.00708,
+            "icir": 0.0485,
+            "nw_t": 0.718,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.3709,
+            "ls_sharpe": -1.6244,
+            "turnover": 0.3383
+          },
+          "val_neutral": {
+            "rank_ic": 0.01817,
+            "icir": 0.1086,
+            "nw_t": 1.596,
+            "pos_month_pct": 0.7692,
+            "n": 360,
+            "ls_ret": 0.0178,
+            "ls_sharpe": 0.1384,
+            "turnover": 0.3383
+          },
+          "val_tradable": {
+            "rank_ic": 0.00708,
+            "icir": 0.0485,
+            "nw_t": 0.718,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.4692,
+            "ls_sharpe": -1.3879,
+            "turnover": 0.2342
+          }
+        },
+        "baseline_nt": {
+          "total_return": -0.202039,
+          "annual_return": 0.0,
+          "sharpe": -1.3972,
+          "calmar": -0.6986,
+          "max_drawdown": -0.293526,
+          "fills": 3992,
+          "funding_paid": 900.64,
+          "avg_turnover": 0.075345
+        },
+        "candidate_nt": {
+          "total_return": -0.273753,
+          "annual_return": 0.0,
+          "sharpe": -2.0791,
+          "calmar": -0.8553,
+          "max_drawdown": -0.324602,
+          "fills": 3977,
+          "funding_paid": 1265.39,
+          "avg_turnover": 0.073336
+        },
+        "paired_vs_baseline": {
+          "n_days": 359,
+          "mean_diff_bps": -2.6407,
+          "z_week": -0.9575,
+          "ci95_bps": [
+            -8.0461,
+            2.7646
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -2.1415,
+          "placebo_p": 0.5238
+        },
+        "verdict": "fail"
+      },
+      "ap_cr2_oi_spot11": {
+        "market": "crypto",
+        "track": "fq_crypto",
+        "subset": "crypto_oi_spot11",
+        "idea_id": "qlib-crypto-ap-oi-spot11-v1",
+        "label": "+11 Crypto OI + Spot-Perp Basis & Flow",
+        "change_type": "A",
+        "baseline_version": "qlib-crypto-linear-h3-stateless-invvol-protected",
+        "baseline_feature_count": 164,
+        "candidate_feature_count": 175,
+        "added_features": 11,
+        "baseline_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": 0.02063,
+            "icir": 0.1348,
+            "nw_t": 1.844,
+            "pos_month_pct": 0.6364,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.01112,
+            "icir": 0.0787,
+            "nw_t": 1.22,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.2101,
+            "ls_sharpe": -0.9982,
+            "turnover": 0.3375
+          },
+          "val_neutral": {
+            "rank_ic": 0.0224,
+            "icir": 0.1398,
+            "nw_t": 2.143,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": 0.022,
+            "ls_sharpe": 0.1802,
+            "turnover": 0.3375
+          },
+          "val_tradable": {
+            "rank_ic": 0.01112,
+            "icir": 0.0787,
+            "nw_t": 1.22,
+            "pos_month_pct": 0.6923,
+            "n": 360,
+            "ls_ret": -0.3867,
+            "ls_sharpe": -1.0716,
+            "turnover": 0.245
+          }
+        },
+        "candidate_qlib": {
+          "name": "LinearModel",
+          "train_oof": {
+            "rank_ic": 0.0298,
+            "icir": 0.2003,
+            "nw_t": 2.61,
+            "pos_month_pct": 0.8182,
+            "n": 301
+          },
+          "val_raw": {
+            "rank_ic": 0.01004,
+            "icir": 0.0684,
+            "nw_t": 1.007,
+            "pos_month_pct": 0.6154,
+            "n": 360,
+            "ls_ret": -0.3353,
+            "ls_sharpe": -1.462,
+            "turnover": 0.3442
+          },
+          "val_neutral": {
+            "rank_ic": 0.02097,
+            "icir": 0.1248,
+            "nw_t": 1.833,
+            "pos_month_pct": 0.7692,
+            "n": 360,
+            "ls_ret": 0.0026,
+            "ls_sharpe": 0.0204,
+            "turnover": 0.3442
+          },
+          "val_tradable": {
+            "rank_ic": 0.01004,
+            "icir": 0.0684,
+            "nw_t": 1.007,
+            "pos_month_pct": 0.6154,
+            "n": 360,
+            "ls_ret": -0.4103,
+            "ls_sharpe": -1.1556,
+            "turnover": 0.2375
+          }
+        },
+        "baseline_nt": {
+          "total_return": -0.202039,
+          "annual_return": 0.0,
+          "sharpe": -1.3972,
+          "calmar": -0.6986,
+          "max_drawdown": -0.293526,
+          "fills": 3992,
+          "funding_paid": 900.64,
+          "avg_turnover": 0.075345
+        },
+        "candidate_nt": {
+          "total_return": -0.252052,
+          "annual_return": 0.0,
+          "sharpe": -1.8285,
+          "calmar": -0.8223,
+          "max_drawdown": -0.310908,
+          "fills": 4014,
+          "funding_paid": 1129.59,
+          "avg_turnover": 0.077817
+        },
+        "paired_vs_baseline": {
+          "n_days": 359,
+          "mean_diff_bps": -1.8044,
+          "z_week": -0.5919,
+          "ci95_bps": [
+            -7.7788,
+            4.1701
+          ]
+        },
+        "placebo": {
+          "draws": 20,
+          "median_sharpe": -2.1415,
+          "placebo_p": 0.4286
+        },
+        "verdict": "fail"
+      }
+    }
+  }
+}

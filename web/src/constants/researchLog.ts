@@ -30,6 +30,423 @@ export const RESEARCH_METHOD_NOTE =
 
 export const RESEARCH_LOG: ResearchEntry[] = [
   {
+    id: 'fq-us-cross-asset-tsmom-voltarget-2026-12-20',
+    date: '2026-12-20',
+    title: '方案 2：跨资产 TSMOM + 波动率目标（9 资产宏观+加密）与 60/40 全天候组合（fq_us K=50-52）',
+    domain: '跨资产 | fq_us | S1 组合配置（K=50, 51, 52）',
+    verdict: 'adopted',
+    verdictText:
+      'BLEND_60_40_LONG100_TSMOM（K=52）7/7 门控 screen_pass（+410.14% / CAGR +12.93% / SR 1.072 / DD -20.80% / Calmar 0.622，较 SPY 回撤浅 12.92pp、较实盘 z=+4.45）；两条独立 TSMOM（K=50, 51）均 5/6 partial（2022 熊市均正收益，唯循环移位安慰剂 p=0.238/0.191 未过 0.10）',
+    idea: '承接方案 1（LONG100_UNGATED 13.4 年 +777.8% / SR 1.005 但 MaxDD -30.89%），借鉴 awesome-systematic-trading 的 TSMOM（Moskowitz-Ooi-Pedersen 2012）、210d-SMA 多头趋势与目标波动率仓位，在冻结预注册 PREREG_SHA256 5a16c873... 下以 9 类低相关跨资产（SPY, EFA, IEF, TLT, GLD, DBC, UUP + 252 日预热后的 BTC/ETH）在 NautilusTrader 1.222.0 下跑 2013-01-02..2026-06-08（3,378 交易日，holdout 2026-06-18+ 密封），并与线上实盘基线 LIVE_EXACT、LONG100_UNGATED、SPY_BH 正面比较（含 7 传统宏观去加密消融及各 20 轮循环移位安慰剂）。',
+    bullets: [
+      '全天候 60/40 组合通过全部 7/7 预注册门控（K=52 screen_pass）：60% LONG100_UNGATED + 40% TSMOM_BI_VOL15 实现 +410.14% / CAGR +12.93% / SR 1.072 / MaxDD -20.80% / Calmar 0.622（vs 实盘 LIVE_EXACT +5.36 bps/d z=+4.45；MaxDD 较 SPY -33.72% 浅 12.92pp、较纯 LONG100 -30.89% 浅 10.09pp；Calmar 0.622 超越 LONG100 0.570 与 SPY 0.439）。2022 股债双杀单年 SPY -18.65%、LONG100 -6.74%，60/40 仅 -1.27% / DD -10.1%。',
+      '去加密消融证实分散化并非全靠 BTC：BLEND_60_40_EX_CRYPTO（7 只 TradFi ETF）仍达 +380.80% / SR 1.030 / MaxDD -20.17% / Calmar 0.616；2022 熊市单年 TSMOM_EX_CRYPTO_VOL15 反而录得 +5.80%（高于含加密版 +5.71%）。',
+      '两条独立跨资产臂诚实判 partial（5/6 过，仅循环移位安慰剂未过 p<=0.10）：（1）TSMOM_BI_VOL15（K=50）+102.30% / SR 0.745 / DD -13.93%（2022 年 +5.71%，3/3 子周期正收益），但因 SPY 89.4%/BTC 74.7% 长期偏多，循环移位安慰剂中位数 SR 0.423（p=0.2381）；（2）TSMOM_LONG_CASH_VOL15（K=51，无杠杆不做空）录得 +141.30% / CAGR +6.79% / 波动 5.23% / SR 1.284 / MaxDD -6.99% / Calmar 0.972（3/3 子周期 SR 1.23/1.35/1.29），但其安慰剂中位数 SR 亦达 1.022（p=0.1905），说明高夏普主因是波动率目标跨资产风险平价，SMA210 叠加贡献约 +0.26 SR 并将 2022 回撤压至 -2.5%。',
+      '低相关性得到证实：TSMOM_BI_VOL15 与 LONG100_UNGATED 日收益相关系数仅 +0.360，与 SPY_BH 仅 +0.259；若保留现行实盘不动仅叠 40% TSMOM（BLEND_60_40_LIVE_TSMOM），虽从 -9.16% 扭亏至 +26.29% / SR 0.402 / DD -10.09%，仍远逊于替换高损耗空腿。',
+      '与方案 1 ckpt3 对账零误差：LIVE_EXACT / LONG100_UNGATED 的完整 nt_total_return 精确复现 -0.086834 / +8.056649（截断对齐 2026-06-08 后为 -9.16% / +777.78%）。',
+    ],
+    table: {
+      head: ['策略 (2013-01..2026-06H1)', '累计 / CAGR', 'Sharpe / Calmar', 'MaxDD', '2022 单年 / DD', 'vs 实盘 (z_w)', '结论'],
+      rows: [
+        ['LIVE_EXACT (实盘 50/50 + DD)', '-9.16% / -0.71%', '-0.133 / -0.032', '-22.40%', '-0.01% / -2.5%', 'baseline', '实盘基线'],
+        ['LONG100_UNGATED (us_broad 541)', '+777.78% / +17.60%', '1.005 / 0.570', '-30.89%', '-6.74% / -18.8%', 'scheme1', '高收益引擎'],
+        ['TSMOM_BI_VOL15 (K=50, 9资产)', '+102.30% / +5.40%', '0.745 / 0.388', '-13.93%', '+5.71% / -6.2%', '+2.44 (z=+3.12)', 'partial (p=0.238)'],
+        ['TSMOM_LONG_CASH_VOL15 (K=51)', '+141.30% / +6.79%', '1.284 / 0.972', '-6.99%', '+0.90% / -2.5%', '+2.91 (z=+4.33)', 'partial (p=0.191)'],
+        ['TSMOM_EX_CRYPTO_VOL15 (7 ETF)', '+74.39% / +4.24%', '0.576 / 0.252', '-16.81%', '+5.80% / -8.3%', '+2.01 (z=+2.59)', '去加密消融'],
+        ['BLEND_60_40_LONG100_TSMOM (K=52)', '+410.14% / +12.93%', '1.072 / 0.622', '-20.80%', '-1.27% / -10.1%', '+5.36 (z=+4.45)', 'screen_pass'],
+        ['BLEND_60_40_EX_CRYPTO (7 ETF)', '+380.80% / +12.43%', '1.030 / 0.616', '-20.17%', '-1.23% / -10.6%', 'diag', '无加密稳健'],
+        ['BLEND_60_40_LIVE_TSMOM', '+26.29% / +1.76%', '0.402 / 0.174', '-10.09%', '+2.30% / -3.4%', '+0.98 (z=+3.12)', '保实盘过渡'],
+        ['SPY_BH (买入持有)', '+535.66% / +14.80%', '0.905 / 0.439', '-33.72%', '-18.65% / -24.5%', 'diag', '市场基准'],
+      ],
+    },
+    conclusion:
+      '未来 10 年最稳健的复利架构已通过 S1 验证：以低幸存者偏差美股动量多头（LONG100_UNGATED）作为长期复利主引擎，叠加 40% 正交跨资产 TSMOM+VolTarget 作为危机缓冲（K=52 screen_pass，13.4y 年化 +12.93%、夏普 1.072、MaxDD -20.80%、2022 年仅 -1.27%）。同时 TSMOM_LONG_CASH_VOL15 以无杠杆 0.77x 敞口取得 SR 1.284 / DD -6.99% 极佳风控表现，可另立预注册测试其与 LONG100 的无杠杆组合；本轮研究不改动任何线上实盘配置。',
+    source:
+      'docs/research/2026-12-20-cross-asset-tsmom-voltarget-prereg.md | docs/research/2026-12-20-cross-asset-tsmom-voltarget-report.md | docs/research/2026-12-20-cross-asset-tsmom-voltarget-results.json',
+  },
+  {
+    id: 'fq-us-beta-trend-s1-2026-12-19',
+    date: '2026-12-19',
+    title: '美股方案 1：趋势门控净多动量（100/0 & 70/30 + SMA210）vs 线上实盘 mom_ls_invvol_v1（fq_us K=48-49）',
+    domain: '美股 | fq_us | S1 仓位结构（K=48, 49）',
+    verdict: 'partial',
+    verdictText:
+      '2/2 partial（显著碾压实盘 LIVE_EXACT z=+2.69/+2.72，动量多头选股击败 20/20 随机股 p=0.0476；但 SMA210 月度择时未过随机择时安慰剂 p=1.0，真正起效的是“去掉高损耗空腿、保留 Beta + 动量多头选股”）',
+    idea: '基于 awesome-systematic-trading 4,843 篇论文实证（剔除 Beta 后中位数 IR 仅 0.21）与 asset-class-trend-following.py（210 日均线择时），在冻结预注册 PREREG_SHA256 0da46ed5... 下以线上实盘 LIVE_EXACT（mom_ls_invvol_v1 0.5/0.5, ±20% 止损, drawdown_scale=true）为严格基线，在等总杠杆 1.00x gross 下对比 H1 LONG100_TREND210（100/0）与 H2 NETLONG_70_30_TREND210（70/30）。主判定池采用低幸存者偏差标普 500 宽池（541 只，2018-01..2026-06，holdout 密封），并配齐 bStock 88 池对账、13.4 年跨周期压力窗（2013–2026H1）、SPY_TREND210/SPY_BH 基准与各 20 轮随机择时/随机选股安慰剂。',
+    bullets: [
+      '核心突破——去掉 50% 空腿大幅碾压实盘 LIVE_EXACT：标普 500 宽池（2018–2026H1）LIVE_EXACT 仅 -0.69% / SR 0.020 / DD -20.07%，而 H1 (100/0+SMA210) 达 +240.65% / SR 0.887 / DD -28.69% / Calmar 0.546（+6.39 bps/d, z=+2.69，亦优于 SPY_TREND210 +139.52% / SR 0.761 / DD -33.71%）；H2 (70/30+SMA210) 达 +79.24% / SR 0.696 / DD -17.08%（+2.93 bps/d, z=+2.72，回撤全场最低）。',
+      '13.4 年跨周期压力窗（2013–2026H1，us_broad）结论更清晰：LIVE_EXACT -8.68% / SR -0.124；H1 +666.66% / CAGR +16.38% / SR 0.988 / DD -28.59%；LONG100_UNGATED（不加择时）+805.66% / CAGR +17.84% / SR 1.015 / DD -30.89%；H1+DD 缩放 +278.68% / SR 0.799 / DD -20.56%；H2 +138.34% / SR 0.718 / DD -15.22%；SPY_TREND210 +371.39% / SR 1.016 / DD -23.30%；SPY_BH +535.66% / SR 0.905 / DD -33.72%。',
+      '安慰剂精准拆解归因（严格判 partial 的原因）：（1）random_stock_h1 中位数 SR 0.628，H1 (0.887) 击败 20/20 随机多头选股（p=0.0476），证实 12-1m 动量多头腿本身有真 Alpha；（2）但 random_timing_h1/h2 中位数 SR 0.958/0.754（p=1.0/0.952），且 LONG100_UNGATED (+317.52% / SR 0.965) 优于 H1 (+240.65% / SR 0.887)，证实在 2018–2026H1 快跌快弹 V 型市里，月度 SMA210 滞后择时反而拖累收益。',
+      'bStock 88 池同口径对账（含幸存者偏差，仅供参考方向）：LIVE_EXACT +84.47% / SR 0.668，H2 +597.27% / SR 1.153，H1 +2564.49% / SR 1.282，H1+DD缩放 +572.51% / SR 1.065 / DD -25.50%。',
+    ],
+    table: {
+      head: ['策略 (us_broad 541, 1.0x总敞口)', '2018–26H1 收益/SR/DD', '2013–26H1 收益/SR/DD', 'Calmar (18–26)', 'vs 实盘 (z_w)', '结论'],
+      rows: [
+        ['LIVE_EXACT (实盘 50/50 + DD)', '-0.69% / 0.020 / -20.07%', '-8.68% / -0.124 / -22.40%', '-0.004', 'baseline', '实盘基线'],
+        ['H1 LONG100_TREND210 (K=48)', '+240.65% / 0.887 / -28.69%', '+666.66% / 0.988 / -28.59%', '0.546', '+6.39 (z=+2.69)', 'partial'],
+        ['H1_DD (100/0+SMA210+DD缩放)', '+130.69% / 0.740 / -19.42%', '+278.68% / 0.799 / -20.56%', '0.537', 'diag', '回撤<=20%'],
+        ['H2 NETLONG_70_30_TREND (K=49)', '+79.24% / 0.696 / -17.08%', '+138.34% / 0.718 / -15.22%', '0.420', '+2.93 (z=+2.72)', 'partial'],
+        ['LONG100_UNGATED (100/0 无择时)', '+317.52% / 0.965 / -28.99%', '+805.66% / 1.015 / -30.89%', '0.637', 'diag (最强)', '选股p=0.048'],
+        ['SPY_TREND210 (被动指数择时)', '+139.52% / 0.761 / -33.71%', '+371.39% / 1.016 / -23.30%', '0.324', 'diag', '13y DD降10pp'],
+        ['SPY_BH (买入持有)', '+212.48% / 0.802 / -33.72%', '+535.66% / 0.905 / -33.72%', '0.431', 'diag', '市场基准'],
+      ],
+    },
+    conclusion:
+      '数据非常明确：现行美股实盘 0.5/0.5 多空把长期盈利的核心引擎（动量多头选股 p=0.0476 + 美股 Beta）用高损耗空腿对冲掉了；但月度 SMA210 择时未过随机择时安慰剂（p=1.0），故按预注册严格判 partial、不自动改实盘。下一步最有价值的是先立项纯模拟盘 S2 配对观测：在 mom_ls_invvol_v1 基线旁边并行挂“LONG100_UNGATED（或 70/30 + DD 缩放低回撤版）”做前向验证（并同步评估方案 2 跨资产 TSMOM+VolTarget 解决大熊市尾部）。',
+    source:
+      'docs/research/2026-12-19-fq-us-beta-trend-s1-prereg.md | docs/research/2026-12-19-fq-us-beta-trend-s1-report.md | docs/research/2026-12-19-fq-us-beta-trend-s1-results.json',
+  },
+  {
+    id: 'fq-us-live-vs-qlib-2018-2026h1-2026-12-19',
+    date: '2026-12-19',
+    title: '美股线上实盘基线（mom_ls_invvol_v1）vs Qlib 多因子模拟盘（base_180）8.5 年同口径横评（fq_us K=46-47）',
+    domain: '美股 | fq_us | S1 实盘选型（K=46, 47）',
+    verdict: 'none',
+    verdictText:
+      'Qlib base_180 相对线上实盘 2/2 fail（LIVE_EXACT +84.47% / SR 0.668 / DD -22.12% 全面碾压 H1 +8.05% / SR 0.145 / DD -51.59% 与 H2 -10.14% / SR -0.172, z=-2.26）；标普 500 宽池同样大幅胜出；维持实盘 mom_ls_invvol_v1 不变',
+    idea: '按用户明确要求（“以后基线全部以线上实盘的策略为准”，已固化至 AGENTS.md），在完全相同的 2018-01-02..2026-06-08 窗口（2,119 交易日，holdout 2026-06-18+ 严格密封）、相同标的池、相同成本（5bp/3bp, next_open）与 NautilusTrader 1.222.0 引擎下，直接横评线上实盘（因子量化-美股（实盘）03e23a06: mom_ls_invvol_v1, 20td 调仓, ±20% 止损, drawdown_scale=true）与模拟盘候选（base_180: ON/ID+risk4, h=5, MVO），并配齐关 DD 缩放纯信号对照、去 MVO InvVol 对照、50/50 混搭、标普 500 宽池低幸存者偏差复检与 20 轮随机对照。',
+    bullets: [
+      '线上实盘基线全面完胜（H1/H2 双双 fail）：LIVE_EXACT +84.47% / SR 0.668 / DD -22.12%（90 池对账 +100.13% / SR 0.723），显著击败 H1_QLIB_PAPER_EXACT（+8.05% / SR 0.145 / DD -51.59%，-2.04 bps/d, z=-0.68, 2/8 折）及匹配风控后的 H2_QLIB_MATCHED_RISK（-10.14% / SR -0.172 / DD -30.19%，-3.59 bps/d, z=-2.26, 95% CI [-6.71,-0.47], 安慰剂 p=0.1905）。',
+      '关掉回撤缩放与去掉 MVO 差异后差距更大：LIVE_NO_DD +166.56% / SR 0.766 / DD -27.78%（换手 0.073），vs QLIB_MVO_NO_DD -10.42% / SR 0.030 / DD -59.18%（-4.97 bps/d），vs QLIB_INVVOL_NO_DD -6.22% / SR 0.015（换手 0.676 为实盘 9 倍！）。',
+      '低幸存者偏差标普 500 宽池（541 只股票）方向完全一致：LIVE_BROAD_NO_DD +9.01% / SR 0.154 / DD -27.61%（开 DD -0.69% / SR 0.020），vs QLIB_BROAD_INVVOL_NO_DD -47.10% / SR -0.537 / DD -59.83%（换手 0.825 吞噬微弱截面 IC）。',
+      '相关性与混搭诊断：虽然日收益相关性低（+0.13~+0.17），但因 Qlib 腿长期偏弱，50/50 混搭（+30.64% / SR 0.477）仍远差于纯实盘（+84.47% / SR 0.668）；同期 SPY 买入持有为 +212.48% / SR 0.802 / DD -33.72%，提示 bStock 池存在显著幸存者/赢家选股偏差。',
+    ],
+    table: {
+      head: ['策略 / 口径', '累计收益', '年化 / 波动', 'Sharpe', 'MaxDD', '均换手', '配对 vs 实盘 (z_w)'],
+      rows: [
+        ['LIVE_EXACT (实盘 mom28 + DD缩放)', '+84.47%', '+7.54% / 11.94%', '0.668', '-22.12%', '0.073', 'LIVE BASELINE'],
+        ['LIVE_NO_DD (实盘 mom28 关DD)', '+166.56%', '+12.34% / 17.10%', '0.766', '-27.78%', '0.073', '纯信号对照'],
+        ['H1 QLIB_PAPER (base_180 MVO)', '+8.05%', '+0.92% / 19.58%', '0.145', '-51.59%', '0.090', '-2.04 (z=-0.68) fail'],
+        ['H2 QLIB_MATCHED (匹配实盘风控)', '-10.14%', '-1.26% / 6.25%', '-0.172', '-30.19%', '0.090', '-3.59 (z=-2.26) fail'],
+        ['QLIB_MVO_NO_DD (关DD)', '-10.42%', '-1.30% / 19.44%', '0.030', '-59.18%', '0.090', '-4.97 (z=-1.51) vs NO_DD'],
+        ['QLIB_INVVOL_NO_DD (去MVO)', '-6.22%', '-0.76% / 13.91%', '0.015', '-33.21%', '0.676', '-5.12 (z=-1.85) vs NO_DD'],
+        ['LIVE_BROAD_NO_DD (S&P500 541)', '+9.01%', '+1.03% / 9.81%', '0.154', '-27.61%', '0.074', '宽池基准'],
+        ['QLIB_BROAD_INVVOL_NO_DD', '-47.10%', '-7.28% / 12.59%', '-0.537', '-59.83%', '0.825', '-3.28 (z=-1.48) vs 宽池'],
+        ['SPY Buy & Hold (同期参考)', '+212.48%', '—', '0.802', '-33.72%', '—', '市场基准'],
+      ],
+    },
+    conclusion:
+      '结论明确：当前线上实盘继续跑 mom_ls_invvol_v1 是正确的，绝不切换到 Qlib base_180，也不做 50/50 混搭。后续所有美股改进实验均以 mom_ls_invvol_v1（LIVE_EXACT）为默认基线，并已缓存 base_180 8.5 年 OOS 分数供离线复用。正式交易配置零改动。',
+    source:
+      'docs/research/2026-12-19-fq-us-live-vs-qlib-prereg.md | docs/research/2026-12-19-fq-us-live-vs-qlib-report.md | docs/research/2026-12-19-fq-us-live-vs-qlib-results.json',
+  },
+  {
+    id: 'us-sue4-walkforward-2018-2026h1-2026-12-18',
+    date: '2026-12-18',
+    title: '美股 us_sue4 2018–2026H1 8 折年度滚动 Walk-Forward 复检（fq_us K=44）',
+    domain: '美股 | fq_us | S1 Walk-Forward（K=44）',
+    verdict: 'none',
+    verdictText:
+      'fail（8.5 年拼接 MVO +11.21%→+7.20%, SR 0.162→0.140, MaxDD -50.59%→-58.59%, -0.17 bps/d z=-0.17, 仅 2/8 折 MVO 超额为正；2025–2026H1 单年亮眼未能跨周期泛化）',
+    idea: '针对单年 val 中 AP-US1 (us_sue4) 全指标正改善但 z=+1.01 检验功效不足的问题，在冻结预注册 PREREG_SHA256 5f4fa46e... 下将验证窗口扩展 8.5 倍至 2018-01-02..2026-06-08（2,119 交易日、424 次周调仓，holdout 2026-06-18+ 严格密封），通过 NAS MariaDB us_daily 补齐 2014–2020 SPY 与可交易标的，按 8 个无重叠年度滚动折（每折严格前 3 年训练 + 5 日隔离期）对比 base_180（ON/ID+risk4）与 sue4_184，并在 NautilusTrader 1.222.0 上跑完整 8.5 年 MVO（含 20 轮随机对照）与 InvVol 诊断。',
+    bullets: [
+      '8.5 年全周期结论（fail）：虽然 Broad RankIC 均值略升（+0.00365→+0.00454，5/8 折改善），但落到真实可交易组合后全线退化——MVO 累计收益由 +11.21% 降至 +7.20%（SR 0.162→0.140，MaxDD -50.59%→-58.59%，配对 -0.17 bps/d, z=-0.17），InvVol 诊断同步恶化（-4.65%→-9.38%，SR 0.030→-0.015，-0.25 bps/d）。',
+      '跨周期一致性证伪：8 折中仅 2/8 折（2020 与 2025-2026H1）MVO 配对超额为正，其余 6 年（2018/2019/2021/2022/2023/2024）全为负；无论 2022 前（-0.33 bps/d）还是 2022 后（-0.11 bps/d）均无正超额，证实单年 S1 中 us_sue4 的亮眼表现属于 2025–2026H1 特定高离散年份的阶段性效应，不能跨周期泛化。',
+      '顺带暴露的重要基线现实（高价值风控提醒）：即便不含 SUE4，现行 base_180（ON/ID+risk4）在 2018–2026H1 全 8.5 年的滚动 OOS MVO 仅 +11.21%（SR 0.162，MaxDD -50.59%），盈利高度集中于 2021（+19.15%）与 2025-2026H1（+47.05%），而在 2018（-17.78%）、2019（-12.51%）、2023（-20.29%）均出现明显回撤——说明单年 SR 2.2+ 不可外推为长期稳态夏普，实盘必须严守仓位与回撤风控。',
+    ],
+    table: {
+      head: ['折 / 区间', 'Base→SUE4 Broad IC', 'Base→SUE4 Trad IC', 'Base→SUE4 MVO Ret', 'Base→SUE4 MVO SR', '配对 bps/d (z_w)'],
+      rows: [
+        ['全 8.5 年 MVO (2018–2026H1)', '+0.00365→+0.00454', '-0.00212→-0.00106', '+11.21%→+7.20%', '0.162→0.140', '-0.17 (z=-0.17)'],
+        ['2018', '+0.0105→+0.0089', '-0.0054→+0.0033', '-17.78%→-19.20%', '-1.579→-1.765', '-0.71 (z=-0.36)'],
+        ['2019', '+0.0179→+0.0195', '-0.0166→-0.0209', '-12.51%→-13.51%', '-1.352→-1.437', '-0.45 (z=-0.25)'],
+        ['2020', '+0.0074→+0.0087', '-0.0124→-0.0141', '+0.29%→+2.49%', '0.103→0.228', '+0.87 (z=+0.42)'],
+        ['2021', '+0.0028→+0.0025', '+0.0063→+0.0046', '+19.15%→+16.03%', '1.207→1.048', '-1.07 (z=-0.46)'],
+        ['2022', '-0.0132→-0.0128', '-0.0015→-0.0021', '+1.36%→+0.25%', '0.168→0.113', '-0.47 (z=-0.17)'],
+        ['2023', '-0.0031→-0.0020', '-0.0264→-0.0246', '-20.29%→-24.49%', '-1.097→-1.486', '-2.26 (z=-0.77)'],
+        ['2024', '-0.0163→-0.0163', '+0.0075→+0.0076', '+8.02%→+2.86%', '0.426→0.241', '-1.89 (z=-0.69)'],
+        ['2025-2026H1', '+0.0232→+0.0278', '+0.0315→+0.0377', '+47.05%→+62.21%', '1.200→1.449', '+2.81 (z=+0.72)'],
+      ],
+    },
+    conclusion:
+      '8.5 年多周期 Walk-Forward 严格判 fail（仅 2/8 折 MVO 为正），成功避免了对 2025–2026H1 单年行情的过拟合。保持 DEFAULT_AP_EVENTS["us"]=False，不接入每晚生产打分，正式交易配置零改动。同时本轮 8.5 年基线透视表明，5 日截面线性模型在 2018–2026 存在显著年份周期性，后续研究应优先引入多年 Walk-Forward 作为所有美股 S1 变更的标准验真门槛。',
+    source:
+      'docs/research/2026-12-18-us-sue4-walkforward-prereg.md | docs/research/2026-12-18-us-sue4-walkforward-report.md | docs/research/2026-12-18-us-sue4-walkforward-results.json',
+  },
+  {
+    id: 'alphapilot-orthogonal-s1-2026-12-18',
+    date: '2026-12-18',
+    title: 'AlphaPilot 正交数据集 S1 验证：美股财报超预期/内部人事件（fq_us K=42-43）与加密 OI/现期流量（fq_crypto K=47-48）',
+    domain: '美股 & 加密 | fq_us K=42-43 / fq_crypto K=47-48 | S1',
+    verdict: 'partial',
+    verdictText:
+      '美股 AP-US1 (us_sue4) 全指标正改善但 z=+1.01 判 partial（IC 0.0186→0.0217, MVO +79.70%→+92.89%, SR 2.220→2.484, DD -19.05%→-14.37%, p=0.0476）| AP-US2 partial（稀释 SUE）| 加密 OI/Spot 2/2 fail',
+    idea: '通过已授权的 AlphaPilot MCP data_urls 免费下载（0 积分消耗）美股 PIT 事件表（events/1d/us 2015–2026、earnings/us、index_members/us，498/498 us_broad 全覆盖，实测按 release_date+1d UTC 00:00 打戳）及加密 6 年小时级持仓量与现货表（oi/1h/crypto 77 个月、spot/1h/crypto 60 个月，聚合为严格因果日频并修正 1000PEPE/1000SHIB 千倍合约缩放）。在冻结预注册 PREREG_SHA256 b95f477a... 下统一走 NautilusTrader 1.222.0 + 20 轮随机对照（holdout 严格密封）检验 4 组假设。',
+    bullets: [
+      '美股 AP-US1 (us_sue4，fq_us K=42，180→184f，partial)：仅加 4 维盈利超预期与 PEAD 衰减特征，在 MVO 与 InvVol 双组合及双 IC 上全线改善——val_neutral RankIC +0.0186→+0.0217（+16.7%）、val_tradable IC +0.04087→+0.04347；MVO 收益 +79.70%→+92.89%（+13.19 pp）、Sharpe 2.220→2.484、MaxDD 由 -19.05% 收窄至 -14.37%（-4.68 pp）、击败 20/20 随机对照（p=0.0476）；InvVol 诊断同步升至 +60.12% / SR 2.893 / DD -7.83%。唯一未达 screen_pass 的条件为 49 周配对 z_week=+1.01 < 1.65，严格按预注册判 partial。',
+      '美股 AP-US2 (us_events7，fq_us K=43，180→187f，partial)：在 SUE4 基础上叠加 90 天内部人买卖与股息率后，截面 IC 反而由 +0.0217 稀释至 +0.0120，MVO 收益回落至 +85.93%（SR 2.293, DD -16.34%, z=+0.57），说明真正有效的是纯盈利预期差（SUE/PEAD），而非静态内部人/股息比率。',
+      '美股幸存者偏差诊断（index_members/us，非 K 诊断）：val 期间活跃的 526 只 S&P 500 成分股中，本地面板覆盖 490 只（93.2%），缺失 36 只退市/被收购或调出标的（如 ANSS-202507、HES、ENPH、EPAM 等），存在约 6.8% 的历史成分缺口。',
+      '加密 AP-CR1 (crypto_oi7，fq_crypto K=47，fail) 与 AP-CR2 (crypto_oi_spot11，fq_crypto K=48，fail)：线性接入 OI 变化、大户/散户多空比背离及现期基差/现货主买后，RankIC 分别降至 +0.0182 / +0.0210，OOS 净收益由 -20.20% 恶化至 -27.38% / -25.21%（z=-0.96 / -0.59），双双明确判 fail。',
+    ],
+    table: {
+      head: ['试验 / 基线', '新增特征', 'val_neutral IC', 'NT Ret / SR / DD', '配对 vs 基线', '安慰剂 p', '结论'],
+      rows: [
+        ['US Base (ON/ID+risk4, MVO)', '0 (180f)', '+0.0186', '+79.70% / 2.220 / -19.05%', 'baseline', '-', '基线'],
+        ['AP-US1 (us_sue4: SUE/PEAD)', '+4 (184f)', '+0.0217', '+92.89% / 2.484 / -14.37%', '+2.82 bps/d (z=+1.01)', '0.0476', 'partial'],
+        ['AP-US2 (us_events7: +Insider/Div)', '+7 (187f)', '+0.0120', '+85.93% / 2.293 / -16.34%', '+1.44 bps/d (z=+0.57)', '0.0476', 'partial'],
+        ['Crypto Base (OHLCV+Fund/Prem)', '0 (164f)', '+0.0224', '-20.20% / -1.397 / -', 'baseline', '-', '基线'],
+        ['AP-CR1 (crypto_oi7: OI+多空比)', '+7 (171f)', '+0.0182', '-27.38% / -2.079 / -32.46%', '-2.64 bps/d (z=-0.96)', '0.5238', 'fail'],
+        ['AP-CR2 (crypto_oi_spot11: +现货)', '+11 (175f)', '+0.0210', '-25.21% / -1.829 / -31.09%', '-1.80 bps/d (z=-0.59)', '0.4286', 'fail'],
+      ],
+    },
+    conclusion:
+      'AlphaPilot 美股盈利超预期/PEAD（us_sue4）是本次最有价值的正交增量（全指标同步改善且同时在 MVO 与 InvVol 生效），但因 1 年窗口配对 z=+1.01 未过 1.65 硬门槛，按纪律保持 DEFAULT_AP_EVENTS["us"]=False；后续可用 2018–2026 多年滚动窗口复检 SUE4 稳健性或纳入美股 S2 模拟对照。加密 OI/多空比/现期流量在线性截面模型下明确 fail，保持 DEFAULT_AP_CRYPTO["crypto"]=False，不投入进一步复杂化。正式交易配置零改动。',
+    source:
+      'docs/research/2026-12-18-alphapilot-orthogonal-s1-prereg.md | docs/research/2026-12-18-alphapilot-orthogonal-s1-report.md | docs/research/2026-12-18-alphapilot-orthogonal-s1-results.json',
+  },
+  {
+    id: 'crypto-microstructure-s1-2026-12-17',
+    date: '2026-12-17',
+    title: '加密主动买入量与成交笔数微结构特征 S1 消融（micro12 / ofi7 / activity5，fq_crypto K=43-45）',
+    domain: '加密 | fq_crypto | S1（K=43, 44, 45）',
+    verdict: 'partial',
+    verdictText:
+      '3/3 partial（全部显著减亏，H2 ofi7 减亏 +10.83 pp、SR -1.190→-0.372、+3.39 bps/d z=+1.62，但绝对收益仍负且未过安慰剂 p=0.476）',
+    idea: '审计 AlphaPilot 数据目录后发现本地 NAS MariaDB crypto_klines 已存有 100/100 加密标的 2020-01 至 2026-11-18 的 taker_buy_volume、taker_buy_quote_volume 与 trade_count（99.67% 非零覆盖），但此前未接入 Qlib 特征集。在冻结预注册 PREREG_SHA256 abfaa34a... 下构造 12 维严格因果微结构特征并分 3 组消融：H1 micro12（全部 12 维）、H2 ofi7（7 维主动买入不平衡/主买占比/量价相关性）、H3 activity5（5 维成交笔数与笔均成交额变化），统一走 NautilusTrader 1.222.0（h=3, InvVol+20% 止损, 5bp/3bp + 历史资金费, holdout 密封）+ 20 轮随机对照。',
+    bullets: [
+      '工程落地：新增 scripts/factor_mining/microstructure_data.py 从 NAS 导出 100 标的（135,358 行）至 data/factor_mining/crypto/alt_daily/；qlib_kernel.py 新增 compute_crypto_microstructure_features 与 --include-microstructure 开关，因果单测 2/2 通过。',
+      'H2 ofi7（fq_crypto K=44，+7f，partial）：OOS 净收益由基线 -16.92% 显著收窄至 -6.09%（+10.83 pp），Sharpe 由 -1.190 升至 -0.372，MaxDD 收窄至 -12.68%，配对超额 +3.39 bps/d（z_week=+1.62，贴近 1.65 门槛），但 val_neutral RankIC 略降（0.0234→0.0225）且绝对收益仍为负、未击败随机对照（placebo_p=0.4762）。',
+      'H1 micro12（K=43，+12f，partial）与 H3 activity5（K=45，+5f，partial）：均略提 RankIC（0.0234→0.0239）并改善收益（-10.53% / -12.12%），但均未达 screen_pass。',
+    ],
+    table: {
+      head: ['试验 / 基线', '新增特征', 'val_neutral IC', 'NT Ret / SR / DD', '配对 vs 基线', '安慰剂 p', '结论'],
+      rows: [
+        ['Base (OHLCV + Funding/Prem)', '0', '+0.0234', '-16.92% / -1.190 / -', 'baseline', '-', '基线'],
+        ['H1 (micro12: 全部微结构)', '+12', '+0.0239', '-10.53% / -0.704 / -17.98%', '+2.05 bps/d (z=+0.97)', '0.5714', 'partial'],
+        ['H2 (ofi7: 主动买流不平衡)', '+7', '+0.0225', '-6.09% / -0.372 / -12.68%', '+3.39 bps/d (z=+1.62)', '0.4762', 'partial'],
+        ['H3 (activity5: 笔数/笔均额)', '+5', '+0.0239', '-12.12% / -0.837 / -15.20%', '+1.55 bps/d (z=+1.12)', '0.5714', 'partial'],
+      ],
+    },
+    conclusion:
+      '主动买流不平衡（ofi7）在 2025-06..2026-06 加密验证期相对纯价量基线减亏超 10 个百分点，说明微结构订单流有真实增量信息；但仅靠日频 K 线衍生微结构仍不足以将加密截面策略扭负为正（未过安慰剂检验），故维持 DEFAULT_CRYPTO_MICROSTRUCTURE["crypto"]=False，不改动生产配置。下一步真正正交的高价值缺口在于长期 OI/大户多空比（oi/1h/crypto）与现货/永续流量差（spot/1h/crypto）。',
+    source:
+      'docs/research/2026-12-17-crypto-microstructure-prereg.md | docs/research/2026-12-17-crypto-microstructure-report.md | docs/research/2026-12-17-crypto-microstructure-results.json',
+  },
+  {
+    id: 'us-macro-subset-ablation-s1-2026-12-15',
+    date: '2026-12-15',
+    title: '美股日频高信噪比宏观子集消融 S1 检验（rates4 / risk4 / core6，fq_us K=36-38）',
+    domain: '美股 | fq_us | S1（K=36, 37, 38）',
+    verdict: 'adopted',
+    verdictText:
+      'A2 risk4（VIX Beta/Shock5 + 信用/美元 Beta，180f）通过 screen_pass（MVO +52.09% / SR 1.691 / DD -14.95%, +3.44 bps/d z=+1.70, p=0.0476）| A3 core6 partial | A1 rates4 fail',
+    idea: '针对前日 20 维全量宏观特征稀释 Ridge 截面 IC 的问题，在冻结预注册 PREREG_SHA256 7833f940... 下剔除月/周低频阶梯交互项与共线利率项，对比 3 组纯日频高信噪比子集：A1 rates4（10Y/2Y 利率 Beta 与 Shock）、A2 risk4（VIX Beta/Shock5 + HYG/LQD 信用利差 Beta + UUP 美元 Beta）、A3 core6（6 维跨资产核心），统一在 NautilusTrader 1.222.0 + Convex MVO（next_open, 5bp/3bp, holdout 密封）+ 20 轮随机对照下配对检验。',
+    bullets: [
+      'A2 risk4（fq_us K=37，176->180f，screen_pass）：val_neutral RankIC 由 0.01868 升至 0.01971（+5.5%）；MVO 净收益由 +39.62% 跃升至 +52.09%，Sharpe 由 1.377 升至 1.691（+0.314），MaxDD 由 -16.14% 改善至 -14.95%，配对超额 +3.44 bps/d（z_week=+1.70 >= 1.65），击败 20/20 随机对照（placebo_p=0.0476），全部指标通过 S1 准入。',
+      'A3 core6（fq_us K=38，176->182f，partial）：叠加 RATE10/OIL 后 MVO 仍改善至 +48.45% / SR 1.575 / DD -15.49%（+2.52 bps/d, z=+0.78, p=0.0476），但 val_neutral IC 略降至 0.01740，证实加入利率与原油稀释了 risk4 的纯净信号。',
+      'A1 rates4（fq_us K=36，176->180f，fail）：纯美债利率 4 维在 MVO 上退化（+33.02% / SR 1.178 / DD -18.60%, -1.88 bps/d, z=-0.45, val_neutral IC 0.01431）；诊断注记：无 MVO 的 InvVol 组合上 A1 反而较高（+58.36% / SR 1.685），而 A2 为 +37.47% / SR 1.251，说明 risk4 的优势高度依赖低换手 MVO 风险优化器。',
+    ],
+    table: {
+      head: ['试验 / 基线', '特征数', 'val_neutral / tradable IC', 'MVO Ret / SR / DD', '配对 vs 基线', '安慰剂 p', '结论'],
+      rows: [
+        ['Base (ON/ID + MVO)', '176', '0.01868 / 0.04362', '+39.62% / 1.377 / -16.14%', 'baseline', '-', '基线'],
+        ['A1 (rates4: 10Y/2Y)', '180', '0.01431 / 0.03922', '+33.02% / 1.178 / -18.60%', '-1.88 bps/d (z=-0.45)', '0.0952', 'fail'],
+        ['A2 (risk4: VIX/Credit/DXY)', '180', '0.01971 / 0.04233', '+52.09% / 1.691 / -14.95%', '+3.44 bps/d (z=+1.70)', '0.0476', 'screen_pass'],
+        ['A3 (core6: 跨资产6维)', '182', '0.01740 / 0.04111', '+48.45% / 1.575 / -15.49%', '+2.52 bps/d (z=+0.78)', '0.0476', 'partial'],
+      ],
+    },
+    conclusion:
+      '剔除低频月度宏观与共线利率后，4 维纯日频风险/信用/美元子集 A2 (risk4) 以显著超额与更低回撤通过 S1（screen_pass）。已将 qlib_kernel.py 美股默认配置更新为 DEFAULT_US_MACRO["us"]=True、DEFAULT_US_MACRO_SUBSET="risk4"（仅影响每晚 Qlib 离线打分，正式交易配置零改动）；下一步可推进 S2 在线配对模拟观测。',
+    source:
+      'docs/research/2026-12-15-us-macro-subset-ablation-prereg.md | docs/research/2026-12-15-us-macro-subset-ablation-report.md | docs/research/2026-12-15-us-macro-subset-ablation-results.json',
+  },
+  {
+    id: 'us-macro-features-s1-2026-12-14',
+    date: '2026-12-14',
+    title: '美股宏观与跨资产因子（加息/美债/就业/失业/VIX/信用/美元/原油/黄金）+ 宏观压力缩放 S1 检验（fq_us K=34-35）',
+    domain: '美股 | fq_us | S1（K=34, 35）',
+    verdict: 'partial',
+    verdictText:
+      'H1 partial（MVO +42.66% / SR 1.407 vs 基线 +39.85% / SR 1.383, placebo p=0.0476, 但 RankIC 稀释 0.01867->0.01637 且 z=+0.15）| H2 fail（压力缩放无增益）',
+    idea: '为每日美股因子挖掘接入 18 个严格 PIT 发布日滞后对齐的宏观与跨资产序列（FRED: DFF/DGS2/DGS10/T10Y2Y/DFII10/T10YIE/VIXCLS/BAMLH0A0HYM2/UNRATE/EMRATIO/PAYEMS/ICSA/CPIAUCSL；Yahoo: UUP/HYG/LQD/WTI/GOLD），在冻结预注册 PREREG_SHA256 cb639eb4... 下检验两条机制：H1 构造 20 个“个股×宏观”滚动 Beta 与状态交互特征（176->196f）接入 Qlib LinearModel；H2 构造因果宏观压力仓位缩放器叠加于 C_onid_mvo。全部走 NautilusTrader 1.222.0（next_open, 5bp/3bp, holdout 严格密封）+ 各 20 轮随机对照。',
+    bullets: [
+      '工程落地：新增 scripts/factor_mining/macro_data.py（支持日频 FRED +1d、周度 ICSA +6d、月度就业次月 ≥10 日、月度 CPI 次月 ≥18 日的严格 PIT 因果对齐），已接入 run_nightly.sh 每晚自动刷新至 data/factor_mining/us/macro/；qlib_kernel.py 新增 compute_us_macro_features（20 维）与 --include-macro 开关，因果单测全部通过。',
+      'H1 20 维宏观敏感度/交互特征（fq_us K=34）：在 MVO 组合上净收益由 +39.85% 升至 +42.66%、Sharpe 由 1.383 升至 1.407（配对 +0.93 bps/d, z=+0.15），InvVol 诊断同样微升（+46.15% -> +49.94%, SR 1.442 -> 1.458, DD -15.39% -> -14.93%），并击败 20/20 随机对照（placebo_p=0.0476）。但一次性加入 20 维特征略稀释 Ridge 截面 RankIC（val_neutral 0.01867 -> 0.01637, val_tradable 0.04358 -> 0.03638）且 MVO MaxDD 略加深（-16.07% -> -20.26%），未达 z>=1.65 门槛，严格判 partial。',
+      'H2 因果宏观压力缩放器（fq_us K=35）：2025-06..2026-06 验证期仅 10.2% 调仓日触发轻度缩仓（均值 0.991），叠加后组合曲线与基线完全持平（+39.85% / SR 1.383, placebo_p=1.0），判 fail。',
+    ],
+    table: {
+      head: ['试验 / 基线', '特征数', 'val_neutral / tradable IC', 'MVO Ret / SR / DD', '配对 vs 基线', '安慰剂 p', '结论'],
+      rows: [
+        ['Base (ON/ID + MVO)', '176', '0.01867 / 0.04358', '+39.85% / 1.383 / -16.07%', 'baseline', '-', '基线'],
+        ['H1 (+20 宏观特征 + MVO)', '196', '0.01637 / 0.03638', '+42.66% / 1.407 / -20.26%', '+0.93 bps/d (z=+0.15)', '0.0476', 'partial'],
+        ['H2 (Base + 压力缩放)', '176', '0.01867 / 0.04358', '+39.85% / 1.383 / -16.07%', '+0.00 bps/d (z=n/a)', '1.0000', 'fail'],
+      ],
+    },
+    conclusion:
+      '美股宏观与跨资产 PIT 数据管道及 20 维特征已完成工程落地并接入每晚自动拉取；因 H1 判 partial、H2 判 fail，生产 Qlib 维持默认 DEFAULT_US_MACRO["us"]=False（支持 --include-macro 按需启用），正式交易配置零改动。后续可针对高信噪比子集（如仅日频利率/VIX/信用 Beta 6–8 维）或拉长含加息周期的验证窗口做精简消融。',
+    source:
+      'docs/research/2026-12-14-us-macro-features-prereg.md | docs/research/2026-12-14-us-macro-features-report.md | docs/research/2026-12-14-us-macro-features-results.json',
+  },
+  {
+    id: 'crypto-ema6-60-cta-s1-2026-12-12',
+    date: '2026-12-12',
+    title: '独立双向 EMA6/EMA60 CTA 策略 2021–2026 全周期 + 20% 波动率目标 S1 检验（fq_crypto K=39-40）',
+    domain: '加密 | fq_crypto | S1（K=39, 40）',
+    verdict: 'partial',
+    verdictText:
+      '2/2 partial（强趋势 convexity 但年度波动显著）| 6 年 H2 Vol20 +278.1% (SR 1.004, PRE_VAL 安慰剂 p=0.0476) | H1 1.0x +616.9% (DD -69.75%)',
+    idea: '基于上一轮 D2 诊断表现，在冻结预注册 PREREG_SHA256 e8fbb96f... 下对 10 大主流永续合约双向 EMA6/EMA60 CTA（H1 1.0x 原版 vs H2 因果 20% 年化波动率目标缩放 [0.25x..1.0x]）开展未检验过的 4.4 年历史盲测（PRE_VAL 2021-01..2025-05）、VAL（2025-05..2026-05）、HOLDOUT（2026-05..2026-12）与 2021–2026 逐年拆解，全部走 NautilusTrader 1.222.0 + 5bp/3bp + 历史资金费 + PRE_VAL/VAL 各 20 次循环移位独立安慰剂。',
+    bullets: [
+      'H1 双向 EMA6/60 CTA 1.0x（fq_crypto K=39）：6 年全样本（2021-01..2026-12）累计 +616.92%（SR 0.853, MaxDD -69.75%）；PRE_VAL +290.47% (SR 0.806)、VAL +16.52% (SR 0.562)、HOLDOUT +65.24% (SR 2.230, MaxDD -13.77%)。但逐年拆解显示利润高度集中于单边大年（2021 +448.3%, 2026 +68.1%），2022–2025 连续四年近乎横盘磨耗（-16.9% / -2.1% / +0.5% / -4.9%），且独立安慰剂 PRE_VAL p=0.1429、VAL p=0.1905，判 partial。',
+      'H2 因果 20% 年化波动率目标版（fq_crypto K=40）：6 年 Sharpe 升至 1.004（+278.09%）、MaxDD 减半至 -38.70%，其中盲测 PRE_VAL 达 +171.28% (SR 0.994) 且击败 20/20 随机移位（placebo_p=0.0476），并在 2024 年赚 +24.0%（vs H1 +0.5%）；但 VAL 受缩仓影响仅 +3.33%（SR 0.260, p=0.2857），HOLDOUT 再反弹至 +38.05%（SR 2.276, MaxDD -12.75%），按预注册双门控门槛严格判 partial。',
+      '组合协同：6 年期间与现行截面基线 B_cs_ls（PRE_VAL -8.67% / VAL +2.15% / HOLDOUT -21.36%）近乎独立，50/50 融合将 PRE_VAL Sharpe 由 0.048 推至 0.732 (H1) / 0.688 (H2)。当前暂不自动写库上线，先呈交模拟盘观测确认。',
+    ],
+    table: {
+      head: ['策略 / 对照', 'K', 'PRE_VAL 4.4y (Ret / SR / DD)', 'VAL 1y (Ret / SR / DD)', 'HOLDOUT 6m (Ret / SR / DD)', '安慰剂 p (PRE / VAL)', '结论'],
+      rows: [
+        ['B_cs_ls 线上截面基线', '-', '-8.67% / 0.048 / -53.31%', '+2.15% / 0.208 / -15.69%', '-21.36% / -1.923 / -21.36%', '-', '基线'],
+        ['EW10_BH 等权持有 10 主流', '-', '+1018.64% / 1.095 / -74.40%', '-50.27% / -0.810 / -68.58%', '-29.04% / -0.920 / -49.20%', '-', '基准对照'],
+        ['H1 EMA6/60 CTA (1.0x)', '39', '+290.47% / 0.806 / -69.75%', '+16.52% / 0.562 / -31.73%', '+65.24% / 2.230 / -13.77%', '0.1429 / 0.1905', 'partial'],
+        ['H2 EMA6/60 Vol20 目标', '40', '+171.28% / 0.994 / -38.70%', '+3.33% / 0.260 / -17.32%', '+38.05% / 2.276 / -12.75%', '0.0476 / 0.2857', 'partial'],
+      ],
+    },
+    conclusion:
+      '双向 EMA6/60 CTA 在 2021 与 2026 大趋势期与熊市暴跌中显著跑赢 B&H 与现行截面策略，H2 Vol20 显著压低全周期回撤并通过 4.4 年 blind PRE_VAL 安慰剂（p=0.0476），但震荡年份仍存在 1–3 年横盘/回撤。两项均判 partial；按用户确认于同日为 H2 Vol20 新增每晚脚本导出 quant_targets_ema_cta.json 及独立纯虚拟盘观测交易员（因子量化-加密-EMA6_60-Vol20（模拟），已创建为停止状态、零实盘改动）。',
+    source:
+      'docs/research/2026-12-12-crypto-ema6-60-cta-s1-prereg.md | docs/research/2026-12-12-crypto-ema6-60-cta-report.md | docs/research/2026-12-12-crypto-ema6-60-cta-results.json',
+  },
+  {
+    id: 'crypto-weekend-gate-s1-2026-12-12',
+    date: '2026-12-12',
+    title: '加密截面基线 B_cs_ls 周末减仓/空仓门控 S1 证伪检验（fq_crypto K=37-38）',
+    domain: '加密 | fq_crypto | S1（K=37, 38）',
+    verdict: 'none',
+    verdictText:
+      '2/2 fail — 周末门控显著恶化 PRE_VAL 与 VAL 绩效（placebo p=0.62..0.76）| D1 周末流血随因子轮换消失，长期周末反为正贡献',
+    idea: '针对上一轮 D1 诊断在单次 f_c97742fc 快照上观察到的“周末净亏”，按冻结预注册 PREREG_SHA256 d13ab35d... 在当前线上 h=3 因子（[f_25a5a0db, f_1f2a9b89]）上，精确对齐 NautilusTrader next_open 因果时序（Fri 收盘降仓对应 Sat 00:00 开盘、Sun 收盘恢复对应 Mon 00:00 开盘），检验周末 0% 空仓（H1）与 50% 减仓（H2）在未检 PRE_VAL（2022–2025）、VAL（2025–2026）与 HOLDOUT（2026）上的效果，并配全部 6 组非周末连续 2 日窗口 + 14 组随机 2 日/周等曝光安慰剂（N=20）。',
+    bullets: [
+      '分周日归因揭示历史反转：在长达 3 年的盲测 PRE_VAL（2022-05..2025-05, 1,089 日）上，B_cs_ls 工作日年化赔 -4.05 bps/d（累计 -31.04%, SR -0.545），而周末周六日反而赚 +5.97 bps/d（累计 +18.53%, SR +0.605, 胜率 55.31%）；在 VAL 上周末同样优于工作日（+2.34 vs +0.87 bps/d），仅 HOLDOUT（2026-05..12）周末亏 -19.57 bps/d（但工作日同样亏 -8.65 bps/d）。',
+      'H1 周末 0% 空仓（fq_crypto K=37）：强行回避周末在 PRE_VAL 令净收益由 -18.27% 恶化至 -37.57%（SR -0.198 -> -0.726, -2.63 bps/d, z=-1.84），在 VAL 由 +2.15% 恶化至 -10.65%（SR 0.208 -> -0.484, -3.90 bps/d, z=-1.18），且把日均换手率从 0.041 推高至 0.317，在 20 次等曝光 2 日/周安慰剂中仅居 placebo_p=0.6190（劣于周四五降仓 shift_4_5 +0.270），严格判 fail。',
+      'H2 周末 50% 减仓（fq_crypto K=38）：同样恶化 PRE_VAL（-18.27% -> -32.19%, z=-1.99）与 VAL（+2.15% -> -4.66%, SR -0.134, placebo_p=0.7619），甚至劣于静态全年 5/7 等比例降杠杆 B_static_5_7（VAL +2.61%, SR 0.242），严格判 fail。',
+    ],
+    table: {
+      head: ['试验 / 基线', 'K', 'PRE_VAL 22-25 (Ret / SR)', 'VAL 25-26 (Ret / SR)', 'HOLDOUT 26 (Ret / SR)', '配对 VAL / 安慰剂 p', '结论'],
+      rows: [
+        ['B_cs_ls 线上基线', '-', '-18.27% / -0.198', '+2.15% / 0.208', '-21.36% / -1.923', 'baseline', '保留全天候'],
+        ['B_static_5_7 (VAL 对照)', '-', '-', '+2.61% / 0.242', '-', '-0.22 bps/d (-0.15)', '诊断参考'],
+        ['H1 周末 0% 空仓门控', '37', '-37.57% / -0.726', '-10.65% / -0.484', '-13.67% / -1.282', '-3.90 (-1.18) / p=0.619', 'fail'],
+        ['H2 周末 50% 减仓门控', '38', '-32.19% / -0.534', '-4.66% / -0.134', '-20.28% / -1.994', '-2.05 (-1.04) / p=0.762', 'fail'],
+      ],
+    },
+    conclusion:
+      '彻底证伪“加密截面多空策略应该在周末减仓或空仓”。多周期样本证明先前 D1 仅是旧单因子与单段熊市的样本波动；加门控既丢掉长期周末正超额又制造大量周五/周日换手滑点。维持现有 7×24 全天候调度不变。',
+    source:
+      'docs/research/2026-12-12-crypto-weekend-gate-s1-prereg.md | docs/research/2026-12-12-crypto-weekend-gate-report.md | docs/research/2026-12-12-crypto-weekend-gate-results.json',
+  },
+  {
+    id: 'crypto-multi-engine-weekend-s1-2026-12-12',
+    date: '2026-12-12',
+    title: '加密多引擎分散 + 双向 EMA6/60 CTA + 周末 38h 1h 均值回归 S1 检验（fq_crypto K=33-35）',
+    domain: '加密 | fq_crypto | S1（K=33, 34, 35）',
+    verdict: 'partial',
+    verdictText:
+      '3/3 partial（未达 z>=1.65 门槛）| H1 EMA6/60 双向 CTA 全区间翻正且过安慰剂 p=0.0476 | D1 暴露现有截面策略周末系统性流血',
+    idea: '针对多引擎加密期权策略图中可迁移至永续合约的核心思路——（1）无相关低相关性多引擎组合分散；（2）双向 EMA6/60 中期趋势 CTA 替换已失效的纯多头 30d TSMOM（K=19）；（3）1h 级别周末 38h 均值回归（UTC 周六 00:00 入、周日 13:00 强制平仓）——按冻结预注册 PREREG_SHA256 ca768f78... 统一走 NautilusTrader 1.222.0 + QuantStats 0.0.86（next_open + 5bp/3bp + 历史资金费率 + Top10 1h NAS 实盘级滑点口径 + 20 次循环移位随机对照）开展配对 S1 检验（VAL 2025-05-30..2026-05-24，HO 2026-05-30..2026-11-17）。',
+    bullets: [
+      'H1（fq_crypto K=33，50% 截面多空 B_cs_ls + 50% 双向 EMA6/EMA60 CTA）：VAL 从 -35.40%（SR -2.082, MaxDD -42.02%）大幅收窄至 -10.30%（SR -0.261, MaxDD -25.34%），HO 从 +2.91%（SR 0.380, MaxDD -16.38%）跃升至 +21.99%（SR 1.759, Calmar 5.403, MaxDD -9.78%）；配对日差 VAL +9.62 bps/d（z_week=+1.428）、HO +10.16 bps/d（z_week=+1.110），击败 20/20 次循环移位安慰剂（placebo_p=0.0476），因 z_week 未达 1.65 判 partial。',
+      'H2（fq_crypto K=34，50% B_cs_ls + 50% Weekend 38h 1h MR）：VAL -23.13%（SR -1.722, MaxDD -27.76%，+4.58 bps/d, z=+0.954）、HO +18.30%（SR 2.063, Calmar 9.518, MaxDD -4.53%，+7.89 bps/d, z=+1.212），但未能击败循环移位对照（placebo_p=0.6190），独立 Weekend 38h 在 VAL 为 -10.52%（SR -0.409）、HO +34.91%（SR 3.029），受市场微观结构切换影响大，判 partial。',
+      'H3（fq_crypto K=35，0.40 B_cs_ls + 0.35 CTA + 0.25 Weekend 38h 三引擎融合）：VAL -10.81%（SR -0.445, MaxDD -20.88%，+9.02 bps/d, z=+1.397）、HO +24.57%（SR 2.348, Calmar 9.280, MaxDD -6.45%，+11.05 bps/d, z=+1.349），placebo_p=0.0952，判 partial。VAL 期间三引擎日收益相关系数仅 corr(B_cs_ls, CTA)=0.0977、corr(B_cs_ls, Weekend38h)=-0.0052、corr(CTA, Weekend38h)=0.1191。',
+      '非 K 机制归因诊断（D1 / D2）：（a）独立双向 EMA6/60 CTA（D2）在 VAL（+16.52%, SR 0.562）与 HO（+41.13%, SR 1.911）双正；（b）现有截面基线 B_cs_ls 在周末系统性流血（D1）：VAL 周末 -16.05 bps/d（cum -15.74%, SR -1.838）vs 工作日 -9.78 bps/d；HO 工作日净赚 +14.97%（+12.25 bps/d, SR +1.546, 胜率 55.74%），周末净亏 -10.49%（-22.16 bps/d, SR -2.412, 胜率 38.78%）。',
+    ],
+    table: {
+      head: ['试验 / 诊断引擎', 'K', 'VAL (Ret / SR / MaxDD)', 'HOLDOUT (Ret / SR / MaxDD)', '配对日差 VAL / HO (z)', '安慰剂 p', '结论'],
+      rows: [
+        ['B_cs_ls 截面基线', '-', '-35.40% / -2.082 / -42.02%', '+2.91% / 0.380 / -16.38%', 'baseline', '-', '基准'],
+        ['H1 50% Base + 50% EMA6/60', '33', '-10.30% / -0.261 / -25.34%', '+21.99% / 1.759 / -9.78%', '+9.62 (+1.43) / +10.16 (+1.11)', '0.0476', 'partial'],
+        ['H2 50% Base + 50% Weekend38h', '34', '-23.13% / -1.722 / -27.76%', '+18.30% / 2.063 / -4.53%', '+4.58 (+0.95) / +7.89 (+1.21)', '0.6190', 'partial'],
+        ['H3 三引擎融合 (40/35/25)', '35', '-10.81% / -0.445 / -20.88%', '+24.57% / 2.348 / -6.45%', '+9.02 (+1.40) / +11.05 (+1.35)', '0.0952', 'partial'],
+        ['D2 独立 EMA6/60 CTA (诊断)', '-', '+16.52% / 0.562 / -31.73%', '+41.13% / 1.911 / -13.77%', '独立非基线', '-', '强候选信号'],
+        ['D3 独立 Weekend 38h 1h (诊断)', '-', '-10.52% / -0.408 / -25.44%', '+34.91% / 3.029 / -6.61%', '独立非基线', '-', '结构切换敏感'],
+      ],
+    },
+    conclusion:
+      '三项预注册试验均严格记为 partial，暂不动线上与模拟配置。验证最有价值的两点后续路径：（1）独立双向 EMA6/60 趋势引擎（VAL +16.52% / HO +41.13%，零相关 r=0.098 且 placebo_p=0.0476）可单独预注册立项或作模拟候选；（2）D1 发现 B_cs_ls 在周六日持续亏损，下一步应优先以单独预注册检验“截面策略周末降杠杆/避险门控”。',
+    source:
+      'docs/research/2026-12-12-crypto-multi-engine-weekend-s1-prereg.md | docs/research/2026-12-12-crypto-multi-engine-weekend-report.md | docs/research/2026-12-12-crypto-multi-engine-weekend-results.json',
+  },
+  {
+    id: 'us-onid-convex-mvo-s1-2026-12-09',
+    date: '2026-12-09',
+    title: '美股 Qlib 隔夜/日内收益拆解 + 凸优化 Beta 中性 L1 换手组合联合 S1 检验（fq_us K=29）',
+    domain: '美股 | fq_us | S1（K=29）',
+    verdict: 'adopted',
+    verdictText: 'screen_pass — 净收益 +7.90%→+50.74%，Sharpe 0.528→1.657，换手率 -85.7%，z=+1.72，p=0.0476（已接入模拟候选）',
+    idea: '将 P1-H1（Alpha158 叠加 18 个严格因果隔夜/日内收益拆解特征，158→176 维）与 P0-H2（基于 cvxpy/SLSQP 的单因子+特异方差风险模型、|β^T w|<=0.05 Beta 中性与 L1 换手惩罚 λ=1.0, γ=0.25）按固定参数组合（零调参），在冻结预注册 PREREG_SHA256 9e1667f5... 下以现行美股 Qlib 基线（158 维 Alpha158 + 无状态 invvol + H2 非对称止损 0%/20%）为对照，通过 NautilusTrader 1.222.0 + 20 次随机得分置换检验（holdout 严格封存）。',
+    bullets: [
+      '信号层提升：val_neutral RankIC 由 0.01819（nw_t=2.404）升至 0.02042（nw_t=2.775），可交易 87 只美股 val_tradable RankIC 由 0.03667 跳升至 0.04516（nw_t=3.023, ls_ret +16.70%→+29.19%）。',
+      '组合层对比：隔夜/日内 + 无状态 invvol 净收益 +41.82% / Sharpe 1.163 / 换手 0.740；叠加凸优化 Beta 中性 MVO 后净收益进一步升至 +50.74%、Sharpe 1.657、Calmar 3.283、MaxDD -15.60%、平均换手暴降 85.7% 至 0.111，平均净 |Beta| 仅 0.0409。',
+      '统计检验：相对现行美股基线日超额 +14.24 bps/d（周聚类 z_week=+1.7213 ≥ 1.65），击败全部 20 次 MVO 匹配随机对照（placebo_p = 0.0476 ≤ 0.10），判 screen_pass。',
+      '已按 S1 门禁落地至 qlib_kernel.py（美股默认开启 include_overnight_intraday=True）及 pipeline_lifecycle.py（美股模拟候选 fq-us-candidate 使用 convex_mvo 求解+幂等 mvo_state.json），正式实盘配置零改动。',
+    ],
+    table: {
+      head: ['组合变体', '特征维', 'val_neutral / val_tradable IC', '净收益', 'Sharpe', 'MaxDD', '换手率', '配对 bps/d (z)', '安慰剂 p', '结论'],
+      rows: [
+        ['B_prod_us（Alpha158 + InvVol）', '158', '0.01819 / 0.03667', '+7.90%', '0.528', '-12.20%', '0.776', '基线', '-', '-'],
+        ['Diag_onid_invvol（ON/ID + InvVol）', '176', '0.02042 / 0.04516', '+41.82%', '1.163', '-15.85%', '0.740', '诊断', '-', '-'],
+        ['C_onid_mvo（ON/ID + Convex MVO）', '176', '0.02042 / 0.04516', '+50.74%', '1.657', '-15.60%', '0.111', '+14.24 (+1.72)', '0.0476', 'screen_pass'],
+      ],
+    },
+    conclusion:
+      '美股隔夜/日内信号分解与凸优化 Beta 中性低换手组合形成清晰正向协同，正式通过 S1 筛选，已接入美股 Qlib 模拟候选盘（S2 配对观测），实盘保持不动。',
+    source:
+      'docs/research/2026-12-09-p2-us-combined-s1-prereg.md | docs/research/2026-12-09-p2-us-combined-s1-report.md | docs/research/2026-12-09-p2-us-combined-s1-results.json',
+  },
+  {
+    id: 'p1-orthogonal-features-s1-2026-12-09',
+    date: '2026-12-09',
+    title: 'P1 正交非 OHLCV 与微观结构特征 S1 检验：美港股隔夜/日内拆解、港股 ADR 传导与加密 Carry 增强（K=28, 8-9, 31）',
+    domain: '美股 & 港股 & 加密 | fq_us / fq_hk / fq_crypto | S1',
+    verdict: 'partial',
+    verdictText: 'P1-H1 美股隔夜/日内 partial（+41.82%, SR 1.163, p=0.0476）| P1-H4 加密 Carry partial（IC +0.023）| 港股两项 fail',
+    idea: '按冻结预注册 PREREG_SHA256 659102fe... 在不增加外部付费数据的前提下检验 4 组正交特征升级（统一走 NautilusTrader 1.222.0 + 20 次随机对照，holdout 封存）：美/港股隔夜 log(O/C_{-1}) 与日内 log(C/O) 拆解（+18 特征）、港股因果美股中概 ADR（BABA/PDD）与科技龙头（NVDA/TSM）隔夜 Beta 传导（us_date < hk_date，+8 特征）、加密多周期资金费率累计/Z值/基差反转与拥挤度交互（+10 特征）。',
+    bullets: [
+      'P1-H1 美股隔夜/日内拆解（fq_us K=28，158→176）：val_neutral RankIC 0.01819→0.02042，val_tradable RankIC 0.03667→0.04516，NautilusTrader 收益 +7.90%→+41.82%（Sharpe 0.528→1.163, +12.48 bps/d, z=+1.52, placebo_p=0.0476），因单周聚类 z 略低于 1.65 门槛判 partial，随后在 K=29 与 Convex MVO 联合通过 S1。',
+      'P1-H4 加密 Carry/基差增强（fq_crypto K=31，164→174）：抬升 val_neutral RankIC（0.02057→0.02298）与 val_tradable RankIC（0.01033→0.01302），NT 回测由 -25.70% 改善至 -23.81%（+0.71 bps/d, z=+0.46, placebo_p=0.4286），判 partial，暂不更改加密默认特征集合。',
+      'P1-H2/H3 港股隔夜/日内（K=8）与美股 ADR 隔夜传导（K=9）：在 20 交易日长持有期 + 13 标的窄可交易池下短周期隔夜/ADR 信号迅速衰减，val_tradable RankIC 仍负（-0.100/-0.077），NT 收益跌至 -24.39% / -28.99%，双双判 fail 并保持关闭。',
+    ],
+    table: {
+      head: ['假设 / 轨道', '特征维', 'val_neutral IC (tradable IC)', '基线 NT (Ret / SR)', '候选 NT (Ret / SR)', '配对 bps/d (z)', '安慰剂 p', '结论'],
+      rows: [
+        ['P1-H1 美股隔夜/日内 (fq_us K=28)', '158→176', '0.018→0.020 (0.037→0.045)', '+7.90% / 0.528', '+41.82% / 1.163', '+12.48 (+1.52)', '0.0476', 'partial'],
+        ['P1-H2 港股隔夜/日内 (fq_hk K=8)', '158→176', '0.014→0.014 (-0.093→-0.100)', '+5.85% / 0.346', '-24.39% / -0.733', '-12.81 (-1.08)', '0.6667', 'fail'],
+        ['P1-H3 港股 ADR 传导 (fq_hk K=9)', '158→166', '0.014→0.012 (-0.093→-0.077)', '+5.85% / 0.346', '-28.99% / -0.935', '-15.33 (-1.43)', '0.8095', 'fail'],
+        ['P1-H4 加密 Carry 增强 (fq_crypto K=31)', '164→174', '0.021→0.023 (0.010→0.013)', '-25.70% / -1.851', '-23.81% / -1.664', '+0.71 (+0.46)', '0.4286', 'partial'],
+      ],
+    },
+    conclusion:
+      '美股隔夜与日内收益拆解对 Qlib Ridge 模型带来显著且非随机的增量 alpha；港股 20 日周期与 13 标的窄池不适配隔夜/ADR 日频因子，加密货币单靠静态特征增强尚不足以逆转空头逼空凸性损耗。',
+    source:
+      'docs/research/2026-12-09-p1-orthogonal-features-prereg.md | docs/research/2026-12-09-p1-orthogonal-features-report.md | docs/research/2026-12-09-p1-orthogonal-features-results.json',
+  },
+  {
+    id: 'p0-qlib-rank-mvo-s1-2026-12-09',
+    date: '2026-12-09',
+    title: 'P0 Qlib 排序目标与组合优化 S1 检验：LambdaRank、线性融合与凸优化 Beta 中性 MVO（K=25-27, 28-30, 5-7）',
+    domain: '美股 & 港股 & 加密 | fq_us / fq_hk / fq_crypto | S1',
+    verdict: 'partial',
+    verdictText: '美股 Convex MVO partial（+25.53%, SR 0.992, 换手 -87%）| LambdaRank 全线 fail | 加密/港股 MVO fail',
+    idea: '按冻结预注册 PREREG_SHA256 caec165f... 在零新外部数据条件下检验两项 P0 升级（3 市场 × 3 试验 = 9 组预注册，NautilusTrader 1.222.0 + 20 次匹配随机对照，holdout 封存）：(H1a/b) 用跨截面十分位排序目标 LGBMRanker(lambdarank) 及 50/50 线性融合替代 MSE 树模型；(H2) 用无洗盘符号分区的凸优化 MVO（|β^T w|<=0.05 + L1 换手惩罚 γ=0.25 + 单因子/特异风险 λ=1.0）替代无状态 Top/Bottom 20% invvol。',
+    bullets: [
+      'LambdaRank（H1a & H1b）在美/加/港三市场全线 fail：虽然美股 Blend 使宽池 val_neutral RankIC 微升（0.01819→0.01956），但非线性树切分跨市场迁移至 87 只 bStock 时 Sharpe 反而跌至 -0.549（-15.96%）；港股 H1a 虽偶发正收益但 val_neutral RankIC 为负（-0.00686），证伪树模型替代 Ridge。',
+      '美股 Convex MVO（H2，fq_us K=27）：在完全相同的 LinearModel 得分下将平均换手从 0.776 压缩 87% 至 0.102，平均净 |Beta| 锁在 0.0428，净收益由 +7.90% 升至 +25.53%（Sharpe 0.528→0.992, +6.86 bps/d, z=+0.98, placebo_p=0.1905），独立判 partial（并于随后 K=29 联合隔夜/日内通过 S1）。',
+      '加密与港股 Convex MVO（fq_crypto K=30 / fq_hk K=7）：加密因 Qlib 模型本身未中性化短周期存在强凸性拖累，降换手延长持有反而使亏损由 -25.70% 扩至 -46.03%（z=-1.68）；港股因仅 12 次低频调仓与 13 只窄池受限于持仓集中度，+4.89% 略低于基线 +5.85%，双双判 fail。',
+    ],
+    table: {
+      head: ['市场 / 试验', 'K', 'RankIC 变化', '基线 NT (Ret / SR / Turn)', '候选 NT (Ret / SR / Turn)', '配对 bps/d (z)', '安慰剂 p', '结论'],
+      rows: [
+        ['US H1a LambdaRank', '25', '0.0182→0.0078', '+7.90% / 0.528 / 0.776', '+1.54% / 0.187 / 0.636', '-2.73 (-0.34)', '0.381', 'fail'],
+        ['US H1b Linear+Rank Blend', '26', '0.0182→0.0196', '+7.90% / 0.528 / 0.776', '-15.96% / -0.549 / 0.748', '-9.18 (-1.05)', '0.476', 'fail'],
+        ['US H2 Convex MVO', '27', '0.0182 (同信号)', '+7.90% / 0.528 / 0.776', '+25.53% / 0.992 / 0.102', '+6.86 (+0.98)', '0.191', 'partial'],
+        ['Crypto H1a/H1b/H2', '28-30', '0.0206→0.002/0.012', '-25.70% / -1.851 / 0.073', '-36.04% / -43.25% / -46.03%', '-4.11..-8.48', '0.905-1.0', 'fail'],
+        ['HK H1a/H1b/H2', '5-7', '0.0143→-0.007/0.003', '+5.85% / 0.346 / 0.455', '+34.87% / -19.62% / +4.89%', '+8.82..-11.00', '0.095-0.714', 'fail'],
+      ],
+    },
+    conclusion:
+      '生产模型维持线性 Ridge，不启用 LambdaRank；凸优化 Beta 中性 MVO 在美股显著压低换手磨耗，结合隔夜/日内信号后最终在 K=29 通过筛选，加密与港股维持现行保护规则。',
+    source:
+      'docs/research/2026-12-09-p0-qlib-rank-mvo-prereg.md | docs/research/2026-12-09-p0-qlib-rank-mvo-report.md | docs/research/2026-12-09-p0-qlib-rank-mvo-results.json',
+  },
+  {
     id: 'ls-selection-upgrade-s1-2026-12-08',
     date: '2026-12-08',
     title: '多空选股与组合构造升级 S1 检验：TopkDropout 换手缓冲、美股非对称止损与加密空头递补（fq_us K=22-23, fq_hk K=4, fq_crypto K=26）',

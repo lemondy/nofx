@@ -2,7 +2,7 @@
 
 **语言:** [English](README.md) | **中文**
 
-> 最后更新：2026-11-19（基于 [2026-11-18/19 全链路深度审查与修复](QUANT_SYSTEM_REVIEW_2026-11-18.md)，基线 `dev`）。与英文版保持同步。
+> 最后更新：2026-12-19（主体正文基于 2026-11-19 [全链路深度审查与修复](QUANT_SYSTEM_REVIEW_2026-11-18.md)；**11-19 之后新增能力与最新审查见 [系统审查与升级日志](../reviews/README.md) 与 [2026-12-19 系统深度审查](../reviews/SYSTEM_REVIEW_2026-12-19.md)**，包括：`factor_quant` `allow_live` 加密/美股实盘 opt-in、美股 `5×23` 调度、港股永续支持、`pyqlib 0.9.7` 内核、`provider/eqnnews/`、`Qora.app` macOS 桌面端、`scripts/promotion/apply_live.py`、`scripts/papers_pipeline/`）。与英文版保持同步。
 
 为希望了解 NOFX 内部实现的开发者提供的技术文档。
 
@@ -358,8 +358,13 @@ nofx/
 
 | 文档 | 内容 | 状态 |
 |---|---|---|
-| [QUANT_SYSTEM_REVIEW_2026-11-18.md](QUANT_SYSTEM_REVIEW_2026-11-18.md) | 2026-11-18/19 全链路量化深度审查与修复报告 | **现行（最新）** |
+| [../reviews/README.md](../reviews/README.md) | 系统审查与升级日志（含 2026-12-19 深度审查与历史台账） | **现行总入口** |
+| [../reviews/SYSTEM_REVIEW_2026-12-19.md](../reviews/SYSTEM_REVIEW_2026-12-19.md) | 2026-12-19 全栈系统深度审查与现状盘点 | **现行（最新）** |
+| [QUANT_SYSTEM_REVIEW_2026-11-18.md](QUANT_SYSTEM_REVIEW_2026-11-18.md) | 2026-11-18/19 全链路量化深度审查与修复报告 | 历史基线（已修复） |
 | [QUANT_SYSTEM_REVIEW_2026-11-14.md](QUANT_SYSTEM_REVIEW_2026-11-14.md) | 2026-11-14 全链路量化 review（修订版） | 历史基线参考 |
+| [PAPER_RESEARCH_PIPELINE_DESIGN_2026-11-18.md](PAPER_RESEARCH_PIPELINE_DESIGN_2026-11-18.md) | 论文筛选与深读管线设计 | 已实现 |
+| [US_STOCK_SHORT_PAPER_DESIGN_2026-11-04.md](US_STOCK_SHORT_PAPER_DESIGN_2026-11-04.md) | 美股做空模拟设计 | 已实现 |
+| [US_STOCK_BSTOCK_DESIGN_2026-10-09.md](US_STOCK_BSTOCK_DESIGN_2026-10-09.md) | 美股 bStock 设计 | 已实现并扩展 `5×23` |
 | [INCREMENTAL_EVAL_DESIGN_2026-11-03.md](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) | 增量评估三阶段设计 | S1/S2 已落地，S3 监控已接入 |
 | [FACTOR_QUANT_TRADER_DESIGN_2026-11-01.md](FACTOR_QUANT_TRADER_DESIGN_2026-11-01.md) | factor_quant 交易员设计 | 已实现并扩展 |
 | [FQ_US_MOMENTUM_S2_DESIGN_2026-11-05.md](FQ_US_MOMENTUM_S2_DESIGN_2026-11-05.md) | fq_us 动量 S2 设计 | 在跑 |
@@ -372,7 +377,7 @@ nofx/
 
 ## 快速链接
 
-- [最新量化审查报告](QUANT_SYSTEM_REVIEW_2026-11-18.md) / [增量评估](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) / [快速开始](../getting-started/README.zh-CN.md) / [FAQ](../faq/README.md)
+- [系统审查与升级日志](../reviews/README.md) / [2026-12-19 深度审查](../reviews/SYSTEM_REVIEW_2026-12-19.md) / [增量评估](INCREMENTAL_EVAL_DESIGN_2026-11-03.md) / [快速开始](../getting-started/README.zh-CN.md) / [FAQ](../guides/faq.zh-CN.md)
 
 ---
 

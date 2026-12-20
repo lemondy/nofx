@@ -177,6 +177,50 @@ def _build_us_targets(features, perps, *, now=None):
     return result
 
 
+def _build_us_long100_targets(features, perps, *, now=None):
+    """Long-only 100% gross momentum observation variant (mom_long100_invvol_v1)."""
+    from scripts.backtest.fq_us_momentum_study import decision_at
+
+    generated = _utc(now)
+    date = features['close'].index[-1] if features is not None else None
+    rule = dict(_rule('us'), name='mom_long100_invvol_v1',
+                long_gross=1.0, short_gross=0.0, max_name_weight=0.2, long_only=True)
+    result = dict(version=1, market='us', status='insufficient_universe',
+                  reason='missing_spy_calendar', generated_at=generated.isoformat(),
+                  as_of=str(date.date()) if date is not None else None,
+                  run_id=None, horizon=US_HORIZON, rule=rule, factor_ids=[],
+                  universe_size=0, weights={}, excluded={}, pct={})
+    if perps is None:
+        result.update(reason='perp_map_unavailable')
+        return result
+    if date is None:
+        return result
+    if (generated.normalize() - _utc(date).normalize()).days > US_MAX_STALE_DAYS:
+        result.update(status='stale_scores', reason='as_of_older_than_4_days')
+        return result
+    decision = decision_at(features, date)
+    result['universe_size'] = decision['eligible_count']
+    signals = features['signal'].loc[date, decision['eligible']]
+    ranks = signals.rank(pct=True).dropna()
+    result['pct'] = {s + 'BUSDT': round(float(p), 6) for s, p in ranks.items()}
+    if decision['eligible_count'] < 15:
+        result.update(reason='fewer_than_15_eligible_symbols')
+        return result
+    longs = list(decision['long'])
+    for symbol in longs:
+        if symbol not in perps:
+            result['excluded'][symbol + 'BUSDT'] = 'not_listed'
+    longs = [s for s in longs if s + 'BUSDT' not in result['excluded']]
+    if not longs:
+        result.update(reason='empty_long_leg_after_exclusions')
+        return result
+    vol = pd.Series(decision['volatility'], dtype=float)
+    weights = _capped_invvol(vol.loc[longs], rule['long_gross'], rule['max_name_weight'])
+    result['weights'] = {s + 'BUSDT': round(float(w), 6) for s, w in weights.items() if round(float(w), 6)}
+    result.update(status='ok', reason=None)
+    return result
+
+
 def _us_volscale_signal(features):
     from scripts.backtest.fq_us_momentum_study import PARAMS, decision_at
     from scripts.backtest.fq_us_volscale_study import unscaled_returns, volatility_signal
@@ -289,14 +333,19 @@ def build_targets(market, live_scores_doc=None, panels=None, *, horizon=None, no
     from <root>/us/daily and the repository's frozen universe.
     """
     tiers.validate_tier(tier)
-    if rule not in ('base', 'volscale'):
-        raise ValueError('rule must be base or volscale')
-    if rule == 'volscale' and market != 'us':
-        raise ValueError('volscale rule is US-only')
+    if rule not in ('base', 'volscale', 'long100'):
+        raise ValueError('rule must be base, volscale or long100')
+    if rule in ('volscale', 'long100') and market != 'us':
+        raise ValueError(f'{rule} rule is US-only')
     if market == 'us':
         if horizon is not None and horizon != US_HORIZON:
             raise ValueError(f'horizon must match the fixed live selection ({US_HORIZON})')
-        builder = _build_us_volscale_targets if rule == 'volscale' else _build_us_targets
+        if rule == 'volscale':
+            builder = _build_us_volscale_targets
+        elif rule == 'long100':
+            builder = _build_us_long100_targets
+        else:
+            builder = _build_us_targets
         features = _load_us_features(root)
         if tier != 'all':
             features = _filter_us_features_by_tier(features, root, tier)
@@ -411,7 +460,10 @@ def write_targets(market, root, *, panels=None, now=None, perp_map=None, rule='b
     """Read local inputs and atomically replace the selected rule's target file."""
     tiers.validate_tier(tier)
     result = _load_targets(market, root, panels=panels, now=now, perp_map=perp_map, rule=rule, tier=tier)
-    filename = 'quant_targets_volscale.json' if rule == 'volscale' else 'quant_targets.json'
+    filename = {
+        'volscale': 'quant_targets_volscale.json',
+        'long100': 'quant_targets_long100.json',
+    }.get(rule, 'quant_targets.json')
     path = (Path(root) / market / filename) if tier == 'all' else (Path(root) / market / 'tiers' / tier / filename)
     # store uses a same-directory mkstemp, fsync, os.replace and finally cleanup.
     store.write_json(path, result)
@@ -651,8 +703,8 @@ def main(argv=None):
     parser.add_argument('--market', choices=('crypto', 'us', 'hk'), default='crypto')
     parser.add_argument('--tier', choices=tiers.VALID_TIERS, default='all')
     parser.add_argument('--tier-summary', action='store_true')
-    parser.add_argument('--rule', choices=('base', 'volscale'), default='base',
-                        help='volscale is the US momentum volatility-scaling variant')
+    parser.add_argument('--rule', choices=('base', 'volscale', 'long100'), default='base',
+                        help='volscale / long100 are US momentum variants')
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--perp-map', type=Path, default=DEFAULT_PERP_MAP,
                         help='US version 2 perp map; relative paths resolve from the repo root')
@@ -662,8 +714,8 @@ def main(argv=None):
     parser.add_argument('--out', type=Path, default=Path('.quant_targets_out/backtest.md'))
     parser.add_argument('--json', type=Path, dest='json_path', default=Path('.quant_targets_out/backtest.json'))
     args = parser.parse_args(argv)
-    if args.rule == 'volscale' and (args.market != 'us' or args.backtest):
-        parser.error('--rule volscale requires --market us and cannot be combined with --backtest')
+    if args.rule in ('volscale', 'long100') and (args.market != 'us' or args.backtest):
+        parser.error(f'--rule {args.rule} requires --market us and cannot be combined with --backtest')
     if args.backtest:
         if args.market != 'crypto' or args.write:
             parser.error('--backtest is crypto-only and cannot be combined with --write')

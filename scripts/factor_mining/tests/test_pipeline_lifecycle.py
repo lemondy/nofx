@@ -192,6 +192,7 @@ def test_constants_exported_and_s1_gate_accepts_positive_and_never_touches_live(
         perp_map_path=perp_map_path,
         ledger_path=ledger_path,
         now=datetime(2026, 12, 6, 3, 15, tzinfo=UTC),
+        record_s1_ledger=True,
     )
 
     # Live quant_targets.json was NEVER mutated
@@ -254,6 +255,7 @@ def test_constants_exported_and_s1_gate_accepts_positive_and_never_touches_live(
         perp_map_path=perp_map_path,
         ledger_path=ledger_path,
         now=datetime(2026, 12, 6, 3, 20, tzinfo=UTC),
+        record_s1_ledger=True,
     )
     assert len(evolution_ledger.read_rows(ledger_path)) == 2
     assert len(json.loads((prom_dir / "fq_pairs.json").read_text())["pairs"]) == 1
@@ -350,6 +352,7 @@ def test_invvol_fresh_refresh_and_cli_main(tmp_path: Path):
         "--promotion-dir", str(prom_dir),
         "--db", str(db_path),
         "--ledger", str(ledger_path),
+        "--record-s1-ledger",
     ])
     assert rc == 0
     cand = json.loads((fm_root / "crypto/quant_targets_candidate.json").read_text())
@@ -816,6 +819,128 @@ def test_partial_missing_vol_fills_leg_median_instead_of_equal_weight(tmp_path: 
     short_vals = [w[f"STK{i:02d}BUSDT"] for i in range(24, 30)]
     assert len(set(short_vals)) == 1
     assert sum(-x for x in short_vals) == pytest.approx(0.50, abs=1e-5)
+
+
+def test_rolling_s1_ledger_default_off_and_env_opt_in(tmp_path: Path, monkeypatch):
+    fm_root = tmp_path / "factor_mining"
+    prom_dir = tmp_path / "promotion"
+    db_path = tmp_path / "missing.db"
+    ledger_path = tmp_path / "ledger.jsonl"
+
+    _write_json(fm_root / "crypto/qlib_summary.json", _sample_qlib_summary("crypto", as_of="2026-12-10"))
+    _write_json(fm_root / "crypto/qlib_scores.json", _sample_qlib_scores("crypto", [f"C{i}USDT" for i in range(12)], as_of="2026-12-10"))
+
+    monkeypatch.delenv("FM_RECORD_S1_LEDGER", raising=False)
+    pl.run_lifecycle(
+        root=fm_root,
+        promotion_dir=prom_dir,
+        db_path=db_path,
+        ledger_path=ledger_path,
+        now=datetime(2026, 12, 11, 3, 0, tzinfo=UTC),
+    )
+    assert not ledger_path.exists()
+
+    # Explicit False overrides env flag
+    monkeypatch.setenv("FM_RECORD_S1_LEDGER", "1")
+    pl.run_lifecycle(
+        root=fm_root,
+        promotion_dir=prom_dir,
+        db_path=db_path,
+        ledger_path=ledger_path,
+        now=datetime(2026, 12, 11, 3, 5, tzinfo=UTC),
+        record_s1_ledger=False,
+    )
+    assert not ledger_path.exists()
+
+    # Env opt-in appends when record_s1_ledger is omitted
+    pl.run_lifecycle(
+        root=fm_root,
+        promotion_dir=prom_dir,
+        db_path=db_path,
+        ledger_path=ledger_path,
+        now=datetime(2026, 12, 11, 3, 10, tzinfo=UTC),
+    )
+    rows = evolution_ledger.read_rows(ledger_path)
+    assert len(rows) == 1
+    assert rows[0]["track"] == "fq_crypto"
+
+
+def test_quant_breaker_killed_gates_lifecycle_and_surfaces_dsr_warning(tmp_path: Path, monkeypatch):
+    fm_root = tmp_path / "factor_mining"
+    prom_dir = tmp_path / "promotion"
+    db_path = tmp_path / "missing.db"
+
+    _write_json(fm_root / "us/qlib_summary.json", _sample_qlib_summary("us", as_of="2026-12-12"))
+    _write_json(fm_root / "us/qlib_scores.json", _sample_qlib_scores("us", ["AAPL", "MSFT", "NVDA", "AMD", "META", "AMZN"], as_of="2026-12-12"))
+    _write_json(fm_root / "crypto/qlib_summary.json", _sample_qlib_summary("crypto", as_of="2026-12-12"))
+    _write_json(fm_root / "crypto/qlib_scores.json", _sample_qlib_scores("crypto", [f"C{i}USDT" for i in range(12)], as_of="2026-12-12"))
+    _write_json(
+        fm_root / "quant_breaker_audit.json",
+        {
+            "markets": {
+                "us": {"verdict": "BREAKER_KILLED", "killed_by": ["weak_val_neutral_ic", "non_positive_ls_sharpe"]},
+                "crypto": {"verdict": "SURVIVED", "killed_by": []},
+            }
+        },
+    )
+    _write_json(
+        fm_root / "dsr_audit.json",
+        {
+            "us_zoo": {"horizons": {"5": {"ensemble": {"gate_status": "OVERFIT_WARNING"}}}},
+            "crypto_zoo": {"horizons": {"3": {"ensemble": {"gate_status": "PASS"}}}},
+        },
+    )
+    _write_json(
+        prom_dir / "fq_pairs.json",
+        {
+            "pairs": [
+                {"id": "fq-us-ready", "title": "US Ready", "market": "us"},
+                {"id": "fq-crypto-ready", "title": "Crypto Ready", "market": "crypto"},
+            ]
+        },
+    )
+
+    def fake_score(fq_pairs_doc, _db, now=None):
+        return {
+            "pairs": [
+                {"id": "fq-us-ready", "title": "US Ready", "market": "us", "verdict": "ready"},
+                {"id": "fq-crypto-ready", "title": "Crypto Ready", "market": "crypto", "verdict": "ready"},
+            ]
+        }
+
+    monkeypatch.setattr(pl.fq_us_s2_report, "score_fq_pairs", fake_score)
+    res = pl.run_lifecycle(root=fm_root, promotion_dir=prom_dir, db_path=db_path)
+    ls = res["lifecycle_status"]
+
+    us_st = ls["markets"]["us"]
+    assert us_st["breaker_killed"] is True
+    assert us_st["s1_passed"] is False
+    assert us_st["stage"] == "breaker_killed"
+    assert us_st["breaker_killed_by"] == ["weak_val_neutral_ic", "non_positive_ls_sharpe"]
+    assert us_st["dsr_overfit_warning"] is True
+    assert not (fm_root / "us/quant_targets_candidate.json").exists()
+
+    cr_st = ls["markets"]["crypto"]
+    assert cr_st["breaker_killed"] is False
+    assert cr_st["s1_passed"] is True
+    assert cr_st["dsr_overfit_warning"] is False
+    assert ls["markets"]["hk"]["dsr_overfit_warning"] is None
+
+    assert [p["id"] for p in ls["ready_for_approval"]] == ["fq-crypto-ready"]
+
+
+def test_pipeline_lifecycle_lazy_imports_convex_mvo():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "sys.modules['scripts.factor_mining.convex_mvo'] = None\n"
+        "import scripts.factor_mining.pipeline_lifecycle as pl\n"
+        "assert hasattr(pl, 'run_lifecycle')\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
 
 
 

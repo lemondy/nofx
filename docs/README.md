@@ -12,17 +12,17 @@ Welcome to the NOFX documentation! This page helps you find the right documentat
 
 | Document | Description | 描述 |
 |----------|-------------|------|
-| [Main README](../README.md) | Project overview, features, quick start | 项目概述、功能、快速入门 |
-| [Getting Started Index (EN)](getting-started/README.md) | All deployment options | 所有部署选项 |
-| [Getting Started Index (中文)](getting-started/README.zh-CN.md) | 所有部署选项 | All deployment options |
-| [Docker Deployment (EN)](getting-started/docker-deploy.en.md) | Deploy with Docker (recommended) | Docker 部署（推荐） |
-| [Docker Deployment (中文)](getting-started/docker-deploy.zh-CN.md) | Docker 部署指南（中文） | Docker deployment guide |
+| [Main README (EN)](../README.md) | Current Qora / NOFX overview, status snapshot, quick start | 项目概述、现状快照、快速开始 |
+| [Main README (中文)](i18n/zh-CN/README.md) | Canonical Chinese project README | 中文主 README |
+| [System Review & Upgrade Log](reviews/README.md) | Time-series reviews & architectural upgrades | 系统审查与升级日志 |
+| [Getting Started Index (EN)](getting-started/README.md) | Setup & exchange API guides | 所有部署与接入选项 |
+| [Getting Started Index (中文)](getting-started/README.zh-CN.md) | 中文快速开始与交易所配置 | All setup options |
 | [Custom API (EN)](getting-started/custom-api.en.md) | Connect custom AI API providers | 连接自定义 AI API |
 | [Custom API (中文)](getting-started/custom-api.md) | 连接自定义 AI API 提供商 | Custom AI provider guide |
 
 **Quick Links:**
 - 📖 See all options → [Getting Started](getting-started/README.md) / [快速开始](getting-started/README.zh-CN.md)
-- 🐳 Want easiest setup? → [Docker (EN)](getting-started/docker-deploy.en.md) / [Docker (中文)](getting-started/docker-deploy.zh-CN.md)
+- 🐳 Local source Docker → [`docker-compose.yml`](../docker-compose.yml) / [README](../README.md)
 - 🤖 Custom AI model? → [Custom API (EN)](getting-started/custom-api.en.md) / [自定义 API](getting-started/custom-api.md)
 
 ---
@@ -108,7 +108,7 @@ Welcome to the NOFX documentation! This page helps you find the right documentat
 
 | Document | Description | 描述 |
 |----------|-------------|------|
-| [License (MIT)](../LICENSE) | Open source license | 开源许可证 |
+| [License (AGPL-3.0)](../LICENSE) | Open source license | 开源许可证 |
 | [Changelog (EN)](../CHANGELOG.md) | Version history and updates | 版本历史和更新 |
 | [Changelog (中文)](../CHANGELOG.zh-CN.md) | 版本历史和更新 | Version history and updates |
 | [Security Policy](../SECURITY.md) | Vulnerability disclosure | 漏洞披露政策 |

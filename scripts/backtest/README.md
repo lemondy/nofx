@@ -27,12 +27,12 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m unittest discover -s scripts/backt
 |---|---|
 | `scripts/backtest entry / exit` | 默认走 **NautilusTrader 1.222.0**（传 `--engine backtrader` 可切回历史冻结口径）；Market/Limit/Stop、OCO、手续费、滑点和账户盈亏 |
 | `scripts/backtest stocks` | 离线美股多资产共享资金组合；每策略独立 Cerebro，原生 broker/订单/手续费/分析器 |
-| `scripts/backtest ml-dataset` | 两套出场策略的收益标签均通过同一个 Backtrader 适配器生成 |
-| `scripts/backtest ml-eval` | 信号特征的统计检验，不执行订单；拒绝未标记为 Backtrader 的旧标签 |
+| `scripts/backtest ml-dataset` | 默认走 `--engine nautilus`（`nt_engine`），两套出场策略标签使用同一引擎生成；`--engine backtrader` 仅保留给冻结研究回归 |
+| `scripts/backtest ml-eval` | 信号特征的统计检验，不执行订单；仅接受标记为 `nautilus_trader` 或 `backtrader` 的标签，拒绝旧模拟器来源 |
 | `market/breakout/backtest.go`，`GET /api/breakout/params` | 突破信号的 1h/4h/24h 前瞻收益研究，`evaluation_scope=signal_forward_returns_research_only`；没有订单、账户或 SL/TP 模拟，不属于交易执行回测 |
 | `GET /api/entry-quality-stats` | 实盘决策质量与已发生交易结果的聚合，不是历史回测执行入口 |
 
-选择 [Backtrader](https://github.com/mementum/backtrader) 是因为现有信号提取、缓存和 ML 工具都是 Python，能直接复用数据。Backtrader 免费开源，采用 GPL-3.0 许可证；不需要平台注册或付费服务。项目只实现数据和策略适配，**不再维护自写撮合、仓位账务或盈亏模拟器**，缺少依赖时明确退出，不回退到旧逻辑。
+以下为历史兼容层说明：项目最初基于 [Backtrader](https://github.com/mementum/backtrader)（GPL-3.0）替代自写撮合与盈亏模拟器；自 2026-11-16 起，`entry` / `exit` / `ml-dataset` / `replay-score` 已默认切换至 **NautilusTrader 1.222.0 + QuantStats 0.0.86**，`--engine backtrader` 仅用于只读兼容冻结的 `PREREG_SHA256` 研究与历史 `stocks` / `volrix` 脚本。缺少对应依赖时明确退出，不回退到旧逻辑。
 
 `entry` / `exit` 用于独立信号的出场/入场规则研究，每笔等权归一到初始风险 R；`stocks` 是多资产、共享资金的股票组合回测。均不模拟合约保证金，没有新增 Web 回测页面。
 
@@ -67,9 +67,9 @@ uv pip install --python .venv/bin/python -r scripts/backtest/requirements.txt
 .venv/bin/python -m unittest discover -s scripts/backtest/tests -v
 ```
 
-`signals` / `fetch` 的数据工具和命令帮助仍可用不含 Backtrader 的 Python 环境执行。`entry` / `exit` / `ml-dataset` 必须使用安装了依赖的环境。
+`signals` / `fetch` 的数据工具和命令帮助仍可用不含 Backtrader / NautilusTrader 的 Python 环境执行。`entry` / `exit` / `ml-dataset` / `replay-score` 必须使用安装了依赖的环境。
 
-通用参数：`--db` 默认 `<repo>/data/data.db`，`--cache` 默认 `data/backtest_cache`，`--signals` 默认 `<cache>/signals.json`，`--trader` / `--trader-id` 可选择策略。回测命令的 `--engine` 只接受 `backtrader`。
+通用参数：`--db` 默认 `<repo>/data/data.db`，`--cache` 默认 `data/backtest_cache`，`--signals` 默认 `<cache>/signals.json`，`--trader` / `--trader-id` 可选择策略。回测命令的 `--engine` 默认为 `nautilus`；`backtrader` 仅保留用于冻结预注册研究与历史回归兼容。
 
 成交参数：`--commission 0.0005` 表示每次成交收取 0.05%；默认对所有订单使用同一费率，包括限价单，不区分 maker/taker。`--slippage 0.0003` 表示市价/止损默认滑点 0.03%；限价单不额外滑点。`--limit-valid-min 45` 为从原始信号时间起算的限价有效期。`--limit-fill` 选择限价成交模式：`through`（默认）要求价格穿过限价至少 1 个 tick 才成交，`touch` 为触价即成交的旧行为；穿价阈值优先取信号/品种的 tick 字段，缺省按该限价的 0.01% 近似（无交易所 tick 数据时的保守近似）。这些都使用原生 broker 配置；费用根据实际成交价格和实际数量收取（同根止损的估算出场费除外，见下）。
 
@@ -83,7 +83,7 @@ uv pip install --python .venv/bin/python -r scripts/backtest/requirements.txt
 | 历史成交标签 | `trader_positions` 的匹配结果，仅作实盘标签分组；不决定模拟限价单是否成交或成交价格 |
 | 基线出场参数 | `traders.strategy_id → strategies.config.risk_control`，每次运行读取当前配置；CSV 保存实际参数 |
 | K 线 | 币安 `fapi/v1/klines` → `<cache>/{kl1m,kl5m}/{SYMBOL}_{t0ms}.json`；每行 `[openMs,o,h,l,c]` |
-| NAS MySQL K 线（只读） | `scripts/backtest/nas_klines.py` 直连局域网 MariaDB（`192.168.50.244:3307`，`.env` `NAS_MYSQL_*`）；`crypto_klines`（`1h`/`4h`/`1d`）与 `us_daily`（已复权 1d）；因子管线可用 `scripts.factor_mining.data_fetch --source nas-mysql\|hybrid` |
+| NAS MySQL K 线（只读） | `scripts/backtest/nas_klines.py` 直连局域网 MariaDB（`192.168.1.36:3307`，`.env` `NAS_MYSQL_*`）；`crypto_klines`（`1h`/`4h`/`1d`）与 `us_daily`（已复权 1d）；因子管线可用 `scripts.factor_mining.data_fetch --source nas-mysql\|hybrid` |
 
 信号去重沿用原来的方法：同币同向连续限价决策间隔小于 `--dedupe-min`（默认 60 分钟），且期间无实盘成交，合并为一个信号。模拟只提交首次决策的订单，不使用 `sl_last` / `tp_last` / 实际 `fill_px` 来重建未来状态。合并后的撤单/改价过程没有重放。
 
@@ -136,7 +136,7 @@ Backtrader 参考：[订单执行](https://www.backtrader.com/docu/order-creatio
 
 ## quant_audit 信号审计
 
-`python3 -m scripts.backtest.quant_audit` 用于信号层面的审计与基准对比，**不是下单模拟器**：不模拟杠杆、资金费率、止损或订单成交时序。`positions[i]` 表示第 i 根收盘决定的目标敞口，第 i+1 根收益才应用，并在生效 bar 扣除换向成本。涉及订单与盈亏的结论仍走上述 `scripts/backtest` 的 Backtrader 主流程。
+`python3 -m scripts.backtest.quant_audit` 用于信号层面的审计与基准对比，**不是下单模拟器**：不模拟杠杆、资金费率、止损或订单成交时序。`positions[i]` 表示第 i 根收盘决定的目标敞口，第 i+1 根收益才应用，并在生效 bar 扣除换向成本。涉及订单与盈亏的结论仍走上述 `scripts/backtest` 的 NautilusTrader 主流程（冻结研究传 `--engine backtrader`）。
 
 可复用入口包括 `audit_returns`（对齐对数收益的时间切分裁决）、`grid_around` / `sweep_plateau`（参数邻域平台判定），以及 `flag_lookahead_signal`（信号函数截断因果性检验）。`flag_lookahead` 仅是额外滞后一根后的 Sharpe 衰减启发式，不能代替因果性检验；截断检验未报警也只表示所选点未发现泄漏。NaN/inf 按对应日期成对过滤后保序切分；训练窗或保留窗少于 20 期时返回 `INSUFFICIENT_SAMPLE`，不输出收益指标。默认 60/40 切分采用整数截断，至少需要 48 期（28/20），40 期只有 24/16，仍不足。
 
@@ -287,7 +287,7 @@ $P check --cross-check                  # 校验全部缓存；--cross-check 对
 
 ## 离线 LLM 决策重放（llmreplay / replay-score）
 
-先用 `cmd/llmreplay` 固定历史提示词样本，再把各组的新开仓交给现有 Backtrader 入场/出场适配器。数据库通过 `file:...?mode=ro` 打开，不启动交易员、不迁移表、不下单。`--trader` 接受完整 id 或唯一名称；日期为 UTC，`since` 含、`until` 不含。
+先用 `cmd/llmreplay` 固定历史提示词样本，再把各组的新开仓交给现有入场/出场适配器（`replay-score` 默认 `--engine nautilus`，历史冻结研究可显式传 `--engine backtrader`）。数据库通过 `file:...?mode=ro` 打开，不启动交易员、不迁移表、不下单。`--trader` 接受完整 id 或唯一名称；日期为 UTC，`since` 含、`until` 不含。
 
 ```bash
 # 预演：写 sample.json，打印分层权重、补丁命中与输入 token 粗估；绝不调用 LLM
@@ -337,7 +337,7 @@ go run ./cmd/llmreplay --trader mac-nofx --since 2026-10-01 --until 2026-11-01 \
 
 每行保存时间、组别、开仓列表（方向、订单类型、入场/限价、SL、TP、置信度）、解析决策、原始回复及其哈希、耗时和错误。市价回复未给价格时 `entry_price=0`，实际模拟价由下一根 K 线成交决定。逐项校验拒绝或内核安全回退会记解析失败，不能当成成功的零开仓。解析包装仅新增代码：使用既有逐项解析和批内冲突处理，未知账户/持仓状态取中性值；不补造 gate/anchor，不做线上防追高、规则与账户风控过滤，保留 SL/TP、动作、限价等结构校验。
 
-评分不做历史成交匹配、不合并连续限价信号，也不按模拟持仓阻挡后续决策点；每个历史状态下的开仓都独立研究。复用 `exitsim.build_trade` 与 `backtrader_adapter.run_trade`，只保留决策 SL/TP、完整止盈和时间止损（默认 72h），限价有效期默认 45 分钟；费用/滑点/限价穿价沿用 entry 默认值，可用同名参数覆盖。没有 SL 的开仓不计入并计数；未成交限价贡献 0；没有开仓的决策点贡献 0。缓存须覆盖信号至 horizon（限价再加有效期与 10 分钟退出缓冲），缺失/短缺 K 线或未完成交易会排除整个配对点，避免覆盖不足选择性留下早止盈样本；默认不下载。现有 fetch 的覆盖长度通常足够 72h，设置更长 horizon 时仍可能报告缺失。
+评分不做历史成交匹配、不合并连续限价信号，也不按模拟持仓阻挡后续决策点；每个历史状态下的开仓都独立研究。默认通过 `exitsim._run_trade_for_engine(..., engine='nautilus')` 调度 **NautilusTrader** 适配器（仅冻结研究传 `--engine backtrader` 走 `backtrader_adapter.run_trade`），只保留决策 SL/TP、完整止盈和时间止损（默认 72h），限价有效期默认 45 分钟；费用/滑点/限价穿价沿用 entry 默认值，可用同名参数覆盖。没有 SL 的开仓不计入并计数；未成交限价贡献 0；没有开仓的决策点贡献 0。缓存须覆盖信号至 horizon（限价再加有效期与 10 分钟退出缓冲），缺失/短缺 K 线或未完成交易会排除整个配对点，避免覆盖不足选择性留下早止盈样本；默认不下载。现有 fetch 的覆盖长度通常足够 72h，设置更长 horizon 时仍可能报告缺失。
 
 配对差为每点 `R_variant − R_baseline`，用分层权重求均值；SE 使用 UTC 日聚类 sandwich（`G/(G−1)` 修正），95% CI 使用正态临界值。按有效配对的 UTC 日排序，前 ceil(日数/2) 天为 dev，其余为 holdout，两半分别报告加权统计。少于两个 UTC 日仍保留均值，但无法估计 SE；合并 z 或任一半均值不可估计时不能 `strong` / `screen_pass`。解析失败率按各组计算，取最大值执行 >10% 门槛，避免其他成功组稀释问题；解析失败、调用失败、patch_miss 均不参与有效配对。补丁命中率 = 1 − 变体组 patch_miss 行数 / 清单记录数，使用指定模型、repeat、变体哈希的缓存行，在排除无效配对前计算。报告还含开仓率、决策一致率（忽略推理文字与注释）、方向翻转、成交开仓加权 avgR 与可用时的 failure_mode 描述性关联。缺少 `trade_journal.failure_mode` 会明确显示不可用，不修改 schema。噪声可省略，但会提示健康检查缺失。
 
@@ -477,3 +477,11 @@ python -m unittest scripts.backtest.tests.test_corr_state_scaler_study -v
 脚本校验 manifest、validation、按文件名拼接的 685 个日线文件及交易 JSONL 的冻结哈希，分别构建 TOP10、TOP20、TOP50 时点组合。比较 HAR 与加入相关性状态的月度校准预测和只减不加的仓位缩放，输出 `results.json` 与中文 `report.md`，包括无目标尾端预测及 TOP20 的 LLM 交易叠加。数据校验失败保留诊断并返回 1。`--write-ledger [PATH]` 可选追加 `crypto_llm` S1/C，默认账本为 `data/evolution/ledger.jsonl`，非 invalid 结果要求实际 K=4。
 
 预注册同时要求 TOP10 与至少 15 个可用相关性成员，故 TOP10 无有效特征，R3 必定不通过。脚本严格保留该约束并报告空样本。正式研究只运行一次，补充约定见报告。
+
+## 研究风控、归因与基线快照工具
+
+| 模块 | 职责与主要入口 |
+|---|---|
+| `scripts/backtest/quant_breaker.py` | 5 项对抗证伪测试（LOSO、参数悬崖、最差窗口、成本扫描 +0/3/5/10 bps、+1 bar 延迟），`compute_data_sha256` 数据指纹，以及带 `fcntl.flock` 锁的单次留出集网关 `SealedEvalGateway`；也提供夜间 CLI `--root ... --out-json ...` |
+| `scripts/backtest/live_markout_attribution.py` | 只读实盘成交归因：决策参考价→成交价有符号滑点（bps）、严格因果 `ASOF` 多周期 markout（日线 `+1d`/`+5d`，传 `--intraday` 含 `+1h`/`+4h`/`+24h`）、手续费证据分级（`exchange_reported` / `explicit_zero` / `missing`） |
+| `scripts/backtest/baseline_pin.py` | 纯标准库不可变 JSON 基线快照工具：`pin_json_snapshot(src_path, dst_dir)` 复制原字节为 `<stem>-<sha256[:12]>.json` 并校验 SHA-256（拒绝覆盖内容漂移的同名快照）；`load_pinned_json(path, expected_sha256)` 强制验证完整 64 位 SHA-256，漂移即抛错 |

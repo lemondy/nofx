@@ -1,0 +1,274 @@
+{
+  "generated_at": "2026-12-11T16:47:32.969755+00:00",
+  "prereg": "docs/research/2026-12-12-crypto-multi-engine-weekend-s1-prereg.md",
+  "prereg_sha256": "ca768f782fc34c194bc7c68bb2bd33bdacebc700c81c2e36563fc4ae8a83d537",
+  "nt_version": "1.222.0",
+  "elapsed_sec": 32.58,
+  "result": {
+    "track": "fq_crypto",
+    "val_window": [
+      "2025-05-30",
+      "2026-05-24"
+    ],
+    "holdout_window": [
+      "2026-05-30",
+      "2026-11-17"
+    ],
+    "artifact_sha256": {
+      "crypto/ensemble.json": "bc14c9d2ab464d32dab2723240073109b830014a966a875d0ff8e80dc252e358",
+      "crypto/zoo.json": "c4ca7d1c670d0e4121b11eb74feb92b42894c458df59bffee392f51dad53db37"
+    },
+    "baseline": {
+      "val": {
+        "total_return": -0.353972,
+        "annual_return": 0.0,
+        "sharpe": -2.0821,
+        "calmar": -0.8536,
+        "max_drawdown": -0.420211,
+        "fills": 3748,
+        "funding_paid": 1163.74
+      },
+      "holdout": {
+        "total_return": 0.029086,
+        "annual_return": 0.0,
+        "sharpe": 0.3803,
+        "calmar": 0.3853,
+        "max_drawdown": -0.163773,
+        "fills": 1842,
+        "funding_paid": 223.24
+      }
+    },
+    "diagnostics": {
+      "d1_baseline_weekday_vs_weekend": {
+        "val": {
+          "weekday_mon_fri": {
+            "n_days": 255,
+            "mean_bps": -9.78,
+            "cum_return": -0.2333,
+            "sharpe_ann": -1.4,
+            "win_rate": 0.4471
+          },
+          "weekend_sat_sun": {
+            "n_days": 104,
+            "mean_bps": -16.05,
+            "cum_return": -0.1574,
+            "sharpe_ann": -1.838,
+            "win_rate": 0.4231
+          }
+        },
+        "holdout": {
+          "weekday_mon_fri": {
+            "n_days": 122,
+            "mean_bps": 12.25,
+            "cum_return": 0.1497,
+            "sharpe_ann": 1.546,
+            "win_rate": 0.5574
+          },
+          "weekend_sat_sun": {
+            "n_days": 49,
+            "mean_bps": -22.16,
+            "cum_return": -0.1049,
+            "sharpe_ann": -2.412,
+            "win_rate": 0.3878
+          }
+        }
+      },
+      "d2_standalone_ema6_60_cta": {
+        "val": {
+          "total_return": 0.165166,
+          "annual_return": 0.0,
+          "sharpe": 0.5624,
+          "calmar": 0.5299,
+          "max_drawdown": -0.317302,
+          "fills": 1007,
+          "funding_paid": 839.49
+        },
+        "holdout": {
+          "total_return": 0.411322,
+          "annual_return": 0.0,
+          "sharpe": 1.9109,
+          "calmar": 7.8911,
+          "max_drawdown": -0.137662,
+          "fills": 510,
+          "funding_paid": 210.88
+        }
+      },
+      "d3_standalone_weekend38h_1h": {
+        "val": {
+          "total_return": -0.105242,
+          "annual_return": 0.0,
+          "sharpe": -0.4085,
+          "calmar": -0.4202,
+          "max_drawdown": -0.254437,
+          "fills": 503,
+          "funding_paid": 58.24,
+          "active_weekend_slots": 81,
+          "flat_weekend_slots": 23
+        },
+        "holdout": {
+          "total_return": 0.349098,
+          "annual_return": 0.0,
+          "sharpe": 3.0288,
+          "calmar": 13.5329,
+          "max_drawdown": -0.066125,
+          "fills": 218,
+          "funding_paid": -9.62,
+          "active_weekend_slots": 37,
+          "flat_weekend_slots": 13
+        }
+      },
+      "val_daily_return_corr": {
+        "B_cs_ls": {
+          "B_cs_ls": 1.0,
+          "CTA_EMA6_60": 0.0977,
+          "Weekend38h": -0.0052
+        },
+        "CTA_EMA6_60": {
+          "B_cs_ls": 0.0977,
+          "CTA_EMA6_60": 1.0,
+          "Weekend38h": 0.1191
+        },
+        "Weekend38h": {
+          "B_cs_ls": -0.0052,
+          "CTA_EMA6_60": 0.1191,
+          "Weekend38h": 1.0
+        }
+      }
+    },
+    "h1_ema_cta_blend": {
+      "idea_id": "fq-crypto-ema6-60-blend-v1",
+      "track": "fq_crypto",
+      "change_type": "E",
+      "baseline_version": "ls_invvol_protected_v1_h3_ensemble",
+      "val": {
+        "total_return": -0.103041,
+        "annual_return": 0.0,
+        "sharpe": -0.2606,
+        "calmar": -0.4131,
+        "max_drawdown": -0.253354
+      },
+      "holdout": {
+        "total_return": 0.21991,
+        "annual_return": 0.0,
+        "sharpe": 1.7589,
+        "calmar": 5.4034,
+        "max_drawdown": -0.09781
+      },
+      "paired_val": {
+        "n_days": 359,
+        "mean_diff_bps": 9.6181,
+        "z_week": 1.4279,
+        "ci95_bps": [
+          -3.5842,
+          22.8203
+        ]
+      },
+      "paired_ho": {
+        "n_days": 171,
+        "mean_diff_bps": 10.1565,
+        "z_week": 1.1098,
+        "ci95_bps": [
+          -7.7811,
+          28.094
+        ]
+      },
+      "placebo": {
+        "draws": 20,
+        "median_sharpe": -1.6417,
+        "p90_sharpe": -1.0702,
+        "placebo_p": 0.0476
+      },
+      "verdict": "partial"
+    },
+    "h2_weekend38h_blend": {
+      "idea_id": "fq-crypto-weekend38h-blend-v1",
+      "track": "fq_crypto",
+      "change_type": "E",
+      "baseline_version": "ls_invvol_protected_v1_h3_ensemble",
+      "val": {
+        "total_return": -0.231257,
+        "annual_return": 0.0,
+        "sharpe": -1.722,
+        "calmar": -0.8451,
+        "max_drawdown": -0.277645
+      },
+      "holdout": {
+        "total_return": 0.183011,
+        "annual_return": 0.0,
+        "sharpe": 2.0633,
+        "calmar": 9.5182,
+        "max_drawdown": -0.045335
+      },
+      "paired_val": {
+        "n_days": 359,
+        "mean_diff_bps": 4.5759,
+        "z_week": 0.9542,
+        "ci95_bps": [
+          -4.8229,
+          13.9747
+        ]
+      },
+      "paired_ho": {
+        "n_days": 171,
+        "mean_diff_bps": 7.8876,
+        "z_week": 1.2116,
+        "ci95_bps": [
+          -4.8725,
+          20.6478
+        ]
+      },
+      "placebo": {
+        "draws": 20,
+        "median_sharpe": -1.6516,
+        "p90_sharpe": -1.3003,
+        "placebo_p": 0.619
+      },
+      "verdict": "partial"
+    },
+    "h3_multi_engine_3way": {
+      "idea_id": "fq-crypto-multi-engine-3way-v1",
+      "track": "fq_crypto",
+      "change_type": "E",
+      "baseline_version": "ls_invvol_protected_v1_h3_ensemble",
+      "val": {
+        "total_return": -0.108126,
+        "annual_return": 0.0,
+        "sharpe": -0.4447,
+        "calmar": -0.5259,
+        "max_drawdown": -0.208842
+      },
+      "holdout": {
+        "total_return": 0.245667,
+        "annual_return": 0.0,
+        "sharpe": 2.3479,
+        "calmar": 9.2798,
+        "max_drawdown": -0.064464
+      },
+      "paired_val": {
+        "n_days": 359,
+        "mean_diff_bps": 9.0206,
+        "z_week": 1.3966,
+        "ci95_bps": [
+          -3.639,
+          21.6801
+        ]
+      },
+      "paired_ho": {
+        "n_days": 171,
+        "mean_diff_bps": 11.0533,
+        "z_week": 1.3488,
+        "ci95_bps": [
+          -5.0083,
+          27.115
+        ]
+      },
+      "placebo": {
+        "draws": 20,
+        "median_sharpe": -1.7117,
+        "p90_sharpe": -1.1463,
+        "placebo_p": 0.0952
+      },
+      "verdict": "partial"
+    }
+  }
+}

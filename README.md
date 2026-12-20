@@ -1,340 +1,158 @@
-<h1 align="center">NOFX</h1>
+<h1 align="center">Qora</h1>
 
 <p align="center">
-  <strong>Your personal AI trading assistant.</strong><br/>
-  <strong>Any market. Any model. Pay with USDC, not API keys.</strong>
+  <strong>Self-hosted AI &amp; programmatic quantitative trading platform.</strong><br/>
+  <strong>Crypto Perpetuals · US Stocks (bStock &amp; 5×23 TradFi Perps) · HK Equity Perpetuals</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoFxAiOS/nofx/stargazers"><img src="https://img.shields.io/github/stars/NoFxAiOS/nofx?style=for-the-badge" alt="Stars"></a>
-  <a href="https://github.com/NoFxAiOS/nofx/releases"><img src="https://img.shields.io/github/v/release/NoFxAiOS/nofx?style=for-the-badge" alt="Release"></a>
-  <a href="https://github.com/NoFxAiOS/nofx/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=for-the-badge" alt="License"></a>
-  <a href="https://t.me/nofx_dev_community"><img src="https://img.shields.io/badge/Telegram-Community-blue?style=for-the-badge&logo=telegram" alt="Telegram"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat" alt="License"></a>
+  <img src="https://img.shields.io/badge/Go-1.25.3-00ADD8?style=flat&logo=go" alt="Go">
+  <img src="https://img.shields.io/badge/React-18.3%20%2B%20Vite%206-61DAFB?style=flat&logo=react" alt="React">
+  <img src="https://img.shields.io/badge/macOS-Qora.app%20(WKWebView)-111111?style=flat&logo=apple" alt="Qora macOS">
+  <img src="https://img.shields.io/badge/Quant-NautilusTrader%20%2B%20Qlib-2F6F4E?style=flat" alt="Quant Stack">
 </p>
 
 <p align="center">
-  <a href="https://golang.org/"><img src="https://img.shields.io/badge/Go-1.21+-00ADD8?style=flat&logo=go" alt="Go"></a>
-  <a href="https://reactjs.org/"><img src="https://img.shields.io/badge/React-18+-61DAFB?style=flat&logo=react" alt="React"></a>
-  <a href="https://x402.org"><img src="https://img.shields.io/badge/x402-USDC%20Payments-2775CA?style=flat" alt="x402"></a>
-  <a href="https://claw402.ai"><img src="https://img.shields.io/badge/Claw402-AI%20Gateway-FF6B35?style=flat" alt="Claw402"></a>
-</p>
-
-<p align="center">
-  <a href="README.md">English</a> ·
+  <strong>English</strong> ·
   <a href="docs/i18n/zh-CN/README.md">中文</a> ·
-  <a href="docs/i18n/ja/README.md">日本語</a> ·
-  <a href="docs/i18n/ko/README.md">한국어</a> ·
-  <a href="docs/i18n/ru/README.md">Русский</a> ·
-  <a href="docs/i18n/uk/README.md">Українська</a> ·
-  <a href="docs/i18n/vi/README.md">Tiếng Việt</a>
+  <a href="docs/reviews/README.md">Review &amp; Upgrade Log</a> ·
+  <a href="docs/architecture/README.md">Architecture</a> ·
+  <a href="docs/research/quant-research-log.html">Quant Research Log</a>
 </p>
 
----
-
-NOFX is an open-source **autonomous** AI trading assistant. Unlike traditional AI tools that require you to manually configure models, manage API keys, and wire up data sources — NOFX's AI **perceives markets, selects models, and fetches data entirely on its own**. Zero human intervention. You set the strategy, the AI handles everything else.
-
-**Fully autonomous**: The AI decides which model to use, what market data to pull, when to trade — all by itself. No manual model configuration. No juggling API keys for different services. Just fund a USDC wallet and let it run.
-
-What makes it different: **built-in [x402](https://x402.org) micropayments**. No API keys. Fund a USDC wallet and pay per request. Your wallet is your identity.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
-```
-
-Open **http://127.0.0.1:3000**. Done.
+> **Fork notice:** This repository (`lemondy/nofx`) is a heavily evolved single-user self-hosted trading & quant research platform forked from [`NoFxAiOS/nofx`](https://github.com/NoFxAiOS/nofx) (AGPL-3.0, upstream merge-base `2026-04-04`). The Web UI and macOS desktop client are branded **Qora**; internal Go module, CLI binary, and some env prefixes remain `nofx`.
+>
+> **Deprecated upstream features:** Legacy **x402 / Claw402** USDC wallet payment flows and **TA-Lib** Go dependencies have been removed. Legacy language READMEs under `docs/i18n/{ja,ko,ru,uk,vi}/` and `README.ja.md` are retained as historical upstream snapshots.
 
 ---
 
-## How x402 Works
+## Trading & Research Capabilities
 
-Traditional flow: register account → buy credits → get API key → manage quota → rotate keys.
+The platform runs **four execution modes** alongside a standalone **Python quantitative research pipeline**:
 
-x402 flow:
+| Mode | Path | Status & Scope |
+|:-----|:-----|:---------------|
+| **LLM Trading (`ai_trading`)** | `kernel/` → `trader/` | Pre-computed market data, indicators, scanner evidence, and risk gates injected into structured prompts; LLM produces decisions verified programmatically before execution |
+| **Programmatic Factor Quant (`factor_quant`)** | `scripts/factor_mining/` → `trader/auto_trader_factor_quant*.go` | Purely programmatic target-weight rebalancing (no LLM). Paper-first by default; supports `allow_live=true` opt-in on Binance Futures (Crypto, US TradFi `5×23`, HK perpetuals) |
+| **US Stock Engine (`us_stock`)** | `kernel/stockengine/` | US equities via Binance bStock / TradFi perps (`5×23` session scheduling), paper ledger, and short-paper testing |
+| **Grid Trading (`grid_trading`)** | `kernel/grid_engine.go` | Regime-aware grid trading engine |
 
-```
-Request → 402 (here's the price) → wallet signs USDC → retry → done
-```
+### Additional Core Features
 
-No accounts. No API keys. No prepaid credits. One wallet, every model.
-
-### Built-in x402 Providers
-
-| Provider | Chain | Models |
-|:---------|:------|:-------|
-| <img src="web/public/icons/claw402.png" width="20" height="20" style="vertical-align: middle;"/> **[Claw402](https://claw402.ai)** | Base | GPT-5.4, Claude Opus, DeepSeek, Qwen, Grok, Gemini, Kimi — 15+ models |
+- **Quantitative Research & Backtesting:** `NautilusTrader 1.222.0` + `QuantStats 0.0.86` default backtest engine (`scripts/backtest/nt_engine.py`), `pyqlib 0.9.7` linear/ranking factor worker (`scripts/factor_mining/qlib_kernel.py`), read-only NAS MariaDB K-line store (`scripts/backtest/nas_klines.py`), nightly automation (`run_nightly.sh`), paper-research pipeline (`scripts/papers_pipeline/`), and strict S1/S2/S3 incremental evaluation (`data/evolution/ledger.jsonl`).
+- **News & Notifications:** Telegram Agent (long-polling + allowlisted API tool with `/confirm` nonce for mutations), **EquationNews** (`provider/eqnnews/`) signal relay, and 7-day push history.
+- **Portfolio Accounting & Observability:** `fundsledger` (Modified Dietz reconciliation), `netmeter` (HTTP/WS traffic metering), `SystemQualityPage`, `CodeReviewHistoryPage` (`GET /api/code-reviews`), and executable long-seat shadow observation.
+- **Security Hardening:** Single-user JWT + bcrypt + DB token revocation, AES-GCM/RSA `.env` encryption, SSRF dial-time validator (`security/url_validator.go`), and IDOR-checked trader routes.
+- **macOS Desktop Client (`Qora.app`):** Native Swift AppKit + WKWebView wrapper (`desktop/macos/NOFXApp.swift`) with independent `127.0.0.1:18080+` backend lifecycle, system proxy inheritance, and duplicate-process conflict guard.
 
 ---
 
-## What It Does
-
-| Feature | Description |
-|:--------|:------------|
-| **Multi-AI** | DeepSeek, Qwen, GPT, Claude, Gemini, Grok, Kimi, MiniMax, GLM — switch anytime |
-| **Multi-Exchange** | Binance, Bybit, OKX, Bitget, KuCoin, Gate, Hyperliquid, Aster, Lighter |
-| **Strategy Studio** | Visual builder — coin sources, indicators, risk controls |
-| **AI Competition** | AIs compete in real-time, leaderboard ranks performance |
-| **Telegram Agent** | Chat with your trading assistant — streaming, tool calling, memory |
-| **Dashboard** | Live positions, P/L, AI decision logs with Chain of Thought |
+## Markets, Exchanges & AI Providers
 
 ### Markets
+- **Crypto Perpetual Futures** (Binance Futures primary)
+- **US Equities** (Binance bStock / TradFi equity perpetuals with `5×23` schedule + SQLite paper ledger)
+- **Hong Kong Equities** (Binance HK equity perpetual mapping)
 
-Crypto · US Stocks · Forex · Metals
+### Exchange Adapters (`12` wired types + `binance_bstock`)
+- **CEX:** `binance`, `bybit`, `okx`, `bitget`, `kucoin`, `gate`, `indodax` *(spot skeleton — see open debt)*
+- **Perp-DEX:** `hyperliquid`, `aster`, `lighter`
+- **Equities / Sim:** `binance_stocks` (`binance_bstock`), `paper`
 
-### Exchanges (CEX)
-
-| Exchange | Status | Register (Fee Discount) |
-|:---------|:------:|:------------------------|
-| <img src="web/public/exchange-icons/binance.jpg" width="20" height="20" style="vertical-align: middle;"/> **Binance** | ✅ | [Register](https://www.binance.com/join?ref=NOFXENG) |
-| <img src="web/public/exchange-icons/bybit.png" width="20" height="20" style="vertical-align: middle;"/> **Bybit** | ✅ | [Register](https://partner.bybit.com/b/83856) |
-| <img src="web/public/exchange-icons/okx.svg" width="20" height="20" style="vertical-align: middle;"/> **OKX** | ✅ | [Register](https://www.okx.com/join/1865360) |
-| <img src="web/public/exchange-icons/bitget.svg" width="20" height="20" style="vertical-align: middle;"/> **Bitget** | ✅ | [Register](https://www.bitget.com/referral/register?from=referral&clacCode=c8a43172) |
-| <img src="web/public/exchange-icons/kucoin.svg" width="20" height="20" style="vertical-align: middle;"/> **KuCoin** | ✅ | [Register](https://www.kucoin.com/r/broker/CXEV7XKK) |
-| <img src="web/public/exchange-icons/gate.svg" width="20" height="20" style="vertical-align: middle;"/> **Gate** | ✅ | [Register](https://www.gatenode.xyz/share/VQBGUAxY) |
-
-### Exchanges (Perp-DEX)
-
-| Exchange | Status | Register (Fee Discount) |
-|:---------|:------:|:------------------------|
-| <img src="web/public/exchange-icons/hyperliquid.png" width="20" height="20" style="vertical-align: middle;"/> **Hyperliquid** | ✅ | [Register](https://app.hyperliquid.xyz/join/AITRADING) |
-| <img src="web/public/exchange-icons/aster.svg" width="20" height="20" style="vertical-align: middle;"/> **Aster DEX** | ✅ | [Register](https://www.asterdex.com/en/referral/fdfc0e) |
-| <img src="web/public/exchange-icons/lighter.png" width="20" height="20" style="vertical-align: middle;"/> **Lighter** | ✅ | [Register](https://app.lighter.xyz/?referral=68151432) |
-
-### AI Models (API Key Mode)
-
-| AI Model | Status | Get API Key |
-|:---------|:------:|:------------|
-| <img src="web/public/icons/deepseek.svg" width="20" height="20" style="vertical-align: middle;"/> **DeepSeek** | ✅ | [Get API Key](https://platform.deepseek.com) |
-| <img src="web/public/icons/qwen.svg" width="20" height="20" style="vertical-align: middle;"/> **Qwen** | ✅ | [Get API Key](https://dashscope.console.aliyun.com) |
-| <img src="web/public/icons/openai.svg" width="20" height="20" style="vertical-align: middle;"/> **OpenAI (GPT)** | ✅ | [Get API Key](https://platform.openai.com) |
-| <img src="web/public/icons/claude.svg" width="20" height="20" style="vertical-align: middle;"/> **Claude** | ✅ | [Get API Key](https://console.anthropic.com) |
-| <img src="web/public/icons/gemini.svg" width="20" height="20" style="vertical-align: middle;"/> **Gemini** | ✅ | [Get API Key](https://aistudio.google.com) |
-| <img src="web/public/icons/grok.svg" width="20" height="20" style="vertical-align: middle;"/> **Grok** | ✅ | [Get API Key](https://console.x.ai) |
-| <img src="web/public/icons/kimi.svg" width="20" height="20" style="vertical-align: middle;"/> **Kimi** | ✅ | [Get API Key](https://platform.moonshot.cn) |
-| <img src="web/public/icons/minimax.svg" width="20" height="20" style="vertical-align: middle;"/> **MiniMax** | ✅ | [Get API Key](https://platform.minimaxi.com) |
-| <img src="web/public/icons/glm.svg" width="20" height="20" style="vertical-align: middle;"/> **GLM** | ✅ | [Get API Key](https://open.bigmodel.cn) |
-
-### AI Models (x402 Mode — No API Key)
-
-15+ models via [Claw402](https://claw402.ai) — just a USDC wallet
+### AI Providers (`9` built-in + custom OpenAI-compatible endpoints)
+`deepseek` · `openai` · `claude` · `qwen` · `gemini` · `grok` · `kimi` · `minimax` · `glm` · custom / LAN endpoints *(no Claw402 / x402)*
 
 ---
 
-## Screenshots
+## System Architecture
 
-<details>
-<summary><b>Config Page</b></summary>
-
-| AI Models & Exchanges | Traders List |
-|:---:|:---:|
-| <img src="screenshots/config-ai-exchanges.png" width="400"/> | <img src="screenshots/config-traders-list.png" width="400"/> |
-</details>
-
-<details>
-<summary><b>Dashboard</b></summary>
-
-| Overview | Market Chart |
-|:---:|:---:|
-| <img src="screenshots/dashboard-page.png" width="400"/> | <img src="screenshots/dashboard-market-chart.png" width="400"/> |
-
-| Trading Stats | Position History |
-|:---:|:---:|
-| <img src="screenshots/dashboard-trading-stats.png" width="400"/> | <img src="screenshots/dashboard-position-history.png" width="400"/> |
-
-| Positions | Trader Details |
-|:---:|:---:|
-| <img src="screenshots/dashboard-positions.png" width="400"/> | <img src="screenshots/details-page.png" width="400"/> |
-</details>
-
-<details>
-<summary><b>Strategy Studio</b></summary>
-
-| Strategy Editor | Indicators Config |
-|:---:|:---:|
-| <img src="screenshots/strategy-studio.png" width="400"/> | <img src="screenshots/strategy-indicators.png" width="400"/> |
-</details>
-
-<details>
-<summary><b>Competition</b></summary>
-
-| Competition Mode |
-|:---:|
-| <img src="screenshots/competition-page.png" width="400"/> |
-</details>
+```text
+  Web Dashboard (React 18.3 / Vite 6 / TS 5.8)  ◄──  Qora.app (macOS WKWebView)
+                       │ /api (JWT, proxied via nginx / Vite / WKWebView)
+                       ▼
+  ┌────────────────────────────────────────────────────────────────────────┐
+  │                         Go Backend (go 1.25.3)                         │
+  │  api/ (Gin) · auth/ · crypto/ · security/ (SSRF) · netmeter/ · store/  │
+  │  manager/ ──► trader/AutoTrader (ai_trading | grid | us_stock | fq)    │
+  │                  ├─ kernel/ (LLM prompts, signals, stockengine, grid)  │
+  │                  ├─ mcp/ (9+custom AI providers)                       │
+  │                  ├─ telegram/ (Agent + notify) · provider/eqnnews/     │
+  │                  ├─ fundsledger/ (Modified Dietz)                      │
+  │                  └─ Exchange adapters (12 wired + paper)               │
+  └──────────────────────────┬─────────────────────────────────────────────┘
+                             │ data/data.db (SQLite WAL, 47 tables)
+  ┌──────────────────────────▼─────────────────────────────────────────────┐
+  │                  Python Quant Research Pipeline                        │
+  │  .venv        : NautilusTrader 1.222.0 + QuantStats 0.0.86 + LightGBM  │
+  │  .venv-qlib   : pyqlib 0.9.7 + CVXPY 1.9.4 (Qlib worker subprocess)    │
+  │  .venv-openbb : OpenBB 4.7.2 sidecar (optional, :6900)                 │
+  │  Data         : NAS MariaDB (read-only) + local/NAS factor_mining/     │
+  │  Governance   : Prereg SHA-256 · evolution/ledger.jsonl · promotion/   │
+  └────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## Install
+## Current Status Snapshot (2026-12-19)
 
-### Linux / macOS
+| Metric | Value |
+|:-------|:------|
+| Git HEAD / History | `c2093f1a` (`dev`, `2026-12-08`, `1,854` commits, `0` tags) + active Dec 9–19 working tree |
+| Latest Deep Review | [**2026-12-19 System Deep Review**](docs/reviews/SYSTEM_REVIEW_2026-12-19.md) (`48` findings: `30` closed/mitigated — `P0 6/7`, `P1 17/17`, `18` open/partial, status: `partial`) |
+| Codebase Size | Go: `20` packages / `415` src files (`138.7k` LOC) / `486` test files (`93.8k` LOC); Web: `33` test files; `scripts/`: `195` top-level `.py` files |
+| Runtime DB (`data/data.db`) | `1.6 GB` (`47` tables); `21` traders (`14` running: `2` live `factor_quant`, `12` paper incl. `2` `us_stock` `paper_trading=true` on Binance quote feed; `7` stopped) |
+| Research Assets | `104` entries in research log · `126` events in `data/evolution/ledger.jsonl` · `63` prereg docs (`61` dated) |
+
+> **Important open items (see [2026-12-19 review](docs/reviews/SYSTEM_REVIEW_2026-12-19.md)):** `30/48` findings are closed/mitigated (`P0 6/7`, **`P1 17/17`**). US-short paper traders are verified pure paper (`0/0/0` live orders), and `EMA6_60-Vol20` remains in paper strictly as exploratory forward observation. Remaining items require explicit user decisions or dedicated PRs: migrating `14 GB` of local SQLite snapshots in `data/promotion/backups/`, untracking `protectposition` (`29 MB`), adopting `baseline_pin.py` in future crypto studies, and large-file/dependency refactors.
+
+---
+
+## Local Development & Running
+
+**Prerequisites:** Go `1.25.3`, Node.js `20+`, Python `3.12` / `3.11` (via `uv` for `.venv`, `.venv-qlib`, `.venv-openbb`). **TA-Lib is no longer required for the Go build.**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
+# 1. Configure environment (never commit .env)
+cp .env.example .env
+
+# 2. Build Go backend (`make build` now works via .PHONY)
+make build   # or: go build -o nofx
+
+# 3. Start backend + frontend via helper script (set HTTPS_PROXY if required for exchanges)
+HTTPS_PROXY=http://127.0.0.1:7890 ./start-web.sh start
+
+# Or develop frontend separately
+cd web && npm install && npm run dev
 ```
 
-### Railway (Cloud)
-
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/nofx?referralCode=nofx)
-
-### Docker
+**macOS Desktop App (`Qora.app`):**
 
 ```bash
-curl -O https://raw.githubusercontent.com/NoFxAiOS/nofx/main/docker-compose.prod.yml
-docker compose -f docker-compose.prod.yml up -d
+go build -o nofx && (cd web && npm run build) && ./scripts/build_macos_app.sh
+open Qora.app
 ```
 
-### Windows
-
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then:
-
-```powershell
-curl -o docker-compose.prod.yml https://raw.githubusercontent.com/NoFxAiOS/nofx/main/docker-compose.prod.yml
-docker compose -f docker-compose.prod.yml up -d
-```
-
-### From Source
-
-```bash
-# Prerequisites: Go 1.21+, Node.js 18+, TA-Lib
-# macOS: brew install ta-lib
-# Ubuntu: sudo apt-get install libta-lib0-dev
-
-git clone https://github.com/NoFxAiOS/nofx.git && cd nofx
-go build -o nofx && ./nofx          # backend
-cd web && npm install && npm run dev  # frontend (new terminal)
-```
-
-### Update
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
-```
+> **Note on Docker / Railway / `install.sh`:** Existing `docker-compose.{prod,stable}.yml`, `Dockerfile.railway`, and `install*.sh` still reference upstream `NoFxAiOS/nofx` and do not bundle the Python quant pipeline. Review the P0/P1 deployment findings in [`SYSTEM_REVIEW_2026-12-19.md`](docs/reviews/SYSTEM_REVIEW_2026-12-19.md) before using container deployment in production.
 
 ---
 
-## Setup
+## Reviews, Upgrades & Documentation
 
-**Beginner mode**: First-time users get a guided onboarding flow — select beginner mode at registration and the system walks you through AI, exchange, and strategy setup step by step.
-
-**Advanced mode**:
-
-1. **AI** — Add API keys or configure x402 wallet
-2. **Exchange** — Connect exchange API credentials
-3. **Strategy** — Build in Strategy Studio
-4. **Trader** — Combine AI + Exchange + Strategy
-5. **Trade** — Launch from the dashboard
-
-Everything through the web UI at **http://127.0.0.1:3000**.
-
----
-
-## Deploy to Server
-
-**HTTP (quick):**
-```bash
-curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
-# Access via http://YOUR_IP:3000
-```
-
-**HTTPS (Cloudflare):**
-1. Add domain to [Cloudflare](https://dash.cloudflare.com) (free plan)
-2. A record → your server IP (Proxied)
-3. SSL/TLS → Flexible
-4. Set `TRANSPORT_ENCRYPTION=true` in `.env`
+| Document | Purpose |
+|:---------|:--------|
+| [**System Review & Upgrade Log (`docs/reviews/README.md`)**](docs/reviews/README.md) | **Time-series log of every system review, architectural upgrade phase, and template for future records** (machine-readable index: [`docs/reviews/index.json`](docs/reviews/index.json), served at `GET /api/code-reviews`) |
+| [2026-12-19 Deep System Review](docs/reviews/SYSTEM_REVIEW_2026-12-19.md) | Full-stack snapshot, live/paper audit, and prioritized P0–P3 findings |
+| [Architecture Docs (EN)](docs/architecture/README.md) / [(中文)](docs/architecture/README.zh-CN.md) | Deep-dive module internals & design docs |
+| [Backtest Engine Spec](scripts/backtest/README.md) | Canonical `NautilusTrader` + `QuantStats` & NAS MySQL usage |
+| [Quant Research Log](docs/research/quant-research-log.html) | All `104` strategy/factor experiments (including failures) |
+| [FAQ (EN)](docs/guides/faq.en.md) / [(中文)](docs/guides/faq.zh-CN.md) | Common questions & troubleshooting |
+| [Legacy Changelog (EN)](CHANGELOG.md) / [(中文)](CHANGELOG.zh-CN.md) | Frozen upstream `v1.0.0–v3.0.0` history through `2025-10-30` |
+| [Documentation Index](docs/README.md) | Complete doc directory |
 
 ---
 
-## Architecture
+## License & Risk Warning
 
-```
-                              NOFX
-    ┌─────────────────────────────────────────────────┐
-    │                 Web Dashboard                     │
-    │           React + TypeScript + TradingView        │
-    ├─────────────────────────────────────────────────┤
-    │                  API Server (Go)                  │
-    ├──────────┬──────────┬──────────┬────────────────┤
-    │  Strategy  │      Telegram       │
-    │   Engine   │       Agent         │
-    ├──────────┴──────────┴──────────┴────────────────┤
-    │               MCP AI Client Layer                │
-    │    ┌───────────┐  ┌───────────┐  ┌───────────┐  │
-    │    │  API Key   │  │   x402    │  │           │  │
-    │    │ DeepSeek   │  │ Claw402   │  │           │  │
-    │    │ GPT,Claude │  │           │  │           │  │
-    │    └───────────┘  └───────────┘  └───────────┘  │
-    ├─────────────────────────────────────────────────┤
-    │             Exchange Connectors                   │
-    │  Binance · Bybit · OKX · Bitget · KuCoin · Gate  │
-    │      Hyperliquid · Aster DEX · Lighter            │
-    └─────────────────────────────────────────────────┘
-```
-
----
-
-## Docs
-
-| | |
-|:--|:--|
-| [Architecture](docs/architecture/README.md) | System design and module index |
-| [Strategy Module](docs/architecture/STRATEGY_MODULE.md) | Coin selection, AI prompts, execution |
-| [FAQ](docs/faq/README.md) | Common questions |
-| [Getting Started](docs/getting-started/README.md) | Deployment guide |
-
----
-
-## Contributing
-
-See [Contributing Guide](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security Policy](SECURITY.md)
-
-### Contributor Airdrop Program
-
-All contributions are tracked. When NOFX generates revenue, contributors receive airdrops.
-
-**[Pinned Issues](https://github.com/NoFxAiOS/nofx/issues) get the highest rewards.**
-
-| Contribution | Weight |
-|:-------------|:------:|
-| Pinned Issue PRs | ★★★★★★ |
-| Code (Merged PRs) | ★★★★★ |
-| Bug Fixes | ★★★★ |
-| Feature Ideas | ★★★ |
-| Bug Reports | ★★ |
-| Documentation | ★★ |
-
----
-
-## Links
-
-| | |
-|:--|:--|
-| Website | [nofxai.com](https://nofxai.com) |
-| Dashboard | [nofxos.ai/dashboard](https://nofxos.ai/dashboard) |
-| API Docs | [nofxos.ai/api-docs](https://nofxos.ai/api-docs) |
-| Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter | [@nofx_official](https://x.com/nofx_official) |
-
-> **Risk Warning**: AI auto-trading carries significant risks. Recommended for learning/research or small amounts only.
-
----
-
-## Sponsors
-
-<a href="https://github.com/pjl914335852-ux"><img src="https://github.com/pjl914335852-ux.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/cat9999aaa"><img src="https://github.com/cat9999aaa.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/1733055465"><img src="https://github.com/1733055465.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/kolal2020"><img src="https://github.com/kolal2020.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/CyberFFarm"><img src="https://github.com/CyberFFarm.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/vip3001003"><img src="https://github.com/vip3001003.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/mrtluh"><img src="https://github.com/mrtluh.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/cpcp1117-source"><img src="https://github.com/cpcp1117-source.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/match-007"><img src="https://github.com/match-007.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/leiwuhen1715"><img src="https://github.com/leiwuhen1715.png" width="50" height="50" style="border-radius:50%"/></a>
-<a href="https://github.com/SHAOXIA1991"><img src="https://github.com/SHAOXIA1991.png" width="50" height="50" style="border-radius:50%"/></a>
-
-[Become a sponsor](https://github.com/sponsors/NoFxAiOS)
-
-## License
-
-[AGPL-3.0](LICENSE)
-
-[![Star History Chart](https://api.star-history.com/svg?repos=NoFxAiOS/nofx&type=Date)](https://star-history.com/#NoFxAiOS/nofx&Date)
+- **License:** [AGPL-3.0](LICENSE) (upstream origin: [`NoFxAiOS/nofx`](https://github.com/NoFxAiOS/nofx)).
+- **Risk Warning:** Automated live trading (LLM or programmatic) carries substantial risk of capital loss. Use paper accounts and strict preregistered evaluation before risking real funds. See [DISCLAIMER.md](DISCLAIMER.md) and [SECURITY.md](SECURITY.md).

@@ -25,7 +25,7 @@ class NasKlinesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             env_file = Path(td) / '.env'
             env_file.write_text(
-                'NAS_MYSQL_HOST=192.168.50.244\n'
+                'NAS_MYSQL_HOST=192.168.1.36\n'
                 'NAS_MYSQL_PORT=3307\n'
                 'NAS_MYSQL_USER=nofx\n'
                 'NAS_MYSQL_PASSWORD="secret"\n'
@@ -34,7 +34,7 @@ class NasKlinesTests(unittest.TestCase):
             )
             with patch.dict(os.environ, {}, clear=True):
                 cfg = nas_klines.load_config(env_path=env_file)
-                self.assertEqual(cfg.host, '192.168.50.244')
+                self.assertEqual(cfg.host, '192.168.1.36')
                 self.assertEqual(cfg.port, 3307)
                 self.assertEqual(cfg.user, 'nofx')
                 self.assertEqual(cfg.password, 'secret')

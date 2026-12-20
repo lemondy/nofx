@@ -1,0 +1,559 @@
+{
+  "generated_at": "2026-12-12T02:53:37.553047+00:00",
+  "prereg": "docs/research/2026-12-12-crypto-ema6-60-cta-s1-prereg.md",
+  "prereg_sha256": "e8fbb96f75749e989c9a5bdef04f14acaadfcc1a5aac44a7ed84868f0920f785",
+  "nt_version": "1.222.0",
+  "elapsed_sec": 200.8,
+  "result": {
+    "track": "fq_crypto",
+    "splits": {
+      "pre_val": [
+        "2021-01-01",
+        "2025-05-24"
+      ],
+      "val": [
+        "2025-05-30",
+        "2026-05-24"
+      ],
+      "holdout": [
+        "2026-05-30",
+        "2026-12-09"
+      ]
+    },
+    "full_range": [
+      "2021-01-01",
+      "2026-12-09"
+    ],
+    "artifact_sha256": {
+      "crypto/ensemble.json": "a364f94324e93640d400c6175f3793db17ce3a81554f348da48576b5588f9f44",
+      "crypto/zoo.json": "6c292e98240c0f41ba3d624947d4003057d2c51230d59efe26ee4b08eccf7418"
+    },
+    "comparators": {
+      "b_cs_ls": {
+        "pre_val": {
+          "total_return": -0.086723,
+          "annual_return": 0.0,
+          "sharpe": 0.0475,
+          "calmar": -0.0383,
+          "max_drawdown": -0.533098,
+          "fills": 10996,
+          "commission": 28683.6,
+          "funding_paid": 4843.34,
+          "turnover": 0.0278
+        },
+        "val": {
+          "total_return": 0.021473,
+          "annual_return": 0.0,
+          "sharpe": 0.2085,
+          "calmar": 0.1392,
+          "max_drawdown": -0.156892,
+          "fills": 3559,
+          "commission": 4867.8,
+          "funding_paid": 3612.38,
+          "turnover": 0.041
+        },
+        "holdout": {
+          "total_return": -0.213593,
+          "annual_return": 0.0,
+          "sharpe": -1.9227,
+          "calmar": -1.7097,
+          "max_drawdown": -0.213593,
+          "fills": 1934,
+          "commission": 2496.43,
+          "funding_paid": 759.09,
+          "turnover": 0.045
+        }
+      },
+      "ew10_bh": {
+        "pre_val": {
+          "total_return": 10.186408,
+          "annual_return": 0.0,
+          "sharpe": 1.0946,
+          "calmar": 0.9844,
+          "max_drawdown": -0.743967,
+          "fills": 2395,
+          "commission": 11254.99,
+          "funding_paid": 429539.78,
+          "turnover": 0.0
+        },
+        "val": {
+          "total_return": -0.502653,
+          "annual_return": 0.0,
+          "sharpe": -0.8098,
+          "calmar": -0.7413,
+          "max_drawdown": -0.685846,
+          "fills": 556,
+          "commission": 369.59,
+          "funding_paid": 2816.37,
+          "turnover": 0.0
+        },
+        "holdout": {
+          "total_return": -0.290359,
+          "annual_return": 0.0,
+          "sharpe": -0.9201,
+          "calmar": -0.9701,
+          "max_drawdown": -0.491982,
+          "fills": 302,
+          "commission": 248.1,
+          "funding_paid": 1928.61,
+          "turnover": 0.0
+        }
+      }
+    },
+    "full_2021_2026": {
+      "h1_cta": {
+        "total_return": 6.169157,
+        "annual_return": 0.0,
+        "sharpe": 0.8529,
+        "calmar": 0.5638,
+        "max_drawdown": -0.697465,
+        "fills": 6917,
+        "commission": 37871.73,
+        "funding_paid": 171400.12,
+        "turnover": 0.1041
+      },
+      "h1_yearly": {
+        "2021": {
+          "total_return": 4.483418,
+          "annual_return": 0.0,
+          "sharpe": 2.3186,
+          "calmar": 8.3979,
+          "max_drawdown": -0.536936,
+          "n_days": 365
+        },
+        "2022": {
+          "total_return": -0.168968,
+          "annual_return": 0.0,
+          "sharpe": 0.0395,
+          "calmar": -0.2967,
+          "max_drawdown": -0.569568,
+          "n_days": 365
+        },
+        "2023": {
+          "total_return": -0.020593,
+          "annual_return": 0.0,
+          "sharpe": 0.1339,
+          "calmar": -0.058,
+          "max_drawdown": -0.355269,
+          "n_days": 365
+        },
+        "2024": {
+          "total_return": 0.004966,
+          "annual_return": 0.0,
+          "sharpe": 0.2519,
+          "calmar": 0.0103,
+          "max_drawdown": -0.47861,
+          "n_days": 366
+        },
+        "2025": {
+          "total_return": -0.049079,
+          "annual_return": 0.0,
+          "sharpe": 0.1845,
+          "calmar": -0.1262,
+          "max_drawdown": -0.388996,
+          "n_days": 365
+        },
+        "2026": {
+          "total_return": 0.680894,
+          "annual_return": 0.0,
+          "sharpe": 1.3988,
+          "calmar": 4.1143,
+          "max_drawdown": -0.179333,
+          "n_days": 343
+        }
+      },
+      "h2_vol20": {
+        "total_return": 2.780933,
+        "annual_return": 0.0,
+        "sharpe": 1.0036,
+        "calmar": 0.6485,
+        "max_drawdown": -0.386987,
+        "fills": 6918,
+        "commission": 12517.45,
+        "funding_paid": 30332.06,
+        "turnover": 0.0712
+      },
+      "h2_yearly": {
+        "2021": {
+          "total_return": 1.325101,
+          "annual_return": 0.0,
+          "sharpe": 2.7541,
+          "calmar": 9.7238,
+          "max_drawdown": -0.136829,
+          "n_days": 365
+        },
+        "2022": {
+          "total_return": -0.051208,
+          "annual_return": 0.0,
+          "sharpe": -0.102,
+          "calmar": -0.1828,
+          "max_drawdown": -0.280188,
+          "n_days": 365
+        },
+        "2023": {
+          "total_return": 0.051014,
+          "annual_return": 0.0,
+          "sharpe": 0.3347,
+          "calmar": 0.2539,
+          "max_drawdown": -0.20096,
+          "n_days": 365
+        },
+        "2024": {
+          "total_return": 0.240185,
+          "annual_return": 0.0,
+          "sharpe": 0.9747,
+          "calmar": 1.0518,
+          "max_drawdown": -0.227672,
+          "n_days": 366
+        },
+        "2025": {
+          "total_return": -0.038767,
+          "annual_return": 0.0,
+          "sharpe": -0.0411,
+          "calmar": -0.2188,
+          "max_drawdown": -0.177198,
+          "n_days": 365
+        },
+        "2026": {
+          "total_return": 0.367927,
+          "annual_return": 0.0,
+          "sharpe": 1.5365,
+          "calmar": 3.2371,
+          "max_drawdown": -0.122238,
+          "n_days": 343
+        }
+      },
+      "ew10_bh": {
+        "total_return": 2.433653,
+        "annual_return": 0.0,
+        "sharpe": 0.6537,
+        "calmar": 0.2781,
+        "max_drawdown": -0.830144,
+        "fills": 3247,
+        "commission": 15061.69,
+        "funding_paid": 469387.75,
+        "turnover": 0.0
+      },
+      "ew10_yearly": {
+        "2021": {
+          "total_return": 9.020671,
+          "annual_return": 0.0,
+          "sharpe": 2.6468,
+          "calmar": 14.0425,
+          "max_drawdown": -0.646914,
+          "n_days": 365
+        },
+        "2022": {
+          "total_return": -0.625529,
+          "annual_return": 0.0,
+          "sharpe": -0.9985,
+          "calmar": -0.972,
+          "max_drawdown": -0.643556,
+          "n_days": 365
+        },
+        "2023": {
+          "total_return": 1.249782,
+          "annual_return": 0.0,
+          "sharpe": 1.7747,
+          "calmar": 3.4149,
+          "max_drawdown": -0.365978,
+          "n_days": 365
+        },
+        "2024": {
+          "total_return": 0.704935,
+          "annual_return": 0.0,
+          "sharpe": 1.1629,
+          "calmar": 1.5366,
+          "max_drawdown": -0.457143,
+          "n_days": 366
+        },
+        "2025": {
+          "total_return": -0.525595,
+          "annual_return": 0.0,
+          "sharpe": -0.628,
+          "calmar": -0.8472,
+          "max_drawdown": -0.620381,
+          "n_days": 365
+        },
+        "2026": {
+          "total_return": -0.497144,
+          "annual_return": 0.0,
+          "sharpe": -1.1275,
+          "calmar": -0.8678,
+          "max_drawdown": -0.597857,
+          "n_days": 343
+        }
+      }
+    },
+    "h1_ema6_60_cta": {
+      "idea_id": "fq-crypto-ema6-60-cta-v1",
+      "track": "fq_crypto",
+      "change_type": "E",
+      "baseline_version": "ls_invvol_protected_v1_h3_ensemble",
+      "pre_val": {
+        "total_return": 2.904721,
+        "annual_return": 0.0,
+        "sharpe": 0.8064,
+        "calmar": 0.521,
+        "max_drawdown": -0.697465,
+        "fills": 5390,
+        "commission": 30310.09,
+        "funding_paid": 168313.63,
+        "turnover": 0.1057
+      },
+      "val": {
+        "total_return": 0.165166,
+        "annual_return": 0.0,
+        "sharpe": 0.5624,
+        "calmar": 0.5299,
+        "max_drawdown": -0.317302,
+        "fills": 1007,
+        "commission": 1341.36,
+        "funding_paid": 839.49,
+        "turnover": 0.1007
+      },
+      "holdout": {
+        "total_return": 0.652395,
+        "annual_return": 0.0,
+        "sharpe": 2.2304,
+        "calmar": 11.5152,
+        "max_drawdown": -0.137662,
+        "fills": 540,
+        "commission": 666.44,
+        "funding_paid": 19.27,
+        "turnover": 0.0831
+      },
+      "blend_50_with_base": {
+        "pre_val": {
+          "total_return": 1.401047,
+          "annual_return": 0.0,
+          "sharpe": 0.7315,
+          "calmar": 0.4429,
+          "max_drawdown": -0.497963
+        },
+        "val": {
+          "total_return": 0.126425,
+          "annual_return": 0.0,
+          "sharpe": 0.562,
+          "calmar": 0.8102,
+          "max_drawdown": -0.158801
+        },
+        "holdout": {
+          "total_return": 0.163133,
+          "annual_return": 0.0,
+          "sharpe": 1.2761,
+          "calmar": 3.7738,
+          "max_drawdown": -0.08766
+        }
+      },
+      "paired_vs_base": {
+        "pre_val": {
+          "n_days": 1604,
+          "mean_diff_bps": 13.8276,
+          "z_week": 1.6457,
+          "ci95_bps": [
+            -2.6412,
+            30.2963
+          ]
+        },
+        "val": {
+          "n_days": 359,
+          "mean_diff_bps": 6.3443,
+          "z_week": 0.4584,
+          "ci95_bps": [
+            -20.7834,
+            33.472
+          ]
+        },
+        "holdout": {
+          "n_days": 193,
+          "mean_diff_bps": 40.8496,
+          "z_week": 1.7379,
+          "ci95_bps": [
+            -5.2193,
+            86.9185
+          ]
+        }
+      },
+      "paired_vs_ew10": {
+        "pre_val": {
+          "n_days": 1604,
+          "mean_diff_bps": -9.2521,
+          "z_week": -0.835,
+          "ci95_bps": [
+            -30.9704,
+            12.4662
+          ]
+        },
+        "val": {
+          "n_days": 359,
+          "mean_diff_bps": 21.4764,
+          "z_week": 1.111,
+          "ci95_bps": [
+            -16.4109,
+            59.3638
+          ]
+        },
+        "holdout": {
+          "n_days": 193,
+          "mean_diff_bps": 42.7861,
+          "z_week": 1.0834,
+          "ci95_bps": [
+            -34.6205,
+            120.1928
+          ]
+        }
+      },
+      "placebo": {
+        "pre_val": {
+          "draws": 20,
+          "median_sharpe": -0.1744,
+          "p90_sharpe": 0.6047,
+          "placebo_p": 0.1429
+        },
+        "val": {
+          "draws": 20,
+          "median_sharpe": -0.219,
+          "p90_sharpe": 0.7657,
+          "placebo_p": 0.1905
+        }
+      },
+      "verdict": "partial"
+    },
+    "h2_ema6_60_vol20": {
+      "idea_id": "fq-crypto-ema6-60-vol20-v1",
+      "track": "fq_crypto",
+      "change_type": "E",
+      "baseline_version": "ls_invvol_protected_v1_h3_ensemble",
+      "pre_val": {
+        "total_return": 1.712766,
+        "annual_return": 0.0,
+        "sharpe": 0.994,
+        "calmar": 0.6588,
+        "max_drawdown": -0.386987,
+        "fills": 5388,
+        "commission": 9061.83,
+        "funding_paid": 29495.56,
+        "turnover": 0.0692
+      },
+      "val": {
+        "total_return": 0.033324,
+        "annual_return": 0.0,
+        "sharpe": 0.2601,
+        "calmar": 0.1956,
+        "max_drawdown": -0.173243,
+        "fills": 1008,
+        "commission": 863.61,
+        "funding_paid": 386.83,
+        "turnover": 0.0758
+      },
+      "holdout": {
+        "total_return": 0.380465,
+        "annual_return": 0.0,
+        "sharpe": 2.2761,
+        "calmar": 6.5901,
+        "max_drawdown": -0.127461,
+        "fills": 542,
+        "commission": 575.87,
+        "funding_paid": -73.86,
+        "turnover": 0.0825
+      },
+      "blend_50_with_base": {
+        "pre_val": {
+          "total_return": 0.673805,
+          "annual_return": 0.0,
+          "sharpe": 0.6882,
+          "calmar": 0.4816,
+          "max_drawdown": -0.258223
+        },
+        "val": {
+          "total_return": 0.038402,
+          "annual_return": 0.0,
+          "sharpe": 0.3061,
+          "calmar": 0.321,
+          "max_drawdown": -0.121668
+        },
+        "holdout": {
+          "total_return": 0.051698,
+          "annual_return": 0.0,
+          "sharpe": 0.6313,
+          "calmar": 1.0721,
+          "max_drawdown": -0.093293
+        }
+      },
+      "paired_vs_base": {
+        "pre_val": {
+          "n_days": 1604,
+          "mean_diff_bps": 6.8353,
+          "z_week": 1.5269,
+          "ci95_bps": [
+            -1.939,
+            15.6095
+          ]
+        },
+        "val": {
+          "n_days": 359,
+          "mean_diff_bps": 0.3506,
+          "z_week": 0.0415,
+          "ci95_bps": [
+            -16.2105,
+            16.9116
+          ]
+        },
+        "holdout": {
+          "n_days": 193,
+          "mean_diff_bps": 29.577,
+          "z_week": 1.8381,
+          "ci95_bps": [
+            -1.9621,
+            61.116
+          ]
+        }
+      },
+      "paired_vs_ew10": {
+        "pre_val": {
+          "n_days": 1604,
+          "mean_diff_bps": -16.2444,
+          "z_week": -1.5857,
+          "ci95_bps": [
+            -36.3235,
+            3.8347
+          ]
+        },
+        "val": {
+          "n_days": 359,
+          "mean_diff_bps": 15.4828,
+          "z_week": 0.9402,
+          "ci95_bps": [
+            -16.795,
+            47.7605
+          ]
+        },
+        "holdout": {
+          "n_days": 193,
+          "mean_diff_bps": 31.5135,
+          "z_week": 0.9384,
+          "ci95_bps": [
+            -34.3053,
+            97.3323
+          ]
+        }
+      },
+      "placebo": {
+        "pre_val": {
+          "draws": 20,
+          "median_sharpe": -0.2591,
+          "p90_sharpe": 0.4254,
+          "placebo_p": 0.0476
+        },
+        "val": {
+          "draws": 20,
+          "median_sharpe": -0.3362,
+          "p90_sharpe": 0.7213,
+          "placebo_p": 0.2857
+        }
+      },
+      "verdict": "partial"
+    }
+  }
+}

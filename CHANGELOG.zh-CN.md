@@ -1,5 +1,7 @@
 # 更新日志
 
+> **说明：** 本文件归档上游 `NoFxAiOS/nofx` 至 `v3.0.0`（`2025-10-30`）的语义化版本记录。本分支（`lemondy/nofx`）采用持续 `dev` 提交（无 Git Tag），后续不同时间点的**系统深度审查与重大架构升级时间线**统一记录于 [docs/reviews/README.md](docs/reviews/README.md)（最新：[2026-12-19 深度审查](docs/reviews/SYSTEM_REVIEW_2026-12-19.md)），量化策略实验记录见 [docs/research/quant-research-log.html](docs/research/quant-research-log.html)。
+
 NOFX 项目的所有重要更改都将记录在此文件中。
 
 本文件格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，

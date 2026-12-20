@@ -330,6 +330,9 @@ class USMomentumTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             fake = Path(root) / 'python'
             calls = Path(root) / 'calls.log'
+            fm_root = Path(root) / 'fm'
+            promo_dir = Path(root) / 'promotion'
+            db_path = Path(root) / 'data.db'
             fake.write_text('#!/bin/sh\n'
                 'echo "$*" >> "$CALLS_LOG"\n'
                 'case "$*" in\n'
@@ -338,28 +341,37 @@ class USMomentumTests(unittest.TestCase):
                 '  *promotion.report*) echo "promotion ran" ;;\n'
                 'esac\n')
             fake.chmod(0o755)
-            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(Path(root) / 'fm'),
+            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(fm_root),
+                       PROMOTION_DIR=str(promo_dir), NOFX_DB=str(db_path),
                        CALLS_LOG=str(calls), FM_FETCH_RETRIES='0')
             run = subprocess.run(['sh', str(Path(qt.__file__).with_name('run_nightly.sh'))],
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 7)
-            self.assertTrue(all('run_mining' in c for c in commands[:3]))
-            # US mining is paused by default: only a fetch-only pass runs, even with 0 retries.
-            self.assertIn('--market us --fetch-only', commands[1])
-            self.assertNotIn('--mutations', commands[1])
-            self.assertIn('--market hk --mutations', commands[2])
-            perp_map = f'{root}/fm/../cache/usstock_symbols.json'
-            self.assertEqual(commands[3], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
-                                          f'--perp-map {perp_map} --write')
-            self.assertIn('--rule volscale', commands[4])
-            self.assertIn('promotion.report', commands[5])
-            self.assertIn('scripts.backtest.dsr_audit', commands[6])
-            log = (Path(root) / 'fm/nightly.log').read_text()
+            perp_map = f'{fm_root}/../cache/usstock_symbols.json'
+            self.assertEqual(commands, [
+                '-m scripts.factor_mining.run_mining --market crypto --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market crypto --root {fm_root}',
+                # US mining is paused by default: only a fetch-only pass runs, even with 0 retries.
+                '-m scripts.factor_mining.run_mining --market us --fetch-only',
+                f'-m scripts.factor_mining.macro_data --root {fm_root}',
+                f'-m scripts.factor_mining.qlib_kernel --market us --root {fm_root}',
+                '-m scripts.factor_mining.run_mining --market hk --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market hk --root {fm_root}',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule volscale --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule long100 --write',
+                f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                '-m scripts.promotion.report',
+                f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
+                f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
+                f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
+            ])
+            log = (fm_root / 'nightly.log').read_text()
             for expected in ('crypto exited non-zero', 'us mining paused', 'us fetch-only failed',
                              'hk exited non-zero', 'targets test failure', 'us momentum targets exited non-zero',
-                             'promotion ran'):
+                             'us volscale targets exited non-zero', 'promotion ran'):
                 self.assertIn(expected, log)
             self.assertNotIn('us exited non-zero', log)
 
@@ -367,22 +379,38 @@ class USMomentumTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             fake = Path(root) / 'python'
             calls = Path(root) / 'calls.log'
+            fm_root = Path(root) / 'fm'
+            promo_dir = Path(root) / 'promotion'
+            db_path = Path(root) / 'data.db'
             fake.write_text('#!/bin/sh\necho "$*" >> "$CALLS_LOG"\n')
             fake.chmod(0o755)
-            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(Path(root) / 'fm'),
+            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(fm_root),
+                       PROMOTION_DIR=str(promo_dir), NOFX_DB=str(db_path),
                        CALLS_LOG=str(calls), FM_FETCH_RETRIES='0', FM_US_MINING='1',
                        FM_US_PERP_MAP='/x/perps.json')
             run = subprocess.run(['sh', str(Path(qt.__file__).with_name('run_nightly.sh'))],
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 7)
-            self.assertIn('--market us --mutations', commands[1])
-            self.assertIn('--market hk --mutations', commands[2])
-            self.assertIn('--perp-map /x/perps.json --write', commands[3])
-            self.assertIn('--perp-map /x/perps.json --rule volscale --write', commands[4])
-            self.assertIn('scripts.backtest.dsr_audit', commands[6])
-            self.assertNotIn('us mining paused', (Path(root) / 'fm/nightly.log').read_text())
+            self.assertEqual(commands, [
+                '-m scripts.factor_mining.run_mining --market crypto --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market crypto --root {fm_root}',
+                f'-m scripts.factor_mining.macro_data --root {fm_root}',
+                '-m scripts.factor_mining.run_mining --market us --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market us --root {fm_root}',
+                '-m scripts.factor_mining.run_mining --market hk --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market hk --root {fm_root}',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --rule volscale --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --rule long100 --write',
+                f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                '-m scripts.promotion.report',
+                f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
+                f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
+                f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
+            ])
+            self.assertNotIn('us mining paused', (fm_root / 'nightly.log').read_text())
 
 
 class USVolscaleTests(unittest.TestCase):
@@ -599,6 +627,9 @@ class USVolscaleTests(unittest.TestCase):
     def test_nightly_volscale_follows_base_and_failure_is_logged_without_abort(self):
         with tempfile.TemporaryDirectory() as root:
             fake, calls = Path(root) / 'python', Path(root) / 'calls.log'
+            fm_root = Path(root) / 'fm'
+            promo_dir = Path(root) / 'promotion'
+            db_path = Path(root) / 'data.db'
             fake.write_text('#!/bin/sh\n'
                 'echo "$*" >> "$CALLS_LOG"\n'
                 'case "$*" in\n'
@@ -606,22 +637,33 @@ class USVolscaleTests(unittest.TestCase):
                 '  *promotion.report*) echo "promotion ran" ;;\n'
                 'esac\n')
             fake.chmod(0o755)
-            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(Path(root) / 'fm'),
+            env = dict(os.environ, AR_PYTHON=str(fake), FACTOR_MINING_DIR=str(fm_root),
+                       PROMOTION_DIR=str(promo_dir), NOFX_DB=str(db_path),
                        CALLS_LOG=str(calls), FM_FETCH_RETRIES='0')
             run = subprocess.run(['sh', str(Path(qt.__file__).with_name('run_nightly.sh'))],
                                  env=env, text=True, capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             commands = calls.read_text().splitlines()
-            self.assertEqual(len(commands), 7)
-            perp_map = f'{root}/fm/../cache/usstock_symbols.json'
-            self.assertIn('--market hk --mutations', commands[2])
-            self.assertEqual(commands[3], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
-                                          f'--perp-map {perp_map} --write')
-            self.assertEqual(commands[4], f'-m scripts.factor_mining.quant_targets --market us --root {root}/fm '
-                                          f'--perp-map {perp_map} --rule volscale --write')
-            self.assertIn('promotion.report', commands[5])
-            self.assertIn('scripts.backtest.dsr_audit', commands[6])
-            log = (Path(root) / 'fm/nightly.log').read_text()
+            perp_map = f'{fm_root}/../cache/usstock_symbols.json'
+            self.assertEqual(commands, [
+                '-m scripts.factor_mining.run_mining --market crypto --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market crypto --root {fm_root}',
+                '-m scripts.factor_mining.run_mining --market us --fetch-only',
+                f'-m scripts.factor_mining.macro_data --root {fm_root}',
+                f'-m scripts.factor_mining.qlib_kernel --market us --root {fm_root}',
+                '-m scripts.factor_mining.run_mining --market hk --mutations 1500 --llm 60',
+                f'-m scripts.factor_mining.qlib_kernel --market hk --root {fm_root}',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule volscale --write',
+                f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule long100 --write',
+                f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                '-m scripts.promotion.report',
+                f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
+                f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
+                f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
+            ])
+            log = (fm_root / 'nightly.log').read_text()
             for expected in ('volscale test failure', 'us volscale targets exited non-zero', 'promotion ran'):
                 self.assertIn(expected, log)
             self.assertLess(log.index('=== us momentum targets'), log.index('=== us volscale targets'))

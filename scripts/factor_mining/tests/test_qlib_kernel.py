@@ -89,8 +89,115 @@ class QlibKernelEndToEndTests(unittest.TestCase):
             self.assertEqual(scr_doc['score_model'], 'LinearModel')
             self.assertTrue(len(scr_doc['scores']) >= 10)
             self.assertEqual(qlib_kernel.DEFAULT_HORIZONS['hk'], 20)
+            self.assertEqual(qlib_kernel.DEFAULT_SCORE_MODELS['crypto'], 'ensemble')
             self.assertEqual(qlib_kernel.DEFAULT_SCORE_MODELS['us'], 'LinearModel')
+            self.assertEqual(qlib_kernel.DEFAULT_OVERNIGHT_INTRADAY, {'crypto': False, 'us': False, 'hk': False})
+            self.assertEqual(qlib_kernel.DEFAULT_US_MACRO, {'crypto': False, 'us': False, 'hk': False})
             self.assertFalse(qlib_kernel.DEFAULT_INCLUDE_FUNDAMENTALS['us'])
+            expected_flag_keys = {
+                'include_fundamentals',
+                'include_overnight_intraday',
+                'include_adr_leadlag',
+                'include_carry_plus',
+                'include_microstructure',
+                'microstructure_subset',
+                'include_ap_events',
+                'ap_events_subset',
+                'include_ap_crypto',
+                'ap_crypto_subset',
+                'include_macro',
+                'macro_subset',
+                'include_lambdarank',
+            }
+            self.assertTrue(expected_flag_keys.issubset(summary.keys()))
+            self.assertIn('linear_only', summary)
+            self.assertTrue(expected_flag_keys.issubset(scr_doc.keys()))
+
+    def test_lazy_imports_without_optional_wip_modules(self):
+        import subprocess
+        import sys
+
+        code = (
+            "import sys\n"
+            "for mod in ('scripts.factor_mining.alphapilot_data', "
+            "'scripts.factor_mining.macro_data', "
+            "'scripts.factor_mining.microstructure_data'):\n"
+            "    sys.modules[mod] = None\n"
+            "import scripts.factor_mining.qlib_kernel as qk\n"
+            "assert qk.DEFAULT_SCORE_MODELS['crypto'] == 'ensemble'\n"
+            "assert qk.DEFAULT_OVERNIGHT_INTRADAY['us'] is False\n"
+            "assert qk.DEFAULT_US_MACRO['us'] is False\n"
+        )
+        proc = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_metadata_persistence_and_missing_cache_warnings(self):
+        p = planted(rows=100, columns=10, market='us')
+        with tempfile.TemporaryDirectory() as root:
+            root_p = Path(root)
+            with self.assertLogs(qlib_kernel.logger, level='WARNING') as cm:
+                self.assertEqual(qlib_kernel.compute_hk_adr_leadlag_features(p.fields, root_p), {})
+                self.assertEqual(qlib_kernel.compute_crypto_carry_plus_features(p.fields, {}), {})
+                self.assertEqual(qlib_kernel.compute_crypto_microstructure_features(p.fields, root_p), {})
+                self.assertEqual(qlib_kernel.compute_us_ap_events_features(p.fields, ap_dir=root_p / 'missing_ap'), {})
+                self.assertEqual(qlib_kernel.compute_crypto_ap_features(p.fields, root_p), {})
+                self.assertEqual(qlib_kernel.compute_us_macro_features(p.fields, root_p, {}), {})
+                s_scale = qlib_kernel.compute_us_macro_stress_scale(p.fields['close'].index, root_p)
+                self.assertTrue((s_scale == 1.0).all())
+                fund_feats, mcap = qlib_kernel._load_pit_fundamentals(root_p, p.fields['close'].index, p.fields['close'].columns)
+                self.assertEqual(fund_feats, {})
+                self.assertIsNone(mcap)
+            self.assertGreaterEqual(len(cm.output), 8)
+
+            # Verify run_qlib_market persists all active feature flags into meta and qlib_scores.json
+            write_market(root, market='crypto', rows=260, columns=12, seed=7)
+            captured = {}
+
+            def fake_job(arrays, meta):
+                captured['meta'] = dict(meta)
+                return {
+                    'summary': {
+                        'market': 'crypto',
+                        'horizon': meta['horizon'],
+                        'score_model': meta['score_model'],
+                        'generated_at': '2026-12-19T00:00:00Z',
+                        'models': [],
+                        'topk_dropout': {'latest_as_of': '2026-12-18', 'top_long': [], 'top_short': []},
+                    },
+                    'latest_scores': {'BTCUSDT': {'z': 1.0, 'pct': 1.0}},
+                    'score_arrays': {},
+                }
+
+            with patch.object(qlib_kernel, 'find_qlib_python', return_value=None), \
+                 patch('scripts.factor_mining.qlib_worker.run_qlib_job', side_effect=fake_job), \
+                 self.assertLogs(qlib_kernel.logger, level='WARNING'):
+                qlib_kernel.run_qlib_market(
+                    'crypto',
+                    root=root,
+                    include_overnight_intraday=True,
+                    include_carry_plus=True,
+                    include_microstructure=True,
+                    microstructure_subset='ofi7',
+                    include_ap_crypto=True,
+                    ap_crypto_subset='crypto_oi7',
+                    include_lambdarank=True,
+                    save_outputs=True,
+                )
+
+            scr_doc = json.loads((root_p / 'crypto' / 'qlib_scores.json').read_text(encoding='utf-8'))
+            for target in (captured['meta'], scr_doc):
+                self.assertTrue(target['include_overnight_intraday'])
+                self.assertFalse(target['include_adr_leadlag'])
+                self.assertTrue(target['include_carry_plus'])
+                self.assertTrue(target['include_microstructure'])
+                self.assertEqual(target['microstructure_subset'], 'ofi7')
+                self.assertFalse(target['include_ap_events'])
+                self.assertIsNone(target['ap_events_subset'])
+                self.assertTrue(target['include_ap_crypto'])
+                self.assertEqual(target['ap_crypto_subset'], 'crypto_oi7')
+                self.assertFalse(target['include_macro'])
+                self.assertIsNone(target['macro_subset'])
+                self.assertTrue(target['include_lambdarank'])
 
 
 class MinerAndLlmConfigTests(unittest.TestCase):

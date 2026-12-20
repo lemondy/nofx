@@ -1,5 +1,7 @@
 # 🔐 End-to-End Encryption System
 
+> **Deprecated / Archived (2026-12-19):** This legacy upstream doc references `./deploy_encryption.sh` (removed). For current Qora encryption implementation, see `crypto/crypto.go`, `.env.example`, and [docs/architecture/README.md](docs/architecture/README.md).
+
 ## Quick Start (5 Minutes)
 
 ```bash

@@ -1,5 +1,7 @@
 # Changelog
 
+> **Notice:** This file archives upstream `NoFxAiOS/nofx` SemVer releases through `v3.0.0` (`2025-10-30`). This fork (`lemondy/nofx`) ships continuously on `dev` (no Git tags); ongoing time-series **system reviews and architectural upgrades** are tracked in [docs/reviews/README.md](docs/reviews/README.md) (latest: [2026-12-19 Deep Review](docs/reviews/SYSTEM_REVIEW_2026-12-19.md)), and quantitative strategy experiments live in [docs/research/quant-research-log.html](docs/research/quant-research-log.html).
+
 All notable changes to the NOFX project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
