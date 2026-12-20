@@ -1,6 +1,8 @@
 package telegram
 
 import (
+	"context"
+	"net/http"
 	"nofx/api"
 	"nofx/auth"
 	"nofx/config"
@@ -22,39 +24,90 @@ import (
 // Supports hot-reload: when a signal is sent on reloadCh, the bot restarts
 // with the latest token (re-read from DB or env). Must be called as a goroutine from main.go.
 func Start(cfg *config.Config, st *store.Store, reloadCh <-chan struct{}) {
+	StartWithContext(context.Background(), cfg, st, reloadCh)
+}
+
+// StartWithContext behaves like Start and exits cleanly when ctx is canceled.
+func StartWithContext(ctx context.Context, cfg *config.Config, st *store.Store, reloadCh <-chan struct{}) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		token := resolveToken(cfg, st)
 		if token == "" {
 			logger.Info("Telegram bot disabled (no token configured), waiting for reload signal...")
-			<-reloadCh
-			continue
+			select {
+			case <-ctx.Done():
+				return
+			case <-reloadCh:
+				continue
+			}
 		}
 
-		stopped := runBot(token, cfg, st)
-		if !stopped {
+		stopped := runBot(ctx, token, cfg, st)
+		if !stopped || ctx.Err() != nil {
 			return
 		}
 
 		select {
+		case <-ctx.Done():
+			return
 		case <-reloadCh:
 			logger.Info("Reloading Telegram bot with new token...")
 		}
 	}
 }
 
-// resolveToken returns the bot token from DB (configured via Web UI).
+// resolveToken returns the bot token from DB (configured via Web UI),
+// falling back to TELEGRAM_BOT_TOKEN when the DB token is empty.
 func resolveToken(cfg *config.Config, st *store.Store) string {
-	dbCfg, err := st.TelegramConfig().Get()
-	if err == nil && dbCfg.BotToken != "" {
-		return dbCfg.BotToken
+	if st != nil {
+		dbCfg, err := st.TelegramConfig().Get()
+		if err == nil && dbCfg.BotToken != "" {
+			return dbCfg.BotToken
+		}
 	}
-	return ""
+	return strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN"))
 }
 
-// runBot runs the bot until the updates channel closes (clean stop → true) or a fatal error (false).
-func runBot(token string, cfg *config.Config, st *store.Store) bool {
-	bot, err := tgbotapi.NewBotAPI(token)
+type ctxRoundTripper struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (rt ctxRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := rt.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return base.RoundTrip(req.Clone(rt.ctx))
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// runBot runs the bot until ctx is canceled, the updates channel closes (clean stop → true), or a fatal error (false).
+func runBot(ctx context.Context, token string, cfg *config.Config, st *store.Store) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	httpClient := &http.Client{Transport: ctxRoundTripper{ctx: ctx}}
+	bot, err := tgbotapi.NewBotAPIWithClient(token, tgbotapi.APIEndpoint, httpClient)
 	if err != nil {
+		if ctx.Err() != nil {
+			return false
+		}
 		logger.Errorf("Telegram bot failed to start: %v", err)
 		return false
 	}
@@ -120,22 +173,32 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 	awaitingLang := false
 
 	for {
+		if ctx.Err() != nil {
+			return false
+		}
 		u := tgbotapi.NewUpdate(offset)
 		u.Timeout = 30
 		updates, err := bot.GetUpdates(u)
 		if err != nil {
+			if ctx.Err() != nil {
+				return false
+			}
 			if strings.Contains(err.Error(), "terminated by other getUpdates") {
 				if !conflictAlerted {
 					conflictAlerted = true
 					logger.Errorf("🚨 [Telegram] Another bot instance is polling with this token (Conflict). Find and stop the duplicate — check cloud deployments or other machines. Retrying with backoff.")
 					notify.Notify("ALERT", "telegram", "🚨 检测到另一个实例正在使用同一个 Bot Token 拉取消息，本机机器人暂停接收。请排查其它部署/机器，重复实例停止后自动恢复。")
 				}
-				time.Sleep(backoff)
+				if !sleepWithContext(ctx, backoff) {
+					return false
+				}
 				backoff = min(backoff*2, 60*time.Second)
 				continue
 			}
 			logger.Warnf("Telegram getUpdates failed: %v — retrying in %v", err, backoff)
-			time.Sleep(backoff)
+			if !sleepWithContext(ctx, backoff) {
+				return false
+			}
 			backoff = min(backoff*2, 60*time.Second)
 			continue
 		}
@@ -143,6 +206,9 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 		conflictAlerted = false
 
 		for _, update := range updates {
+			if ctx.Err() != nil {
+				return false
+			}
 			offset = update.UpdateID + 1
 			if update.Message == nil {
 				continue

@@ -15,6 +15,7 @@ import { EmptyState } from '../ui/empty-state'
 import { PnL, Change } from '../ui/pnl'
 import type {
   HistoricalPosition,
+  PartialCloseRecord,
   TraderStats,
   SymbolStats,
   DirectionStats,
@@ -363,6 +364,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
     }
   )
   const positions: HistoricalPosition[] = historyData?.positions || []
+  const partialCloses: PartialCloseRecord[] = historyData?.partial_closes || []
   const stats: TraderStats | null = historyData?.stats ?? null
   const symbolStats: SymbolStats[] = historyData?.symbol_stats || []
   const directionStats: DirectionStats[] = historyData?.direction_stats || []
@@ -696,6 +698,102 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             {symbolStats.slice(0, 10).map((stat) => (
               <SymbolStatsRow key={stat.symbol} stat={stat} />
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Partial Closes / Tiered Take-Profit (Still Open) */}
+      {partialCloses.length > 0 && (
+        <div className="overflow-hidden rounded-md border border-line bg-surface-2">
+          <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
+            <span className="text-[13px] font-semibold text-fg">
+              {language === 'zh'
+                ? `已部分减仓 / 分批止盈（持仓中 · ${partialCloses.length} 笔）`
+                : `Partial Closes / Tiered TP (Still Open · ${partialCloses.length})`}
+            </span>
+            <span className="num text-xs text-fg-3">
+              {language === 'zh' ? '已落袋净盈亏：' : 'Realized Net: '}
+              <PnL
+                value={partialCloses.reduce((acc, r) => acc + (r.net_pnl || 0), 0)}
+                currency=""
+                className="font-semibold"
+              />
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-[11px] text-fg-3">
+                  <th className="px-3 py-1.5 font-medium">
+                    {t('positionHistory.symbol', language)}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium">
+                    {t('positionHistory.entryPrice', language)}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium">
+                    {language === 'zh' ? '减仓价' : 'Trim Price'}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium">
+                    {language === 'zh' ? '已减 / 原仓位' : 'Closed / Entry Qty'}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium text-right">
+                    {language === 'zh' ? '已落袋盈亏' : 'Realized PnL'}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium text-right">
+                    {t('positionHistory.fee', language)}
+                  </th>
+                  <th className="px-3 py-1.5 font-medium text-right">
+                    {language === 'zh' ? '减仓时间' : 'Updated'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {partialCloses.map((pc) => {
+                  const isLong = (pc.side || '').toUpperCase() === 'LONG'
+                  return (
+                    <tr
+                      key={pc.id}
+                      className="border-b border-line last:border-b-0 hover:bg-surface-hover"
+                    >
+                      <td className="px-3 py-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="num font-semibold text-fg">
+                            {(pc.symbol || '').replace(
+                              /(USDT|USDC|BUSD|FDUSD)$/i,
+                              ''
+                            )}
+                          </span>
+                          <Badge variant={isLong ? 'up' : 'down'}>
+                            {(pc.side || '').toUpperCase()}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="num px-3 py-1.5 text-fg-2">
+                        {formatPrice(pc.entry_price)}
+                      </td>
+                      <td className="num px-3 py-1.5 text-fg-2">
+                        {pc.exit_price > 0 ? formatPrice(pc.exit_price) : '-'}
+                      </td>
+                      <td className="num px-3 py-1.5 text-fg-2">
+                        {formatQuantity(pc.closed_quantity)} /{' '}
+                        {formatQuantity(pc.entry_quantity)}
+                      </td>
+                      <td className="num px-3 py-1.5 text-right font-semibold">
+                        <PnL value={pc.net_pnl} currency="" />
+                      </td>
+                      <td className="num px-3 py-1.5 text-right text-fg-3">
+                        {Number.isFinite(pc.fee)
+                          ? `-${pc.fee.toFixed(4)}`
+                          : '-'}
+                      </td>
+                      <td className="num px-3 py-1.5 text-right text-fg-3">
+                        {formatDate(pc.updated_at)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

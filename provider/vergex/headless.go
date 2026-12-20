@@ -263,6 +263,9 @@ func runRelay(ctx context.Context, interval time.Duration) {
 
 	// First round with a few spaced retries (browser cold start can be slow).
 	for i := 0; i < 3; i++ {
+		if ctx.Err() != nil {
+			return
+		}
 		if attempt() {
 			logger.Infof("🧭 Vergex headless relay active: %d endpoints refreshed every %s",
 				len(headlessEndpoints()), interval)

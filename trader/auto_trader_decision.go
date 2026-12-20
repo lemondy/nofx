@@ -111,6 +111,36 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 	return result
 }
 
+func decisionFloat(m map[string]interface{}, key string) float64 {
+	if m == nil {
+		return 0
+	}
+	v, err := SafeFloat64(m, key)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
+}
+
+func decisionString(m map[string]interface{}, key string) string {
+	if m == nil {
+		return ""
+	}
+	v, ok := m[key].(string)
+	if !ok {
+		return ""
+	}
+	return v
+}
+
+func decisionLeverage(m map[string]interface{}) int {
+	lev := decisionFloat(m, "leverage")
+	if lev >= 1 && lev <= math.MaxInt32 {
+		return int(lev)
+	}
+	return 10
+}
+
 // GetAccountInfo gets account information (for API)
 func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 	if at.IsStockStrategy() { // us_stock: spot / paper account, not futures margin
@@ -146,18 +176,12 @@ func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 	availableBalance := 0.0
 	totalEquity := 0.0
 
-	if wallet, ok := balance["totalWalletBalance"].(float64); ok {
-		totalWalletBalance = wallet
-	}
-	if unrealized, ok := balance["totalUnrealizedProfit"].(float64); ok {
-		totalUnrealizedProfit = unrealized
-	}
-	if avail, ok := balance["availableBalance"].(float64); ok {
-		availableBalance = avail
-	}
+	totalWalletBalance = decisionFloat(balance, "totalWalletBalance")
+	totalUnrealizedProfit = decisionFloat(balance, "totalUnrealizedProfit")
+	availableBalance = decisionFloat(balance, "availableBalance")
 
 	// Use totalEquity directly if provided by trader (more accurate)
-	if eq, ok := balance["totalEquity"].(float64); ok && eq > 0 {
+	if eq := decisionFloat(balance, "totalEquity"); eq > 0 {
 		totalEquity = eq
 	} else {
 		// Fallback: Total Equity = Wallet balance + Unrealized profit
@@ -171,19 +195,19 @@ func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 	totalMarginUsed := 0.0
 	totalUnrealizedPnLCalculated := 0.0
 	for _, pos := range positions {
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
+		markPrice := decisionFloat(pos, "markPrice")
+		quantity := decisionFloat(pos, "positionAmt")
 		if quantity < 0 {
 			quantity = -quantity
 		}
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
+		unrealizedPnl := decisionFloat(pos, "unRealizedProfit")
 		totalUnrealizedPnLCalculated += unrealizedPnl
 
-		leverage := 10
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
+		leverage := decisionLeverage(pos)
+		marginUsed := 0.0
+		if leverage > 0 {
+			marginUsed = (quantity * markPrice) / float64(leverage)
 		}
-		marginUsed := (quantity * markPrice) / float64(leverage)
 		totalMarginUsed += marginUsed
 	}
 
@@ -243,24 +267,24 @@ func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
 
 	var result []map[string]interface{}
 	for _, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
+		symbol := decisionString(pos, "symbol")
+		side := decisionString(pos, "side")
+		entryPrice := decisionFloat(pos, "entryPrice")
+		markPrice := decisionFloat(pos, "markPrice")
+		quantity := decisionFloat(pos, "positionAmt")
 		if quantity < 0 {
 			quantity = -quantity
 		}
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		liquidationPrice := pos["liquidationPrice"].(float64)
+		unrealizedPnl := decisionFloat(pos, "unRealizedProfit")
+		liquidationPrice := decisionFloat(pos, "liquidationPrice")
 
-		leverage := 10
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
-		}
+		leverage := decisionLeverage(pos)
 
 		// Calculate margin used
-		marginUsed := (quantity * markPrice) / float64(leverage)
+		marginUsed := 0.0
+		if leverage > 0 {
+			marginUsed = (quantity * markPrice) / float64(leverage)
+		}
 
 		// Calculate P&L percentage (based on margin)
 		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
@@ -329,7 +353,8 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 		return
 	}
 
-	// For exchanges without OrderSync (e.g., Binance): record immediately and poll for fill data
+	// For exchanges without OrderSync (currently indodax and binance_stocks):
+	// record immediately and poll for fill data.
 	orderRecord := at.createOrderRecord(orderID, symbol, action, positionSide, quantity, price, leverage)
 	if err := at.store.Order().CreateOrder(orderRecord); err != nil {
 		logger.Infof("  ⚠️ Failed to record order: %v", err)

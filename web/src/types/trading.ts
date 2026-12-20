@@ -252,8 +252,24 @@ export interface DirectionStats {
   avg_pnl: number
 }
 
+export interface PartialCloseRecord {
+  id: number
+  symbol: string
+  side: string
+  entry_price: number
+  exit_price: number
+  entry_quantity: number
+  remaining_quantity: number
+  closed_quantity: number
+  realized_pnl: number
+  fee: number
+  net_pnl: number
+  updated_at: string
+}
+
 export interface PositionHistoryResponse {
   positions: HistoricalPosition[]
+  partial_closes?: PartialCloseRecord[]
   stats: TraderStats | null
   symbol_stats: SymbolStats[]
   direction_stats: DirectionStats[]

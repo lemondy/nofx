@@ -611,6 +611,16 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	return ctx, nil
 }
 
+func mapString(m map[string]interface{}, key string) (string, bool) {
+	v, ok := m[key].(string)
+	return v, ok
+}
+
+func mapFloat64(m map[string]interface{}, key string) (float64, bool) {
+	v, ok := m[key].(float64)
+	return v, ok
+}
+
 // buildAccountContext snapshots account state while the execution lock is held.
 func (at *AutoTrader) buildAccountContext() (*kernel.Context, error) {
 	// 1. Get account information
@@ -667,11 +677,21 @@ func (at *AutoTrader) buildAccountContext() (*kernel.Context, error) {
 	currentPositionKeys := make(map[string]bool)
 
 	for _, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
+		symbol, ok := mapString(pos, "symbol")
+		if !ok || symbol == "" {
+			logger.Warnf("⚠️ [%s] Skipping malformed position snapshot: missing/invalid symbol (%T)", at.name, pos["symbol"])
+			continue
+		}
+		side, ok := mapString(pos, "side")
+		if !ok || side == "" {
+			logger.Warnf("⚠️ [%s] Skipping malformed position snapshot for %s: missing/invalid side (%T)", at.name, symbol, pos["side"])
+			continue
+		}
+		quantity, ok := mapFloat64(pos, "positionAmt")
+		if !ok {
+			logger.Warnf("⚠️ [%s] Skipping malformed position snapshot for %s_%s: missing/invalid positionAmt (%T)", at.name, symbol, side, pos["positionAmt"])
+			continue
+		}
 		if quantity < 0 {
 			quantity = -quantity // Short position quantity is negative, convert to positive
 		}
@@ -681,8 +701,22 @@ func (at *AutoTrader) buildAccountContext() (*kernel.Context, error) {
 			continue
 		}
 
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		liquidationPrice := pos["liquidationPrice"].(float64)
+		entryPrice, ok := mapFloat64(pos, "entryPrice")
+		if !ok {
+			logger.Warnf("⚠️ [%s] Malformed position snapshot for %s_%s: missing/invalid entryPrice (%T), defaulting to 0", at.name, symbol, side, pos["entryPrice"])
+		}
+		markPrice, ok := mapFloat64(pos, "markPrice")
+		if !ok {
+			logger.Warnf("⚠️ [%s] Malformed position snapshot for %s_%s: missing/invalid markPrice (%T), defaulting to 0", at.name, symbol, side, pos["markPrice"])
+		}
+		unrealizedPnl, ok := mapFloat64(pos, "unRealizedProfit")
+		if !ok {
+			logger.Warnf("⚠️ [%s] Malformed position snapshot for %s_%s: missing/invalid unRealizedProfit (%T), defaulting to 0", at.name, symbol, side, pos["unRealizedProfit"])
+		}
+		liquidationPrice, ok := mapFloat64(pos, "liquidationPrice")
+		if !ok {
+			logger.Warnf("⚠️ [%s] Malformed position snapshot for %s_%s: missing/invalid liquidationPrice (%T), defaulting to 0", at.name, symbol, side, pos["liquidationPrice"])
+		}
 
 		// Calculate margin used (initial margin, entry-price basis — the
 		// standard ROI denominator; mark-price drift made the same position

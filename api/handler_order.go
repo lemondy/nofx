@@ -407,18 +407,28 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 		return
 	}
 
+	partialCloses, pcErr := store.Position().GetPartialCloses(trader.GetID(), limit)
+	if pcErr != nil {
+		logger.Warnf("⚠️ [position-history] partial closes query failed for %s: %v", traderID, pcErr)
+		partialCloses = nil
+	}
+
 	// Statistics are best-effort for the list itself, but a failing query must
 	// not masquerade as "no data": it is logged and reported in stats_error.
 	stats, symbolStats, directionStats, statsErrors := positionHistoryStats(store.Position(), trader.GetID(), trader.InitialBalance())
 
 	resp := gin.H{
 		"positions":       positions,
+		"partial_closes":  partialCloses,
 		"stats":           stats,
 		"symbol_stats":    symbolStats,
 		"direction_stats": directionStats,
 	}
 	if len(statsErrors) > 0 {
 		resp["stats_error"] = statsErrors
+	}
+	if pcErr != nil {
+		resp["partial_closes_error"] = pcErr.Error()
 	}
 	c.JSON(http.StatusOK, resp)
 }

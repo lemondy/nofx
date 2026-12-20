@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"nofx/logger"
-	"nofx/market"
 	"nofx/store"
 	notify "nofx/telegram/notify"
 	"nofx/trader/types"
@@ -458,8 +457,8 @@ func (t *FuturesTrader) syncOrders(traderID string, exchangeID string, exchangeT
 		if accountingFailed[trade.Symbol] {
 			continue
 		}
-		// Normalize symbol
-		symbol := market.Normalize(trade.Symbol)
+		// Normalize Binance futures symbol without rewriting equity perps into Hyperliquid xyz: format.
+		symbol := strings.ToUpper(strings.TrimSpace(trade.Symbol))
 
 		// Determine order action based on side and position side
 		orderAction := t.determineOrderAction(trade.Side, trade.PositionSide, trade.RealizedPnL)

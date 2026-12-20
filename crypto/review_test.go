@@ -68,7 +68,7 @@ func TestEncryptedPayloadBoundToUserAndTime(t *testing.T) {
 }
 
 func TestCredentialStorageFailClosed(t *testing.T) {
-	previous := globalCryptoService
+	previous := getGlobalCryptoService()
 	defer SetGlobalCryptoService(previous)
 	SetGlobalCryptoService(nil)
 	if _, err := (EncryptedString("private-key")).Value(); err == nil {
@@ -93,5 +93,54 @@ func TestCredentialStorageFailClosed(t *testing.T) {
 	cs.dataKey = []byte("invalid")
 	if _, err := (EncryptedString("private-key")).Value(); err == nil {
 		t.Fatal("encryption failure wrote plaintext")
+	}
+}
+
+func TestDecryptPayloadReplayProtection(t *testing.T) {
+	cs := testService(t)
+	p := encryptedTestPayload(t, cs, "u")
+
+	// Tampered ciphertext must fail without poisoning the replay cache.
+	bad := *p
+	bad.Ciphertext = "AA" + bad.Ciphertext[2:]
+	if _, err := cs.DecryptPayload(&bad); err == nil {
+		t.Fatal("tampered payload accepted")
+	}
+
+	// First valid decryption succeeds.
+	got, err := cs.DecryptPayload(p)
+	if err != nil || string(got) != "secret" {
+		t.Fatalf("DecryptPayload first call failed: got=%q err=%v", string(got), err)
+	}
+
+	// Immediate replay via DecryptPayload must be rejected.
+	if _, err := cs.DecryptPayload(p); err == nil {
+		t.Fatal("replayed payload accepted by DecryptPayload")
+	}
+
+	// Cross-entry replay via DecryptSensitiveDataForUser must also be rejected.
+	if _, err := cs.DecryptSensitiveDataForUser(p, "u"); err == nil {
+		t.Fatal("replayed payload accepted by DecryptSensitiveDataForUser")
+	}
+
+	// Expired replay entry is pruned and a fresh payload still succeeds.
+	rkey := cs.payloadReplayKey(p)
+	cs.replayMu.Lock()
+	cs.replay[rkey] = time.Now().Add(-time.Second)
+	for i := 0; i < payloadReplayPruneAt; i++ {
+		cs.replay["expired:"+string(rune(i))] = time.Now().Add(-time.Minute)
+	}
+	cs.replayMu.Unlock()
+
+	fresh := encryptedTestPayload(t, cs, "u")
+	got2, err := cs.DecryptPayload(fresh)
+	if err != nil || string(got2) != "secret" {
+		t.Fatalf("fresh payload failed after pruning: got=%q err=%v", string(got2), err)
+	}
+	cs.replayMu.Lock()
+	_, expiredStillPresent := cs.replay[rkey]
+	cs.replayMu.Unlock()
+	if expiredStillPresent {
+		t.Fatal("expected expired replay entry to be pruned")
 	}
 }

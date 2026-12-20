@@ -70,6 +70,7 @@ func NewCryptoService() (*CryptoService, error) {
 	}
 
 	return &CryptoService{
+		replay:     make(map[string]time.Time),
 		privateKey: privateKey,
 		publicKey:  &privateKey.PublicKey,
 		dataKey:    dataKey,
@@ -284,6 +285,55 @@ func isEncryptedStorageValue(value string) bool {
 	return strings.HasPrefix(value, storagePrefix)
 }
 
+const (
+	payloadReplayKeyPrefix  = "payload:"
+	payloadReplayTTL        = 7 * time.Minute // strictly covers [-1m, +5m] clock-skew window
+	payloadReplayPruneAt    = 1000
+	payloadReplayMaxEntries = 20000
+)
+
+func (cs *CryptoService) payloadReplayKey(payload *EncryptedPayload) string {
+	fingerprint := sha256.Sum256([]byte(payload.WrappedKey + "|" + payload.IV + "|" + payload.Ciphertext))
+	return payloadReplayKeyPrefix + hex.EncodeToString(fingerprint[:])
+}
+
+func (cs *CryptoService) checkPayloadReplay(key string) error {
+	now := time.Now()
+	cs.replayMu.Lock()
+	defer cs.replayMu.Unlock()
+	if cs.replay == nil {
+		return nil
+	}
+	if expiry, exists := cs.replay[key]; exists && now.Before(expiry) {
+		return errors.New("encrypted payload already used")
+	}
+	return nil
+}
+
+func (cs *CryptoService) recordPayloadReplay(key string) error {
+	now := time.Now()
+	cs.replayMu.Lock()
+	defer cs.replayMu.Unlock()
+	if cs.replay == nil {
+		cs.replay = make(map[string]time.Time)
+	}
+	if len(cs.replay) >= payloadReplayPruneAt {
+		for k, expiry := range cs.replay {
+			if !now.Before(expiry) {
+				delete(cs.replay, k)
+			}
+		}
+	}
+	if expiry, exists := cs.replay[key]; exists && now.Before(expiry) {
+		return errors.New("encrypted payload already used")
+	}
+	if len(cs.replay) >= payloadReplayMaxEntries {
+		return errors.New("encrypted request capacity exceeded")
+	}
+	cs.replay[key] = now.Add(payloadReplayTTL)
+	return nil
+}
+
 func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, error) {
 	// 1. Validate timestamp (prevent replay attacks)
 	if payload == nil || payload.TS == 0 || payload.AAD == "" {
@@ -294,6 +344,13 @@ func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, erro
 		if elapsed > 5*time.Minute || elapsed < -1*time.Minute {
 			return nil, errors.New("timestamp invalid or expired")
 		}
+	}
+
+	// Fast-fail if this payload digest was already consumed within the skew window.
+	// Both DecryptPayload and DecryptSensitiveDataForUser share this "payload:" check.
+	rkey := cs.payloadReplayKey(payload)
+	if err := cs.checkPayloadReplay(rkey); err != nil {
+		return nil, err
 	}
 
 	// 2. Decode base64url
@@ -355,6 +412,12 @@ func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, erro
 		return nil, fmt.Errorf("decryption verification failed: %w", err)
 	}
 
+	// Record digest only after authenticated decryption succeeds so invalid
+	// ciphertexts cannot poison the replay cache.
+	if err := cs.recordPayloadReplay(rkey); err != nil {
+		return nil, err
+	}
+
 	return plaintext, nil
 }
 
@@ -409,11 +472,23 @@ func GenerateDataKey() (string, error) {
 // ============================================================================
 
 // Global crypto service for EncryptedString
-var globalCryptoService *CryptoService
+var (
+	globalCryptoServiceMu sync.RWMutex
+	globalCryptoService   *CryptoService
+)
 
 // SetGlobalCryptoService sets the global crypto service for EncryptedString
 func SetGlobalCryptoService(cs *CryptoService) {
+	globalCryptoServiceMu.Lock()
 	globalCryptoService = cs
+	globalCryptoServiceMu.Unlock()
+}
+
+func getGlobalCryptoService() *CryptoService {
+	globalCryptoServiceMu.RLock()
+	cs := globalCryptoService
+	globalCryptoServiceMu.RUnlock()
+	return cs
 }
 
 // EncryptedString is a custom type that automatically encrypts on save and decrypts on load
@@ -421,7 +496,10 @@ func SetGlobalCryptoService(cs *CryptoService) {
 type EncryptedString string
 
 // Scan implements sql.Scanner - called when reading from database
-// Automatically decrypts the value
+// Automatically decrypts the value.
+// Note: ENC:v1: intentionally retains empty AAD for backwards compatibility
+// with existing encrypted credentials in data/data.db; changing AAD on v1 would
+// break live decryption. Row/column-bound AAD belongs in a future ENC:v2:.
 func (es *EncryptedString) Scan(value interface{}) error {
 	if value == nil {
 		*es = ""
@@ -439,12 +517,13 @@ func (es *EncryptedString) Scan(value interface{}) error {
 		return nil
 	}
 
-	if globalCryptoService == nil && isEncryptedStorageValue(str) {
+	cs := getGlobalCryptoService()
+	if cs == nil && isEncryptedStorageValue(str) {
 		return errors.New("credential encryption service not configured")
 	}
 	// Decrypt if crypto service is set
-	if globalCryptoService != nil && str != "" && globalCryptoService.IsEncryptedStorageValue(str) {
-		decrypted, err := globalCryptoService.DecryptFromStorage(str)
+	if cs != nil && str != "" && cs.IsEncryptedStorageValue(str) {
+		decrypted, err := cs.DecryptFromStorage(str)
 		if err != nil {
 			return fmt.Errorf("failed to decrypt stored credential: %w", err)
 		} else {
@@ -457,15 +536,17 @@ func (es *EncryptedString) Scan(value interface{}) error {
 }
 
 // Value implements driver.Valuer - called when writing to database
-// Automatically encrypts the value
+// Automatically encrypts the value.
+// Note: ENC:v1: intentionally retains empty AAD for backwards compatibility
+// with existing encrypted credentials in data/data.db (see Scan).
 func (es EncryptedString) Value() (driver.Value, error) {
 	if es == "" {
 		return "", nil
 	}
 
 	// Encrypt if crypto service is set
-	if globalCryptoService != nil {
-		encrypted, err := globalCryptoService.EncryptForStorage(string(es))
+	if cs := getGlobalCryptoService(); cs != nil {
+		encrypted, err := cs.EncryptForStorage(string(es))
 		if err != nil {
 			return nil, fmt.Errorf("failed to encrypt credential: %w", err)
 		}

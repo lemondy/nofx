@@ -40,7 +40,7 @@ test('defaults: crypto market, horizon 3, leverage 3, both stops 0.2', () => {
 test('renders the intro and the crypto numeric fields', () => {
   render(<Harness onChange={() => {}} />)
   expect(screen.getByText('程序化量化交易员')).toBeInTheDocument()
-  expect(screen.getByText(/只能绑定模拟账户/)).toBeInTheDocument()
+  expect(screen.getByText(/显式开启 allow_live/)).toBeInTheDocument()
   for (const id of [
     'factor-horizon',
     'factor-capital_fraction',

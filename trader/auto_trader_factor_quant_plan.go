@@ -221,6 +221,8 @@ type fqPosition struct {
 	Qty         float64
 	Entry       float64
 	Mark        float64
+	Unrealized  float64 // exchange-reported unrealized PnL (0 => derived from Entry/Mark/Qty)
+	Leverage    float64 // effective leverage (0 => fallback to config leverage or 1)
 	Stop        float64 // active stop-loss level persisted on US paper ledger (0 = none)
 	InitialStop float64 // write-once opening stop-loss anchor (0 = unset)
 }
@@ -281,8 +283,9 @@ type fqPlanInput struct {
 	CapitalFraction float64
 	Band            float64 // fraction of the target notional
 	MinOrder        float64 // USDT
-	LongOnly        bool    // us: negative weights are ignored
-	Flatten         bool    // stale flatten: close every held side with empty weights
+	LongOnly        bool           // us: negative weights are ignored
+	Flatten         bool           // stale flatten: close every held side with empty weights
+	TPLocked        map[string]int // "SYMBOL:side" -> 1 (half TP taken) | 2 (full TP closed); blocks open/increase
 	// Format rounds a quantity to the venue's lot size (nil = identity). It
 	// returns 0 when the quantity is below the venue minimum; an error marks
 	// the symbol unplannable.
@@ -459,6 +462,10 @@ func fqPlanOrders(in fqPlanInput) fqPlan {
 		absTarget := math.Abs(target)
 
 		if !isHeld { // new exposure (or the re-open after a flip)
+			if stage := in.TPLocked[sym+":"+side]; stage >= 1 {
+				skip(sym, fqTPLockSkipReason(stage, true))
+				continue
+			}
 			if absTarget < in.MinOrder {
 				skip(sym, fmt.Sprintf("目标名义 %.2f 低于最小下单额 %.2f", absTarget, in.MinOrder))
 				continue
@@ -501,6 +508,10 @@ func fqPlanOrders(in fqPlanInput) fqPlan {
 			}
 			plan.Orders = append(plan.Orders, fqOrder{Symbol: sym, Kind: fqKindReduce, Side: side, Qty: qty, Price: price,
 				Notional: qty * price, Target: target, Reason: "高于目标，减仓"})
+			continue
+		}
+		if stage := in.TPLocked[sym+":"+side]; stage >= 1 {
+			skip(sym, fqTPLockSkipReason(stage, false))
 			continue
 		}
 		plan.Orders = append(plan.Orders, fqOrder{Symbol: sym, Kind: fqKindIncrease, Side: side, Qty: qty, Price: price,

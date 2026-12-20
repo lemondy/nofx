@@ -376,15 +376,6 @@ function App() {
   const effectivePositions = positions
   const effectiveDecisions = decisions
 
-  // Handle routing
-  useEffect(() => {
-    const handlePopState = () => {
-      setRoute(window.location.pathname)
-    }
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
-
   // Set current page based on route for consistent navigation state
   useEffect(() => {
     if (route === '/welcome') {
@@ -642,8 +633,6 @@ function App() {
           >
             {currentPage === 'competition' ? (
               <CompetitionPage />
-            ) : currentPage === 'data' ? (
-              <DataPage />
             ) : currentPage === 'traders' ? (
               <AITradersPage
                 onTraderSelect={(traderId) => {

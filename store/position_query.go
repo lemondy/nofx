@@ -47,6 +47,65 @@ type TraderStats struct {
 	WindowDays int `json:"window_days,omitempty"`
 }
 
+// PartialCloseRecord represents an OPEN position that has already realized
+// partial-close / tiered take-profit PnL in the current holding lifecycle.
+type PartialCloseRecord struct {
+	ID                int64   `json:"id"`
+	Symbol            string  `json:"symbol"`
+	Side              string  `json:"side"`
+	EntryPrice        float64 `json:"entry_price"`
+	ExitPrice         float64 `json:"exit_price"`
+	EntryQuantity     float64 `json:"entry_quantity"`
+	RemainingQuantity float64 `json:"remaining_quantity"`
+	ClosedQuantity    float64 `json:"closed_quantity"`
+	RealizedPnL       float64 `json:"realized_pnl"`
+	Fee               float64 `json:"fee"`
+	NetPnL            float64 `json:"net_pnl"`
+	UpdatedAt         string  `json:"updated_at"`
+}
+
+// GetPartialCloses returns OPEN positions that have already partially closed
+// (e.g. 100% ROE 50% tiered take-profit), ordered by most recently updated.
+func (s *PositionStore) GetPartialCloses(traderID string, limit int) ([]PartialCloseRecord, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	var rows []TraderPosition
+	err := s.db.Where(
+		"trader_id = ? AND status = ? AND (ABS(realized_pnl) > 1e-9 OR (entry_quantity > 0 AND entry_quantity - quantity > 1e-9))",
+		traderID, "OPEN",
+	).Order("updated_at DESC").Limit(limit).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PartialCloseRecord, 0, len(rows))
+	for _, p := range rows {
+		closedQty := p.EntryQuantity - p.Quantity
+		if closedQty < 0 {
+			closedQty = 0
+		}
+		updatedISO := ""
+		if p.UpdatedAt > 0 {
+			updatedISO = time.UnixMilli(p.UpdatedAt).UTC().Format(time.RFC3339)
+		}
+		out = append(out, PartialCloseRecord{
+			ID:                p.ID,
+			Symbol:            p.Symbol,
+			Side:              p.Side,
+			EntryPrice:        p.EntryPrice,
+			ExitPrice:         p.ExitPrice,
+			EntryQuantity:     p.EntryQuantity,
+			RemainingQuantity: p.Quantity,
+			ClosedQuantity:    closedQty,
+			RealizedPnL:       p.RealizedPnL,
+			Fee:               p.Fee,
+			NetPnL:            p.RealizedPnL - p.Fee,
+			UpdatedAt:         updatedISO,
+		})
+	}
+	return out, nil
+}
+
 // GetPositionStats gets position statistics. total_pnl keeps its legacy
 // fee-only meaning; win counting and total_net_pnl include allocated funding.
 func (s *PositionStore) GetPositionStats(traderID string) (map[string]interface{}, error) {

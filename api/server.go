@@ -12,6 +12,7 @@ import (
 	"nofx/manager"
 	"nofx/store"
 	"nofx/trader"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -73,10 +74,38 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 	return s
 }
 
-// corsMiddleware CORS middleware
+// parseAllowedOrigins parses a comma-separated CORS_ALLOWED_ORIGINS value.
+func parseAllowedOrigins(raw string) []string {
+	var origins []string
+	for _, part := range strings.Split(raw, ",") {
+		if o := strings.TrimSpace(part); o != "" {
+			origins = append(origins, o)
+		}
+	}
+	return origins
+}
+
+func isOriginAllowed(origin string, allowed []string) bool {
+	for _, a := range allowed {
+		if a == "*" || a == origin {
+			return true
+		}
+	}
+	return false
+}
+
+// corsMiddleware CORS middleware.
+// Defaults to wildcard "*" for local dev / WKWebView compatibility; set
+// CORS_ALLOWED_ORIGINS (comma-separated) to opt into an explicit allowlist.
 func corsMiddleware() gin.HandlerFunc {
+	allowed := parseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	return func(c *gin.Context) {
-		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+		if len(allowed) == 0 {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+		} else if origin := c.GetHeader("Origin"); origin != "" && isOriginAllowed(origin, allowed) {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
+			c.Writer.Header().Add("Vary", "Origin")
+		}
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
@@ -239,10 +268,11 @@ Use this endpoint to show balance and health in the exchange list without depend
 				s.handleGetExchangeAccountStates)
 			s.routeWithSchema(protected, "POST", "/exchanges", "Create a new exchange account",
 				`Body: {"exchange_type":"<string>","account_name":"<string, user label>","enabled":true,"api_key":"<string>","secret_key":"<string>","passphrase":"<string, required for okx/gate/kucoin>"}
-exchange_type values: "binance","bybit","okx","bitget","gate","kucoin","indodax" (CEX) | "hyperliquid","aster","lighter" (DEX)
+exchange_type values: "binance","bybit","okx","bitget","gate","kucoin","indodax" (CEX) | "hyperliquid","aster","lighter" (DEX) | "binance_stocks" (stock) | "paper" (paper futures)
 Required fields by exchange:
-  binance/bybit/bitget/indodax: api_key + secret_key
+  binance/binance_stocks/bybit/bitget/indodax: api_key + secret_key
   okx/gate/kucoin: api_key + secret_key + passphrase
+  paper: paper_config (optional; defaults applied)
   hyperliquid: hyperliquid_wallet_addr
   aster: aster_user + aster_signer + aster_private_key
   lighter: lighter_wallet_addr + lighter_private_key + lighter_api_key_private_key + lighter_api_key_index`,
@@ -505,7 +535,7 @@ Body: {"period":"daily|weekly|monthly"}`,
 func (s *Server) handleHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok",
-		"time":   c.Request.Context().Value("time"),
+		"time":   time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
@@ -556,28 +586,36 @@ func getPublicIPFromAPI() string {
 	}
 
 	for _, service := range services {
-		resp, err := client.Get(service)
-		if err != nil {
-			continue
-		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode == http.StatusOK {
-			body := make([]byte, 128)
-			n, err := resp.Body.Read(body)
-			if err != nil && err.Error() != "EOF" {
-				continue
-			}
-
-			ip := strings.TrimSpace(string(body[:n]))
-			parsedIP := net.ParseIP(ip)
-			// Verify if it's a valid IPv4 address (not containing ":")
-			if parsedIP != nil && parsedIP.To4() != nil {
-				return ip
-			}
+		if ip := fetchPublicIPv4(client, service); ip != "" {
+			return ip
 		}
 	}
 
+	return ""
+}
+
+func fetchPublicIPv4(client *http.Client, service string) string {
+	resp, err := client.Get(service)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	body := make([]byte, 128)
+	n, err := resp.Body.Read(body)
+	if err != nil && err.Error() != "EOF" {
+		return ""
+	}
+
+	ip := strings.TrimSpace(string(body[:n]))
+	parsedIP := net.ParseIP(ip)
+	// Verify if it's a valid IPv4 address (not containing ":")
+	if parsedIP != nil && parsedIP.To4() != nil {
+		return ip
+	}
 	return ""
 }
 

@@ -43,6 +43,7 @@ type fqResult struct {
 	StopPrice  float64 // stop level checked after the order (0 = none)
 	StopExited bool    // protection closed an already breached position at market
 	StopErr    string
+	Uncertain  bool    // true when exchange returned SubmitUnknown (exposure stays reserved until reconciled)
 	Note       string
 }
 
@@ -211,7 +212,22 @@ func (b *fqFuturesBroker) Account() (*fqAccount, error) {
 			}
 		}
 		mark := fqFloat(row, "markPrice")
-		acct.Positions = append(acct.Positions, fqPosition{Symbol: sym, Side: side, Qty: qty, Entry: fqFloat(row, "entryPrice"), Mark: mark})
+		lev := fqFloat(row, "leverage")
+		if lev <= 0 {
+			lev = float64(b.leverage)
+		}
+		if lev <= 0 {
+			lev = 1
+		}
+		acct.Positions = append(acct.Positions, fqPosition{
+			Symbol:     sym,
+			Side:       side,
+			Qty:        qty,
+			Entry:      fqFloat(row, "entryPrice"),
+			Mark:       mark,
+			Unrealized: fqFloat(row, "unRealizedProfit"),
+			Leverage:   lev,
+		})
 		acct.Exposure += qty * mark
 	}
 	sort.Slice(acct.Positions, func(i, j int) bool {
@@ -226,6 +242,24 @@ func (b *fqFuturesBroker) Account() (*fqAccount, error) {
 func (b *fqFuturesBroker) Price(symbol string) (float64, error) { return b.t.GetMarketPrice(symbol) }
 
 func (b *fqFuturesBroker) FormatQty(symbol string, qty, price float64) (float64, error) {
+	v, err := b.FormatReduceQty(symbol, qty)
+	if err != nil || v <= 0 {
+		return v, err
+	}
+	if price > 0 {
+		if mn, ok := b.t.(interface{ GetMinNotional(string) float64 }); ok {
+			if floor := mn.GetMinNotional(symbol); floor > 0 && v*price < floor {
+				return 0, nil
+			}
+		}
+	}
+	return v, nil
+}
+
+// FormatReduceQty rounds a reduce-only / partial-close quantity to the venue's
+// step size and MIN_QTY without enforcing open-order MIN_NOTIONAL (closing
+// orders on Binance USDT-M Futures are exempt from MIN_NOTIONAL).
+func (b *fqFuturesBroker) FormatReduceQty(symbol string, qty float64) (float64, error) {
 	text, err := b.t.FormatQuantity(symbol, qty)
 	if err != nil {
 		if strings.Contains(err.Error(), "MIN_QTY") {
@@ -236,13 +270,6 @@ func (b *fqFuturesBroker) FormatQty(symbol string, qty, price float64) (float64,
 	v, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil {
 		return 0, fmt.Errorf("无法解析取整后的数量 %q", text)
-	}
-	if v > 0 && price > 0 {
-		if mn, ok := b.t.(interface{ GetMinNotional(string) float64 }); ok {
-			if floor := mn.GetMinNotional(symbol); floor > 0 && v*price < floor {
-				return 0, nil
-			}
-		}
 	}
 	return v, nil
 }
@@ -296,6 +323,9 @@ func (b *fqFuturesBroker) Place(o fqOrder) fqResult {
 	}
 	if err != nil {
 		res.Err = err.Error()
+		if errors.Is(err, binance.ErrSubmitUnknown) {
+			res.Uncertain = true
+		}
 		// Live OpenLong/OpenShort cancels resting stops before order submission,
 		// and ErrSubmitUnknown may have filled on the exchange — immediately
 		// re-ensure protection so an existing or newly filled position never sits naked.
@@ -1081,6 +1111,9 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 		return rep
 	}
 	rep.Before = before
+	if bandCfg.ExposureLedger != nil {
+		bandCfg.ExposureLedger.SetBaseExposure(fqAccountExposure(before))
+	}
 
 	symbols := map[string]bool{}
 	for s, w := range t.Weights {
@@ -1171,6 +1204,7 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 		MinOrder:        bandCfg.MinOrder,
 		LongOnly:        bandCfg.LongOnly,
 		Flatten:         bandCfg.Flatten,
+		TPLocked:        bandCfg.TPLocked,
 		Format:          b.FormatQty,
 	})
 	if len(redistSkips) > 0 {
@@ -1192,7 +1226,7 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 	}
 	failedCloses := map[string]bool{}
 	firstOrderNotified := false
-	for _, o := range rep.Plan.Orders {
+	for idx, o := range rep.Plan.Orders {
 		if bandCfg.ShouldStop != nil && bandCfg.ShouldStop() {
 			if len(rep.Results) == 0 {
 				rep.Err = fmt.Errorf("收到停止信号，取消本轮调仓")
@@ -1223,11 +1257,49 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 			}
 			o.Price, o.Notional = price, o.Qty*price
 		}
+		var releaseReserve func()
+		resKey := ""
+		if bandCfg.ExposureLedger != nil && o.opens() && o.Notional > 0 {
+			asOf := ""
+			if t != nil {
+				asOf = t.AsOf
+			}
+			resKey = fmt.Sprintf("%s:%s:%s:%s:%d", asOf, o.Symbol, o.Side, o.Kind, idx)
+			var ok bool
+			releaseReserve, ok = bandCfg.ExposureLedger.Reserve(resKey, o.Symbol, o.Side, o.Notional, false)
+			if !ok {
+				errMsg := fmt.Sprintf("风险预留额度不足（现有敞口 %.2f + 已预留 %.2f + 本单 %.2f），跳过新增敞口", bandCfg.ExposureLedger.BaseExposure(), bandCfg.ExposureLedger.ReservedTotal(), o.Notional)
+				logger.Warnf("⚠️ factor_quant %s 跳过：%s", o.summary(), errMsg)
+				rep.Results = append(rep.Results, fqResult{Order: o, Err: errMsg})
+				continue
+			}
+		}
 		if !firstOrderNotified && bandCfg.OnFirstOrder != nil {
 			firstOrderNotified = true
 			bandCfg.OnFirstOrder()
 		}
 		res := b.Place(o)
+		if bandCfg.ExposureLedger != nil && res.OK && !res.Uncertain {
+			filledNotional := res.FillQty * res.FillPrice
+			if filledNotional <= 0 {
+				filledNotional = o.Notional
+			}
+			// Update baseExposure BEFORE releasing the reservation so no gap exists
+			// between confirmed fills and subsequent sequential opens.
+			if o.opens() {
+				bandCfg.ExposureLedger.AddBaseExposure(filledNotional)
+			} else if o.Kind == fqKindClose || o.Kind == fqKindReduce {
+				bandCfg.ExposureLedger.SubBaseExposure(filledNotional)
+			}
+		}
+		if releaseReserve != nil {
+			if res.Uncertain {
+				bandCfg.ExposureLedger.MarkUncertain(resKey)
+				logger.Warnf("⚠️ factor_quant %s 返回 SubmitUnknown（reservation=%s，orderID=%s），保持敞口预留 %.2f 直至权威订单对账确认", o.summary(), resKey, res.OrderID, o.Notional)
+			} else {
+				releaseReserve()
+			}
+		}
 		if o.Kind == fqKindClose && res.Err != "" {
 			failedCloses[o.Symbol] = true
 		}
@@ -1238,6 +1310,9 @@ func fqRunRebalance(b fqBroker, t *quantTargets, bandCfg fqPlanConfig) *fqRebala
 	}
 	if after, aerr := b.Account(); aerr == nil {
 		rep.After = after
+		if bandCfg.ExposureLedger != nil && after != nil {
+			bandCfg.ExposureLedger.SetBaseExposure(fqAccountExposure(after))
+		}
 	}
 	return rep
 }
@@ -1248,9 +1323,11 @@ type fqPlanConfig struct {
 	Band            float64
 	MinOrder        float64
 	LongOnly        bool
-	Flatten         bool // risk reduction only: close all sides even with nonpositive equity
-	Retry           bool // reconcile both sides left by a partially failed direction flip
-	Rolling         bool // intra-horizon rolling replacement pass (skip full-book redistribution)
+	Flatten         bool           // risk reduction only: close all sides even with nonpositive equity
+	Retry           bool           // reconcile both sides left by a partially failed direction flip
+	Rolling         bool           // intra-horizon rolling replacement pass (skip full-book redistribution)
+	TPLocked        map[string]int    // "SYMBOL:side" -> 1|2 from current-cycle take-profit; blocks open/increase
+	ExposureLedger  *fqExposureLedger // optional in-flight risk reservation ledger; nil = unconstrained
 	// CostRate (fraction) is the round-trip-ish cost buffer of fee-charging
 	// venues: the planner sizes against equity/(1+CostRate) so a fully invested
 	// target is still affordable once slippage and fees are paid from cash.

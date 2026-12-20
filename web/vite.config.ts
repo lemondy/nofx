@@ -1,6 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const backendPort =
+  process.env.QORA_BACKEND_PORT || process.env.NOFX_BACKEND_PORT || '8080'
+const apiProxyTarget =
+  process.env.VITE_API_PROXY_TARGET || `http://127.0.0.1:${backendPort}`
+const frontendPort = Number(
+  process.env.QORA_FRONTEND_PORT || process.env.NOFX_FRONTEND_PORT || '3000'
+)
+
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -28,11 +36,11 @@ export default defineConfig({
     },
   },
   server: {
-    host: '0.0.0.0',
-    port: 3000,
+    host: '127.0.0.1',
+    port: frontendPort,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: apiProxyTarget,
         changeOrigin: true,
       },
     },

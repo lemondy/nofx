@@ -17,7 +17,6 @@ import (
 	"nofx/trader/bybit"
 	"nofx/trader/gate"
 	"nofx/trader/hyperliquid"
-	"nofx/trader/indodax"
 	"nofx/trader/kucoin"
 	"nofx/trader/lighter"
 	"nofx/trader/okx"
@@ -481,8 +480,10 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 		logger.Infof("✓ LIGHTER trader initialized successfully")
 	case "indodax":
-		logger.Infof("🏦 [%s] Using Indodax Spot trading", config.Name)
-		trader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+		// Indodax is spot-only and does not implement shorting, stop-loss,
+		// take-profit, or native GridTrader APIs, so fail fast instead of
+		// failing mid-cycle on live orders.
+		return nil, fmt.Errorf("indodax is spot-only and not supported for futures/margin/AI trading (short, stop-loss, and take-profit APIs are unavailable)")
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
 	}

@@ -37,6 +37,9 @@ func TestFactorQuantValidate(t *testing.T) {
 		"band negative":       {Market: "crypto", RebalanceBandPct: -0.01},
 		"min order negative":  {Market: "crypto", MinOrderUSDT: -1},
 		"short stop negative": {Market: "crypto", ShortStopPct: fqf(-0.1)},
+		"tp half negative":    {Market: "crypto", TakeProfitHalfROEPct: fqf(-0.1)},
+		"tp full negative":    {Market: "crypto", TakeProfitFullROEPct: fqf(-0.1)},
+		"tp full <= half":     {Market: "crypto", TakeProfitHalfROEPct: fqf(1.0), TakeProfitFullROEPct: fqf(1.0)},
 		"stale negative":      {Market: "crypto", MaxStaleDays: -1},
 		"us fee negative":     {Market: "us", USFeeBps: fqf(-1)},
 		"us fee above 100":    {Market: "us", USFeeBps: fqf(100.5)},
@@ -103,6 +106,16 @@ func TestFactorQuantDefaults(t *testing.T) {
 	if c2.EffectiveHorizon() != 7 || c2.EffectiveCapitalFraction() != 0.4 || c2.EffectiveLeverage() != 2 || c2.EffectiveBand() != 0.2 ||
 		c2.EffectiveMinOrderUSDT() != 25 || c2.EffectiveShortStopPct() != 0 || c2.EffectiveLongStopPct() != 0 || c2.EffectiveMaxStaleDays(7) != 9 {
 		t.Fatalf("explicit values not honoured: %+v", c2)
+	}
+	if c.EffectiveTakeProfitHalfROEPct() != 0 || c.EffectiveTakeProfitFullROEPct() != 0 {
+		t.Fatalf("tp defaults should be 0 (OFF): half=%v full=%v", c.EffectiveTakeProfitHalfROEPct(), c.EffectiveTakeProfitFullROEPct())
+	}
+	cTP := &FactorQuantConfig{Market: "crypto", TakeProfitHalfROEPct: fqf(1.0), TakeProfitFullROEPct: fqf(2.0)}
+	if cTP.EffectiveTakeProfitHalfROEPct() != 1.0 || cTP.EffectiveTakeProfitFullROEPct() != 2.0 {
+		t.Fatalf("explicit tp thresholds not honoured: half=%v full=%v", cTP.EffectiveTakeProfitHalfROEPct(), cTP.EffectiveTakeProfitFullROEPct())
+	}
+	if err := cTP.Validate(); err != nil {
+		t.Fatalf("valid explicit tp config rejected: %v", err)
 	}
 	if !c.EffectiveRegimeTilt() || !c.EffectiveRollingExit() || !c.EffectiveVolAdaptiveStop() || !c.EffectiveDrawdownScale() {
 		t.Fatalf("boolean feature defaults should be true: %+v", c)

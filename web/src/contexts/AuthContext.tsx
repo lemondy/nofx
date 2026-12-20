@@ -41,6 +41,63 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+const SAFE_FALLBACK_PATH = '/dashboard'
+
+export function parseSavedUser(raw: string | null): User | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.id === 'string' &&
+      typeof parsed.email === 'string'
+    ) {
+      return { id: parsed.id, email: parsed.email }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function sanitizeReturnUrl(raw: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\')
+  ) {
+    return null
+  }
+  try {
+    const resolved = new URL(trimmed, window.location.origin)
+    if (resolved.origin !== window.location.origin) return null
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`
+  } catch {
+    return null
+  }
+}
+
+function restoreStoredAuth(
+  setToken: (t: string | null) => void,
+  setUser: (u: User | null) => void
+) {
+  const savedToken = localStorage.getItem('auth_token')
+  const savedUser = localStorage.getItem('auth_user')
+  if (!savedToken || !savedUser) return
+  const parsed = parseSavedUser(savedUser)
+  if (!parsed) {
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('auth_user')
+    localStorage.removeItem('user_id')
+    return
+  }
+  setToken(savedToken)
+  setUser(parsed)
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { language } = useLanguage()
   const [user, setUser] = useState<User | null>(null)
@@ -54,26 +111,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Check if admin mode is active (uses cached system config)
     getSystemConfig()
       .then(() => {
-        // No longer simulate login in admin mode; check local storage uniformly
-        const savedToken = localStorage.getItem('auth_token')
-        const savedUser = localStorage.getItem('auth_user')
-        if (savedToken && savedUser) {
-          setToken(savedToken)
-          setUser(JSON.parse(savedUser))
-        }
-
+        restoreStoredAuth(setToken, setUser)
         setIsLoading(false)
       })
       .catch((err) => {
         console.error('Failed to fetch system config:', err)
-        // On error, continue checking local storage
-        const savedToken = localStorage.getItem('auth_token')
-        const savedUser = localStorage.getItem('auth_user')
-
-        if (savedToken && savedUser) {
-          setToken(savedToken)
-          setUser(JSON.parse(savedUser))
-        }
+        restoreStoredAuth(setToken, setUser)
         setIsLoading(false)
       })
   }, [])
@@ -114,11 +157,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(userInfo)
     })
 
-    const returnUrl = sessionStorage.getItem('returnUrl')
-    const nextPath = returnUrl || getPostAuthPath(mode)
-    if (returnUrl) {
+    const rawReturnUrl = sessionStorage.getItem('returnUrl')
+    if (rawReturnUrl) {
       sessionStorage.removeItem('returnUrl')
     }
+    const nextPath = sanitizeReturnUrl(rawReturnUrl) || getPostAuthPath(mode)
 
     window.history.pushState({}, '', nextPath)
     window.dispatchEvent(new PopStateEvent('popstate'))
@@ -183,17 +226,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(userInfo)
         })
 
-        // Check and redirect to returnUrl if exists
-        const returnUrl = sessionStorage.getItem('returnUrl')
-        if (returnUrl) {
+        // Check and redirect to sanitized same-origin returnUrl if exists
+        const rawReturnUrl = sessionStorage.getItem('returnUrl')
+        if (rawReturnUrl) {
           sessionStorage.removeItem('returnUrl')
-          window.history.pushState({}, '', returnUrl)
-          window.dispatchEvent(new PopStateEvent('popstate'))
-        } else {
-          // Redirect to dashboard
-          window.history.pushState({}, '', '/dashboard')
-          window.dispatchEvent(new PopStateEvent('popstate'))
         }
+        const safePath = sanitizeReturnUrl(rawReturnUrl) || SAFE_FALLBACK_PATH
+        window.history.pushState({}, '', safePath)
+        window.dispatchEvent(new PopStateEvent('popstate'))
         return { success: true }
       } else {
         return { success: false, message: data.error || 'Login failed' }
@@ -229,6 +269,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (result.success && result.data) {
         // Clear stale onboarding state so new users always see the welcome flow
+        localStorage.removeItem('qora_beginner_onboarding_completed')
+        localStorage.removeItem('qora_beginner_wallet_address')
         localStorage.removeItem('nofx_beginner_onboarding_completed')
         localStorage.removeItem('nofx_beginner_wallet_address')
 
@@ -301,6 +343,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null)
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_user')
+    localStorage.removeItem('user_id')
     invalidateSystemConfig()
     window.history.pushState({}, '', '/')
     window.dispatchEvent(new PopStateEvent('popstate'))

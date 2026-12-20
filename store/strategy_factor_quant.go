@@ -53,6 +53,14 @@ type FactorQuantConfig struct {
 	// ShortStopPct: crypto only, stop on shorts at entry*(1+ShortStopPct).
 	// nil = default 0.2; explicit 0 disables. Valid [0,10].
 	ShortStopPct *float64 `json:"short_stop_pct,omitempty"`
+	// TakeProfitHalfROEPct: single-position entry-margin ROE threshold at which 50%
+	// of the position is closed once per rebalance cycle. nil = default 0
+	// (disabled; explicit positive value required to enable). Valid >= 0.
+	TakeProfitHalfROEPct *float64 `json:"take_profit_half_roe_pct,omitempty"`
+	// TakeProfitFullROEPct: single-position entry-margin ROE threshold at which 100%
+	// of the position is closed for the rest of the rebalance cycle. nil =
+	// default 0 (disabled; explicit positive value required to enable). Valid >= 0.
+	TakeProfitFullROEPct *float64 `json:"take_profit_full_roe_pct,omitempty"`
 	// Portfolio breakers apply to both markets. nil = defaults; 0 disables.
 	MaxDrawdownPct  *float64 `json:"max_drawdown_pct,omitempty"`
 	DrawdownWarnPct *float64 `json:"drawdown_warn_pct,omitempty"`
@@ -133,6 +141,8 @@ const (
 	defaultFactorQuantMinOrder      = 10.0
 	defaultFactorQuantLongStop      = 0.2
 	defaultFactorQuantShortStop     = 0.2
+	defaultFactorQuantTPHalfROE     = 0.0
+	defaultFactorQuantTPFullROE     = 0.0
 	defaultFactorQuantMaxDrawdown   = 0.25
 	defaultFactorQuantDrawdownWarn  = 0.15
 	defaultFactorQuantDailyLoss     = 0.07
@@ -334,6 +344,24 @@ func (f *FactorQuantConfig) EffectiveDrawdownScale() bool {
 	return *f.DrawdownScale
 }
 
+// EffectiveTakeProfitHalfROEPct: single-position entry-margin ROE threshold for
+// 50% partial take-profit; nil defaults to 0 (disabled).
+func (f *FactorQuantConfig) EffectiveTakeProfitHalfROEPct() float64 {
+	if f == nil || f.TakeProfitHalfROEPct == nil {
+		return defaultFactorQuantTPHalfROE
+	}
+	return *f.TakeProfitHalfROEPct
+}
+
+// EffectiveTakeProfitFullROEPct: single-position entry-margin ROE threshold for
+// 100% full take-profit exit; nil defaults to 0 (disabled).
+func (f *FactorQuantConfig) EffectiveTakeProfitFullROEPct() float64 {
+	if f == nil || f.TakeProfitFullROEPct == nil {
+		return defaultFactorQuantTPFullROE
+	}
+	return *f.TakeProfitFullROEPct
+}
+
 // EffectiveSizeTier resolves the liquidity/size-tier filter: nil and "" mean
 // "all", otherwise returns normalized lowercase.
 func (f *FactorQuantConfig) EffectiveSizeTier() string {
@@ -375,6 +403,15 @@ func (f *FactorQuantConfig) Validate() error {
 	}
 	if f.ShortStopPct != nil && (fqBadFloat(*f.ShortStopPct) || *f.ShortStopPct < 0 || *f.ShortStopPct > 10) {
 		return fmt.Errorf("factor_quant short_stop_pct must be in [0,10]")
+	}
+	if f.TakeProfitHalfROEPct != nil && (fqBadFloat(*f.TakeProfitHalfROEPct) || *f.TakeProfitHalfROEPct < 0) {
+		return fmt.Errorf("factor_quant take_profit_half_roe_pct must be >= 0")
+	}
+	if f.TakeProfitFullROEPct != nil && (fqBadFloat(*f.TakeProfitFullROEPct) || *f.TakeProfitFullROEPct < 0) {
+		return fmt.Errorf("factor_quant take_profit_full_roe_pct must be >= 0")
+	}
+	if half, full := f.EffectiveTakeProfitHalfROEPct(), f.EffectiveTakeProfitFullROEPct(); half > 0 && full > 0 && full <= half {
+		return fmt.Errorf("factor_quant take_profit_full_roe_pct (%.2f) must be > take_profit_half_roe_pct (%.2f)", full, half)
 	}
 	for name, v := range map[string]*float64{"max_drawdown_pct": f.MaxDrawdownPct, "drawdown_warn_pct": f.DrawdownWarnPct, "daily_loss_pct": f.DailyLossPct} {
 		if v != nil && (fqBadFloat(*v) || *v < 0 || *v >= 1) {
@@ -480,6 +517,7 @@ type FactorQuantState struct {
 	HaltedAt         int64   `gorm:"column:halted_at;not null;default:0" json:"halted_at"` // Unix ms UTC
 	WarnActive       bool    `gorm:"column:warn_active;not null;default:false" json:"warn_active"`
 	KillResetApplied string  `gorm:"column:kill_reset_applied;not null;default:''" json:"kill_reset_applied"`
+	TakeProfitState  string  `gorm:"column:take_profit_state;not null;default:''" json:"take_profit_state"`
 	UpdatedAt        int64   `gorm:"column:updated_at;default:0" json:"updated_at"` // Unix ms UTC
 }
 
@@ -563,6 +601,10 @@ func (s *FactorQuantStore) SetHalt(traderID, kind, day, reason string, haltedAt 
 
 func (s *FactorQuantStore) SetWarnActive(traderID string, active bool) error {
 	return s.setRisk(&FactorQuantState{TraderID: traderID, WarnActive: active}, "warn_active")
+}
+
+func (s *FactorQuantStore) SetTakeProfitState(traderID, tpState string) error {
+	return s.setRisk(&FactorQuantState{TraderID: traderID, TakeProfitState: tpState}, "take_profit_state")
 }
 
 // ApplyKillReset atomically records the ID with its new peak and warning state.

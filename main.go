@@ -170,27 +170,40 @@ func main() {
 		}
 	}
 
-	// Start Telegram bot (if TELEGRAM_BOT_TOKEN is configured)
-	go telegram.Start(cfg, st, telegramReloadCh)
+	// Start Telegram bot (if DB token or TELEGRAM_BOT_TOKEN is configured)
+	telegramCtx, cancelTelegram := context.WithCancel(context.Background())
+	defer cancelTelegram()
+	telegramDone := make(chan struct{})
+	go func() {
+		defer close(telegramDone)
+		telegram.StartWithContext(telegramCtx, cfg, st, telegramReloadCh)
+	}()
 
 	// Trading event notifications (order fills, risk alerts) via Telegram
 	notify.Init(st)
 
 	// EquationNews public newswire -> Telegram alerts & event-driven AI cycles
 	newsCtx, cancelNews := context.WithCancel(context.Background())
+	defer cancelNews()
+	newsDone := make(chan struct{})
 	eqnnews.SetSignalConsumerCheck(traderManager.HasEqnNewsConsumers)
 	unsubEqnNews := eqnnews.SubscribeSignals(func(events []eqnnews.SignalEvent) {
 		traderManager.NotifyEqnNewsSignals(events)
 	})
 	defer unsubEqnNews()
-	go eqnnews.Start(newsCtx, st)
+	go func() {
+		defer close(newsDone)
+		eqnnews.Start(newsCtx, st)
+	}()
 
 	// Breakout/breakdown engine: refresh top signals every 5 minutes
 	breakout.StartDefault()
 
 	// Vergex headless relay: keep AI500/OI/NetFlow fresh via a real browser
 	// (Cloudflare blocks backend direct requests). Disable: VERGEX_HEADLESS=off
-	vergex.StartHeadlessRelay(context.Background(), time.Minute)
+	vergexCtx, cancelVergex := context.WithCancel(context.Background())
+	defer cancelVergex()
+	vergex.StartHeadlessRelay(vergexCtx, time.Minute)
 
 	logger.Info("✅ System started successfully, waiting for trading commands...")
 	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
@@ -217,11 +230,17 @@ func main() {
 
 	// AI calls are canceled by SignalStop; complete cancellation/receipt work
 	// before exiting. A second interrupt remains the explicit forced-exit escape.
+	cancelTelegram()
 	cancelNews()
+	cancelVergex()
 	traderManager.StopAll()
 
 	// Stop background engines
 	breakout.DefaultScheduler().Stop()
+
+	// Wait for DB-touching background loops to finish before deferred st.Close().
+	<-newsDone
+	<-telegramDone
 
 	logger.Info("✅ System shutdown completed; any unconfirmed orders were reported and retained for recovery")
 }

@@ -23,6 +23,7 @@ const (
 func fqCopyRiskState(dst, src *store.FactorQuantState) {
 	dst.PeakEquity = src.PeakEquity
 	dst.AppliedDDScale, dst.PendingDDScale, dst.DDTrimTargets = src.AppliedDDScale, src.PendingDDScale, src.DDTrimTargets
+	dst.TakeProfitState = src.TakeProfitState
 	dst.DayStartDate, dst.DayStartEquity = src.DayStartDate, src.DayStartEquity
 	dst.HaltKind, dst.HaltDay = src.HaltKind, src.HaltDay
 	dst.HaltReason, dst.HaltedAt = src.HaltReason, src.HaltedAt
@@ -57,6 +58,11 @@ func fqClearHalt(state *store.FactorQuantState) {
 // factorQuantRiskCheck runs under executionMutex before any target/retry gate.
 // ready=false skips the whole tick; halted=true allows only equity snapshots.
 func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (ready, halted bool) {
+	_, ready, halted = at.factorQuantRiskCheckWithAccount(broker, now)
+	return ready, halted
+}
+
+func (at *AutoTrader) factorQuantRiskCheckWithAccount(broker fqBroker, now time.Time) (acct *fqAccount, ready, halted bool) {
 	acct, err := broker.Account()
 	if err != nil {
 		var streak int
@@ -75,12 +81,12 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 		}
 		at.fqNote("risk_skip", fmt.Sprintf("组合风控读取账户失败，本轮跳过：%v", err))
 		at.fqLogOnce(fmt.Sprintf("组合风控读取账户失败，本轮跳过：%v", err))
-		return false, false
+		return nil, false, false
 	}
 	if acct == nil || math.IsNaN(acct.Equity) || math.IsInf(acct.Equity, 0) {
 		at.fqNote("risk_skip", "组合风控账户权益无效，本轮跳过")
 		at.fqLogOnce("组合风控账户权益无效，本轮跳过")
-		return false, false
+		return nil, false, false
 	}
 	var wasAlerted bool
 	at.fq.mu.Lock()
@@ -91,6 +97,26 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 	}
 	at.fq.currentTick.Equity = acct.Equity
 	at.fq.mu.Unlock()
+	// Seed live gross exposure and leverage-capped budget from the authoritative
+	// account snapshot (using actual effective leverage, no silent 2x floor).
+	// Do NOT blindly drop SubmitUnknown reservations on a bare account snapshot:
+	// they must stay reserved until authoritative per-order reconciliation
+	// confirms terminal status via ReleaseOnReconciled.
+	if ledger := at.fqExposureLedger(); ledger != nil {
+		ledger.SetBaseExposure(fqAccountExposure(acct))
+		if keys := ledger.UncertainKeys(); len(keys) > 0 {
+			logger.Warnf("⚠️ [%s] factor_quant 存在 %d 笔 SubmitUnknown 未决敞口预留（keys=%s，预留合计 %.2f），等待权威订单对账释放",
+				at.name, len(keys), strings.Join(keys, ","), ledger.ReservedTotal())
+		}
+		fqCfg := at.config.StrategyConfig.FactorQuantConfig
+		lev := float64(fqCfg.EffectiveLeverage())
+		if lev < 1.0 {
+			lev = 1.0
+		}
+		if acct.Equity > 0 {
+			ledger.SetMaxBudget(acct.Equity * lev)
+		}
+	}
 	if wasAlerted {
 		logger.Infof("📐 [%s] factor_quant 实盘风控账户读取已恢复正常", at.name)
 		notify.Notify("RISK", at.name, "<b>✅ 因子量化实盘风控巡检已恢复</b>\n账户读取恢复正常。")
@@ -99,7 +125,7 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 	if err != nil {
 		at.fqNote("risk_skip", fmt.Sprintf("组合风控读取状态失败，本轮跳过：%v", err))
 		at.fqLogOnce(fmt.Sprintf("组合风控读取状态失败，本轮跳过：%v", err))
-		return false, false
+		return nil, false, false
 	}
 	fq := at.config.StrategyConfig.FactorQuantConfig
 	today := now.UTC().Format(factorDateFmt)
@@ -132,9 +158,9 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 		at.fqLogOnce("组合风控：" + unreliable + "，本轮不评估熔断")
 		if state.HaltKind != "" {
 			at.factorQuantHaltFlatten(broker, acct, state, now)
-			return true, true
+			return acct, true, true
 		}
-		return true, false
+		return acct, true, false
 	}
 
 	peak := state.PeakEquity
@@ -216,12 +242,47 @@ func (at *AutoTrader) factorQuantRiskCheck(broker fqBroker, now time.Time) (read
 			at.fqSetRetry("", 0)
 		}
 		at.factorQuantHaltFlatten(broker, acct, state, now)
-		return true, true
+		return acct, true, true
 	}
-	if !at.fqApplyDrawdownTrimAt(broker, acct, state, downScale, rebalScale, dd, now) {
-		return false, false
+	ok, trimmed := at.fqApplyDrawdownTrimAt(broker, acct, state, downScale, rebalScale, dd, now)
+	if !ok {
+		return acct, false, false
 	}
-	return true, false
+	if trimmed {
+		fresh, rerr := broker.Account()
+		if rerr != nil || fresh == nil {
+			logger.Warnf("⚠️ [%s] factor_quant 回撤缩仓后刷新账户快照失败，本轮跳过止盈检查（避免按缩仓前持仓数量下单）：%v", at.name, rerr)
+			return nil, true, false
+		}
+		acct = fresh
+		if ledger := at.fqExposureLedger(); ledger != nil {
+			ledger.SetBaseExposure(fqAccountExposure(fresh))
+			if fresh.Equity > 0 && !math.IsNaN(fresh.Equity) && !math.IsInf(fresh.Equity, 0) {
+				lev := float64(fq.EffectiveLeverage())
+				if lev < 1.0 {
+					lev = 1.0
+				}
+				ledger.SetMaxBudget(fresh.Equity * lev)
+			}
+		}
+	}
+	return acct, true, false
+}
+
+func fqAccountExposure(acct *fqAccount) float64 {
+	if acct == nil {
+		return 0
+	}
+	if acct.Exposure > 0 && !math.IsNaN(acct.Exposure) && !math.IsInf(acct.Exposure, 0) {
+		return acct.Exposure
+	}
+	sum := 0.0
+	for _, p := range acct.Positions {
+		if p.Qty > 0 && p.Mark > 0 && !math.IsNaN(p.Qty) && !math.IsNaN(p.Mark) {
+			sum += p.Qty * p.Mark
+		}
+	}
+	return sum
 }
 
 // fqDrawdownScale computes the tiered portfolio drawdown multiplier applied to
@@ -310,14 +371,16 @@ func (at *AutoTrader) factorQuantHaltFlatten(broker fqBroker, acct *fqAccount, s
 
 // fqApplyDrawdownTrim keeps backward compatibility for unit tests calling the 4-arg entry.
 func (at *AutoTrader) fqApplyDrawdownTrim(broker fqBroker, acct *fqAccount, state *store.FactorQuantState, scale float64) bool {
-	return at.fqApplyDrawdownTrimAt(broker, acct, state, scale, scale, 0, at.fqClock())
+	ok, _ := at.fqApplyDrawdownTrimAt(broker, acct, state, scale, scale, 0, at.fqClock())
+	return ok
 }
 
 // Absolute ceilings make retries idempotent after partial fills and restarts.
 // AppliedDDScale is strictly non-increasing while positions remain open between
 // scheduled rebalances so minor equity oscillations around 10%/15%/20% never
 // compound-divide un-rebought holdings multiple times.
-func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, state *store.FactorQuantState, downScale, recoverScale, dd float64, now time.Time) bool {
+// trimmed is true when at least one reduce order returned OK or Uncertain.
+func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, state *store.FactorQuantState, downScale, recoverScale, dd float64, now time.Time) (ok bool, trimmed bool) {
 	fq := at.config.StrategyConfig.FactorQuantConfig
 	applied := state.AppliedDDScale
 	if applied <= 0 {
@@ -326,7 +389,7 @@ func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, st
 	ceilings := map[string]float64{}
 	if state.DDTrimTargets != "" {
 		if err := json.Unmarshal([]byte(state.DDTrimTargets), &ceilings); err != nil {
-			return false
+			return false, false
 		}
 	}
 	save := func() bool {
@@ -341,7 +404,7 @@ func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, st
 	}
 	if state.RetryAsOf != "" && state.RetryAsOf == state.LastAsOf && state.PendingDDScale == 0 {
 		// Partial rebalance retry pending: let factorQuantRetry settle and anchor AppliedDDScale before new trims.
-		return true
+		return true, false
 	}
 	if downScale < applied && (state.PendingDDScale == 0 || downScale < state.PendingDDScale) && state.LastAsOf != "" {
 		previous := applied
@@ -370,12 +433,12 @@ func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, st
 		state.DDTrimTargets = string(data)
 		state.PendingDDScale = downScale
 		if !save() {
-			return false
+			return false, false
 		}
 	}
 	if state.PendingDDScale > 0 {
 		if !save() {
-			return false
+			return false, false
 		}
 		trimTargetScale := state.PendingDDScale
 		complete := true
@@ -404,6 +467,9 @@ func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, st
 				Reason: fmt.Sprintf("回撤 %.1f%% 阶梯缩仓至 %.0f%%", dd*100, trimTargetScale*100),
 			})
 			results = append(results, res)
+			if res.OK || res.Uncertain {
+				trimmed = true
+			}
 			if res.failed() {
 				complete = false
 			} else if p.Qty-qty > target {
@@ -420,25 +486,25 @@ func (at *AutoTrader) fqApplyDrawdownTrimAt(broker fqBroker, acct *fqAccount, st
 			_ = save()
 		}
 		if !complete {
-			return false
+			return false, trimmed
 		}
 		state.AppliedDDScale = trimTargetScale
 		state.PendingDDScale = 0
 		state.DDTrimTargets = ""
-		return save()
+		return save(), trimmed
 	}
 	// Never raise AppliedDDScale between scheduled rebalances while positions are held,
 	// because positions were not re-bought and raising the baseline would double-trim on
 	// the next dip across the boundary. Only initialize unset state or reset when flat.
 	if state.AppliedDDScale <= 0 {
 		state.AppliedDDScale = 1
-		return save()
+		return save(), false
 	}
 	if len(acct.Positions) == 0 && recoverScale > applied {
 		state.AppliedDDScale = recoverScale
-		return save()
+		return save(), false
 	}
-	return true
+	return true, false
 }
 
 func (at *AutoTrader) fqAnchorRebalanceDDScale(state *store.FactorQuantState) {

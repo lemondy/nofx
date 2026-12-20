@@ -57,8 +57,9 @@ type factorQuantRuntime struct {
 	entries         map[string]float64 // sym:side -> entry price at peak anchor
 	ddScale         float64            // tiered drawdown capital multiplier (0 = unset -> 1.0)
 	lastRollingAsOf string             // last intermediate as_of evaluated for rolling exit
-	riskFailStreak  int                // consecutive live risk-check account read failures
-	riskFailAlerted bool               // whether a streak alert has been emitted for current outage
+	riskFailStreak  int               // consecutive live risk-check account read failures
+	riskFailAlerted bool              // whether a streak alert has been emitted for current outage
+	exposureLedger  *fqExposureLedger // in-flight risk reservation ledger across rebalance/SubmitUnknown
 
 	// UI read-only cache for US paper ledger (coalesces /account, /positions,
 	// /risk-status bursts so switching to a US factor_quant trader fetches live
@@ -441,11 +442,16 @@ func (at *AutoTrader) factorQuantTick(broker fqBroker, now time.Time) {
 		}
 		at.fqFinishTick()
 	}()
-	ready, halted := at.factorQuantRiskCheck(broker, now)
+	acct, ready, halted := at.factorQuantRiskCheckWithAccount(broker, now)
 	if !ready {
 		return
 	}
 	if !halted {
+		if acct != nil {
+			at.factorQuantTakeProfitCheckWithAccount(broker, acct, now)
+		} else {
+			logger.Warnf("⚠️ [%s] factor_quant 账户快照为空，本轮跳过止盈检查", at.name)
+		}
 		at.factorQuantRebalanceCheck(broker, now)
 	}
 	at.factorQuantSaveEquity(broker, now)
@@ -754,6 +760,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 			logger.Errorf("❌ [%s] factor_quant 无法持久化调仓 as_of=%s：%v（本进程内不会重复调仓，重启后可能重复）", at.name, targets.AsOf, err)
 		}
 	}
+	at.fqClearTPState(state)
 	if rep.failedCount() > 0 || rep.Aborted {
 		at.fqSetRetry(targets.AsOf, 0)
 		// Clear any stale pre-rebalance trim ceiling; AppliedDDScale re-anchors once retry finishes.
@@ -802,6 +809,15 @@ func (at *AutoTrader) fqShouldStop() bool {
 	}
 }
 
+func (at *AutoTrader) fqExposureLedger() *fqExposureLedger {
+	at.fq.mu.Lock()
+	defer at.fq.mu.Unlock()
+	if at.fq.exposureLedger == nil {
+		at.fq.exposureLedger = newFQExposureLedger(0)
+	}
+	return at.fq.exposureLedger
+}
+
 func (at *AutoTrader) fqPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	cfg := fqResolvedPlanConfig(fq)
 	at.fq.mu.Lock()
@@ -811,6 +827,7 @@ func (at *AutoTrader) fqPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 		cfg.CapitalFraction *= scale
 	}
 	cfg.ShouldStop = at.fqShouldStop
+	cfg.ExposureLedger = at.fqExposureLedger()
 	return cfg
 }
 
@@ -901,8 +918,13 @@ func (at *AutoTrader) factorQuantRollingCheck(broker fqBroker, targets *quantTar
 		}
 		rollingWeights[p.Symbol] = fqRound6(curW)
 	}
+	tpLocked := at.fqCurrentTPLocked(state)
+	planCfg.TPLocked = tpLocked
 	for sym, tw := range targets.Weights {
 		if tw == 0 || surviving[sym] {
+			continue
+		}
+		if tpLocked[fqTPKey(sym, fqSideOf(fqSign(tw)))] >= fqTPStageHalf {
 			continue
 		}
 		if rw := fqRound6(alpha * tw); rw != 0 {
@@ -1155,6 +1177,7 @@ func (at *AutoTrader) factorQuantRetry(broker fqBroker, targets *quantTargets, s
 	dec.Reason = fmt.Sprintf("重试第 %d 次（as_of=%s，上次调仓有订单或止损失败）", attempt, targets.AsOf)
 	planCfg := at.fqPlanConfig(fq)
 	planCfg.Retry = true
+	planCfg.TPLocked = at.fqCurrentTPLocked(state)
 	rep := fqRunRebalance(broker, targets, planCfg)
 	rep.Regime = regimeInfo
 	at.factorQuantProtectReport(broker, rep)
