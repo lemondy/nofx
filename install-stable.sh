@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# NOFX Stable Release Installation Script
+# Qora Stable Release Installation Script (formerly NOFX)
+# NOTE: Builds from local lemondy/nofx source; upstream NoFxAiOS/nofx images
+# do NOT contain Qora features or Python quant pipelines.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/release/stable/install-stable.sh | bash
@@ -14,13 +16,13 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-INSTALL_DIR="${1:-$HOME/nofx}"
+INSTALL_DIR="${1:-$HOME/qora}"
 COMPOSE_FILE="docker-compose.stable.yml"
-GITHUB_RAW="https://raw.githubusercontent.com/NoFxAiOS/nofx/release/stable"
+GITHUB_RAW="https://raw.githubusercontent.com/lemondy/nofx/dev"
 
 echo -e "${BLUE}"
 echo "╔════════════════════════════════════════════════════════════╗"
-echo "║                 NOFX Stable Release                        ║"
+echo "║                 Qora Stable Deployment                     ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
 
@@ -71,12 +73,12 @@ JWT_SECRET=${JWT_SECRET}
 DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
 EOF
+    chmod 600 .env
     echo -e "${GREEN}✓ Keys generated${NC}"
 }
 
 start_services() {
-    $COMPOSE_CMD pull
-    $COMPOSE_CMD up -d
+    $COMPOSE_CMD up -d --build
     echo -e "${GREEN}✓ Services started${NC}"
 }
 

@@ -1,46 +1,21 @@
-# docker/backend/Dockerfile
+# docker/Dockerfile.backend
 
 # ═══════════════════════════════════════════════════════════════
-# NOFX Backend Dockerfile (Go + TA-Lib)
-# Multi-stage build with shared TA-Lib compilation stage
-# Versions extracted as ARGs for maintainability
+# Qora Backend Dockerfile (Go 1.25; formerly NOFX)
+# NOTE: TA-Lib has been removed (zero Go imports remain).
+# Python quant research stack (.venv / .venv-qlib / .venv-openbb)
+# is intentionally NOT bundled in this runtime image.
 # ═══════════════════════════════════════════════════════════════
 
-ARG GO_VERSION=1.25-alpine
-ARG ALPINE_VERSION=latest
-ARG TA_LIB_VERSION=0.4.0
-
-# ──────────────────────────────────────────────────────────────
-# TA-Lib Build Stage (shared across builds)
-# ──────────────────────────────────────────────────────────────
-FROM alpine:${ALPINE_VERSION} AS ta-lib-builder
-ARG TA_LIB_VERSION
-
-RUN apk update && apk add --no-cache \
-    wget tar make gcc g++ musl-dev autoconf automake
-
-RUN wget http://prdownloads.sourceforge.net/ta-lib/ta-lib-${TA_LIB_VERSION}-src.tar.gz && \
-    tar -xzf ta-lib-${TA_LIB_VERSION}-src.tar.gz && \
-    cd ta-lib && \
-    if [ "$(uname -m)" = "aarch64" ]; then \
-        CONFIG_GUESS=$(find /usr/share -name config.guess | head -1) && \
-        CONFIG_SUB=$(find /usr/share -name config.sub | head -1) && \
-        cp "$CONFIG_GUESS" config.guess && \
-        cp "$CONFIG_SUB" config.sub && \
-        chmod +x config.guess config.sub; \
-    fi && \
-    ./configure --prefix=/usr/local && \
-    make && make install && \
-    cd .. && rm -rf ta-lib ta-lib-${TA_LIB_VERSION}-src.tar.gz
+ARG GO_VERSION=1.25-alpine3.21
+ARG ALPINE_VERSION=3.21
 
 # ──────────────────────────────────────────────────────────────
 # Backend Build Stage (Go Application)
 # ──────────────────────────────────────────────────────────────
 FROM golang:${GO_VERSION} AS backend-builder
 
-RUN apk update && apk add --no-cache git make gcc g++ musl-dev
-
-COPY --from=ta-lib-builder /usr/local /usr/local
+RUN apk add --no-cache git make gcc g++ musl-dev
 
 WORKDIR /app
 COPY go.mod go.sum ./
@@ -52,19 +27,34 @@ RUN CGO_ENABLED=1 GOOS=linux \
     go build -trimpath -ldflags="-s -w" -o nofx .
 
 # ──────────────────────────────────────────────────────────────
-# Runtime Stage (Minimal Executable Environment)
+# Runtime Stage (Minimal Non-Root Executable Environment)
 # ──────────────────────────────────────────────────────────────
 FROM alpine:${ALPINE_VERSION}
 
-RUN apk update && apk add --no-cache ca-certificates tzdata sqlite
+ARG BUILD_DATE=""
+ARG VCS_REF=""
+ARG VERSION="dev"
 
-COPY --from=ta-lib-builder /usr/local /usr/local
+LABEL org.opencontainers.image.title="Qora Backend" \
+      org.opencontainers.image.description="Qora AI & programmatic quant trading backend (Go)" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.version="${VERSION}"
+
+RUN apk add --no-cache ca-certificates tzdata sqlite && \
+    adduser -D -H -u 10001 -s /sbin/nologin qora
+
 WORKDIR /app
-COPY --from=backend-builder /app/nofx .
+COPY --from=backend-builder /app/nofx /app/nofx
+RUN ln -s /app/nofx /app/qora && \
+    mkdir -p /app/data && \
+    chown -R qora:qora /app
+
+USER qora
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/api/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/api/health || exit 1
 
-CMD ["./nofx"]
+CMD ["./qora"]

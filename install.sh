@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# NOFX One-Click Installation Script
-# https://github.com/NoFxAiOS/nofx
+# Qora One-Click Installation Script (formerly NOFX)
+# NOTE: Qora builds from source (lemondy/nofx); upstream NoFxAiOS/nofx images
+# do NOT contain Qora features or Python quant pipelines.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
@@ -17,17 +18,18 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
+CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 # Default installation directory
-INSTALL_DIR="${1:-$HOME/nofx}"
+INSTALL_DIR="${1:-$HOME/qora}"
 COMPOSE_FILE="docker-compose.prod.yml"
-GITHUB_RAW="https://raw.githubusercontent.com/NoFxAiOS/nofx/main"
+GITHUB_RAW="https://raw.githubusercontent.com/lemondy/nofx/dev"
 
 echo -e "${BLUE}"
 echo "╔════════════════════════════════════════════════════════════╗"
-echo "║                    NOFX AI Trading OS                      ║"
-echo "║                   One-Click Installation                   ║"
+echo "║                   Qora Trading Platform                    ║"
+echo "║          (forked from NoFxAiOS/nofx — source build)        ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
 
@@ -117,6 +119,7 @@ DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 # RSA private key (for client-server encryption)
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
 EOF
+    chmod 600 .env
 
     echo -e "${GREEN}✓ Encryption keys generated${NC}"
 }

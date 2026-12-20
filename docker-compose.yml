@@ -1,17 +1,21 @@
+# Qora Local Docker Compose (builds from local source)
+# Note: service name `nofx` is preserved for internal nginx DNS compatibility
+# (`proxy_pass http://nofx:8080/api/`), with network alias `qora`.
+# The Python quant pipeline (Qlib / NautilusTrader / OpenBB) runs outside Docker.
+
 services:
-  # Backend service (API and core logic)
+  # Backend service (API and core trading engine)
   nofx:
     build:
       context: .
       dockerfile: ./docker/Dockerfile.backend
-    container_name: nofx-trading
+    container_name: qora-trading
     restart: unless-stopped
-    stop_grace_period: 30s  # Allow the app 30 seconds for graceful shutdown
+    stop_grace_period: 30s  # Allow graceful shutdown
     ports:
-      - "${NOFX_BACKEND_PORT:-8080}:8080"
-      - "6060:6060"  # pprof profiling
+      - "127.0.0.1:${QORA_BACKEND_PORT:-${NOFX_BACKEND_PORT:-8080}}:8080"
     volumes:
-      - ./.env:/app/.env
+      - ./.env:/app/.env:ro
       - ./data:/app/data
       - /etc/localtime:/etc/localtime:ro
     env_file:
@@ -21,25 +25,27 @@ services:
       - API_SERVER_HOST=0.0.0.0
       - AI_MAX_TOKENS=8000
     networks:
-      - nofx-network
+      qora-network:
+        aliases:
+          - qora
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
 
-  # Frontend service (static serving and proxy)
+  # Frontend service (static serving and API proxy)
   nofx-frontend:
     build:
       context: .
       dockerfile: ./docker/Dockerfile.frontend
-    container_name: nofx-frontend
+    container_name: qora-frontend
     restart: unless-stopped
     ports:
-      - "${NOFX_FRONTEND_PORT:-3000}:80"
+      - "127.0.0.1:${QORA_FRONTEND_PORT:-${NOFX_FRONTEND_PORT:-3000}}:80"
     networks:
-      - nofx-network
+      - qora-network
     depends_on:
       - nofx
     healthcheck:
@@ -50,5 +56,5 @@ services:
       start_period: 5s
 
 networks:
-  nofx-network:
+  qora-network:
     driver: bridge

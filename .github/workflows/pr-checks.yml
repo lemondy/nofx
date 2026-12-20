@@ -179,7 +179,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.25'
 
       - name: Cache Go modules
         uses: actions/cache@v4
@@ -226,7 +226,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
 
       - name: Cache Node modules
         uses: actions/cache@v4
@@ -244,6 +244,10 @@ jobs:
         working-directory: ./web
         run: npm run build
         # Note: build script runs "tsc && vite build" which includes type checking
+
+      - name: Run Frontend Tests
+        working-directory: ./web
+        run: npm run test
 
   # Auto-label based on files changed
   auto-label:

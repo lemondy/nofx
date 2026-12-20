@@ -1,20 +1,26 @@
-# NOFX Makefile for testing and development
+# Qora Makefile for testing and development (formerly NOFX)
 
-.PHONY: help test test-backend test-frontend test-coverage clean
+.PHONY: help test test-backend test-frontend test-python test-coverage \
+	build build-frontend desktop web-start web-stop web-status \
+	run run-frontend fmt lint clean \
+	docker-build docker-up docker-down docker-logs \
+	deps deps-update deps-frontend
 
 # Default target
 help:
-	@echo "NOFX Testing & Development Commands"
+	@echo "Qora Testing & Development Commands"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test                 - Run all tests (backend + frontend)"
 	@echo "  make test-backend         - Run backend tests only"
 	@echo "  make test-frontend        - Run frontend tests only"
+	@echo "  make test-python          - Run Python unit tests (.venv)"
 	@echo "  make test-coverage        - Generate backend coverage report"
 	@echo ""
 	@echo "Build:"
-	@echo "  make build                - Build backend binary"
-	@echo "  make build-frontend       - Build frontend"
+	@echo "  make build                - Build backend binary (./nofx, used by Qora.app)"
+	@echo "  make build-frontend       - Build frontend (./web/dist)"
+	@echo "  make desktop              - Build macOS desktop client (./Qora.app)"
 	@echo ""
 	@echo "Clean:"
 	@echo "  make clean                - Clean build artifacts and test cache"
@@ -41,6 +47,14 @@ test-backend:
 test-frontend:
 	@echo "🧪 Running frontend tests..."
 	cd web && npm run test
+
+# Python tests (uses project .venv when available)
+test-python:
+	@echo "🧪 Running Python unit tests..."
+	@PY=$$(if [ -x .venv/bin/python ]; then echo .venv/bin/python; else echo python3; fi); \
+	$$PY -m unittest discover -s scripts/factor_mining/tests -p 'test_*.py' && \
+	$$PY -m unittest discover -s scripts/backtest/tests -p 'test_*.py' && \
+	$$PY -m unittest discover -s scripts/promotion/tests -p 'test_*.py'
 
 # Coverage report
 test-coverage:

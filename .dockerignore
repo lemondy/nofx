@@ -17,11 +17,28 @@ docker-compose.yml
 
 # Build artifacts
 nofx
+nofx.bak-*
+nofx.prev
 nofx_test
+qora
+qora.bak-*
+protectposition
+build/
+Qora.app/
 *.exe
 *.dll
 *.so
 *.dylib
+
+# Python virtualenvs & caches
+.venv/
+.venv-*/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.gocache/
+node_modules/
 
 # Test files
 *_test.go
@@ -38,6 +55,8 @@ decision_logs/
 
 # Config files (should be mounted)
 config.json
+config.db
+config.db-*
 
 # Web build artifacts (but include source for multi-stage build)
 web/node_modules/

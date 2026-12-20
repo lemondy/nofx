@@ -92,18 +92,18 @@ cmd_start() {
     local existing_pid
     existing_pid="$(read_pid)"
     if is_pid_running "${existing_pid}"; then
-        echo "✅ NOFX 已在运行 (PID ${existing_pid})，访问: http://127.0.0.1:${port}"
+        echo "✅ Qora 已在运行 (PID ${existing_pid})，访问: http://127.0.0.1:${port}"
         return 0
     fi
     if curl -sf --noproxy '*' "http://127.0.0.1:${port}/api/health" >/dev/null 2>&1; then
-        echo "✅ 检测到 127.0.0.1:${port} 已有 NOFX 服务运行，访问: http://127.0.0.1:${port}"
+        echo "✅ 检测到 127.0.0.1:${port} 已有 Qora 服务运行，访问: http://127.0.0.1:${port}"
         return 0
     fi
 
     build_artifacts "${force_build}"
 
-    echo "🚀 启动 NOFX 本地网页服务..."
-    nohup "${ROOT_DIR}/nofx" >> "${STDOUT_LOG}" 2>&1 &
+    echo "🚀 启动 Qora 本地网页服务 (127.0.0.1:${port})..."
+    API_SERVER_HOST="${API_SERVER_HOST:-127.0.0.1}" nohup "${ROOT_DIR}/nofx" >> "${STDOUT_LOG}" 2>&1 &
     local new_pid=$!
     echo "${new_pid}" > "${PID_FILE}"
 
@@ -121,11 +121,11 @@ cmd_stop() {
     pid="$(read_pid)"
     if ! is_pid_running "${pid}"; then
         rm -f "${PID_FILE}"
-        echo "ℹ️  没有发现 PID 文件记录的运行中 NOFX 进程"
+        echo "ℹ️  没有发现 PID 文件记录的运行中 Qora 进程"
         return 0
     fi
 
-    echo "⏹ 正在优雅停止 NOFX (PID ${pid})..."
+    echo "⏹ 正在优雅停止 Qora (PID ${pid})..."
     kill -TERM "${pid}" 2>/dev/null || true
     local i=0
     while is_pid_running "${pid}" && [ $i -lt 50 ]; do
@@ -137,7 +137,7 @@ cmd_stop() {
         kill -KILL "${pid}" 2>/dev/null || true
     fi
     rm -f "${PID_FILE}"
-    echo "✅ NOFX 已停止"
+    echo "✅ Qora 已停止"
 }
 
 cmd_dev() {
@@ -157,7 +157,7 @@ cmd_dev() {
         echo "✅ 复用已运行的后端 http://127.0.0.1:${port}"
     else
         echo "🚀 启动 Go 后端 (127.0.0.1:${port})..."
-        "${ROOT_DIR}/nofx" >> "${STDOUT_LOG}" 2>&1 &
+        API_SERVER_HOST="${API_SERVER_HOST:-127.0.0.1}" "${ROOT_DIR}/nofx" >> "${STDOUT_LOG}" 2>&1 &
         backend_pid=$!
         echo "${backend_pid}" > "${PID_FILE}"
         started_backend="true"
@@ -176,7 +176,7 @@ cmd_dev() {
     trap cleanup_dev INT TERM EXIT
 
     echo "🌐 启动 Vite 前端开发服务: http://127.0.0.1:${fport} (代理 /api -> 127.0.0.1:${port})"
-    (cd "${ROOT_DIR}/web" && npm run dev)
+    (cd "${ROOT_DIR}/web" && QORA_BACKEND_PORT="${port}" QORA_FRONTEND_PORT="${fport}" npm run dev -- --port "${fport}")
 }
 
 cmd_status() {

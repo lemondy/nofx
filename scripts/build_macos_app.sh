@@ -229,7 +229,9 @@ sed "s|__WORKSPACE_DIR__|${ROOT_DIR}|g" "${ROOT_DIR}/desktop/macos/Info.plist" >
 
 # 4. Ad-hoc sign so Gatekeeper/macOS local launch works cleanly
 if command -v codesign >/dev/null 2>&1; then
-    codesign --force --deep --sign - "${OUT_APP}" >/dev/null 2>&1 || true
+    if ! codesign --force --deep --sign - "${OUT_APP}"; then
+        echo "⚠️  Warning: codesign failed for ${OUT_APP} (continuing with unsigned bundle)" >&2
+    fi
 fi
 
 # 5. Bump bundle mtime and refresh LaunchServices so macOS Finder/Dock picks up updated AppIcon.icns
