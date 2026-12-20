@@ -1,0 +1,17 @@
+# iOS / SwiftPM build artifacts
+ios/QoraCore/.build/
+ios/QoraCore/.swiftpm/
+ios/QoraMobile.xcodeproj/xcuserdata/
+ios/QoraMobile.xcodeproj/project.xcworkspace/xcuserdata/
+DerivedData/
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.keystore
+*.jks
+*.apk
+*.aab

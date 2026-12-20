@@ -1,0 +1,334 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* QoraMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000010000000000000001 /* QoraMobileApp.swift */; };
+		A10000020000000000000001 /* QoraTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000020000000000000001 /* QoraTheme.swift */; };
+		A10000030000000000000001 /* QoraComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000001 /* QoraComponents.swift */; };
+		A10000040000000000000001 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000001 /* ConnectionView.swift */; };
+		A10000050000000000000001 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000001 /* MainTabView.swift */; };
+		A10000060000000000000001 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000060000000000000001 /* OverviewView.swift */; };
+		A10000070000000000000001 /* TradersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000001 /* TradersView.swift */; };
+		A10000080000000000000001 /* TraderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000001 /* TraderDetailView.swift */; };
+		A10000090000000000000001 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000090000000000000001 /* FeedView.swift */; };
+		A100000A0000000000000001 /* QuantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A0000000000000001 /* QuantView.swift */; };
+		A100000B0000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B0000000000000001 /* SettingsView.swift */; };
+		A100000C0000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100000C0000000000000001 /* Assets.xcassets */; };
+		A100000D0000000000000001 /* QoraCore in Frameworks */ = {isa = PBXBuildFile; productRef = E10000010000000000000001 /* QoraCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B10000000000000000000001 /* QoraMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QoraMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000010000000000000001 /* QoraMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoraMobileApp.swift; sourceTree = "<group>"; };
+		B10000020000000000000001 /* QoraTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoraTheme.swift; sourceTree = "<group>"; };
+		B10000030000000000000001 /* QoraComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoraComponents.swift; sourceTree = "<group>"; };
+		B10000040000000000000001 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		B10000050000000000000001 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		B10000060000000000000001 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+		B10000070000000000000001 /* TradersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradersView.swift; sourceTree = "<group>"; };
+		B10000080000000000000001 /* TraderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraderDetailView.swift; sourceTree = "<group>"; };
+		B10000090000000000000001 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
+		B100000A0000000000000001 /* QuantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuantView.swift; sourceTree = "<group>"; };
+		B100000B0000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		B100000C0000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B100000D0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C10000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A100000D0000000000000001 /* QoraCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D10000000000000000000001 /* QoraMobile */ = {
+			isa = PBXGroup;
+			children = (
+				D10000010000000000000001 /* QoraMobile */,
+				D10000020000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D10000010000000000000001 /* QoraMobile */ = {
+			isa = PBXGroup;
+			children = (
+				B10000010000000000000001 /* QoraMobileApp.swift */,
+				D10000030000000000000001 /* Theme */,
+				D10000040000000000000001 /* Views */,
+				B100000C0000000000000001 /* Assets.xcassets */,
+				B100000D0000000000000001 /* Info.plist */,
+			);
+			path = QoraMobile;
+			sourceTree = "<group>";
+		};
+		D10000020000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000001 /* QoraMobile.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D10000030000000000000001 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				B10000020000000000000001 /* QoraTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		D10000040000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				D10000050000000000000001 /* Components */,
+				B10000040000000000000001 /* ConnectionView.swift */,
+				B10000050000000000000001 /* MainTabView.swift */,
+				B10000060000000000000001 /* OverviewView.swift */,
+				B10000070000000000000001 /* TradersView.swift */,
+				B10000080000000000000001 /* TraderDetailView.swift */,
+				B10000090000000000000001 /* FeedView.swift */,
+				B100000A0000000000000001 /* QuantView.swift */,
+				B100000B0000000000000001 /* SettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		D10000050000000000000001 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				B10000030000000000000001 /* QoraComponents.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F10000010000000000000001 /* QoraMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G10000010000000000000001 /* Build configuration list for PBXNativeTarget "QoraMobile" */;
+			buildPhases = (
+				C10000020000000000000001 /* Sources */,
+				C10000010000000000000001 /* Frameworks */,
+				C10000030000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QoraMobile;
+			packageProductDependencies = (
+				E10000010000000000000001 /* QoraCore */,
+			);
+			productName = QoraMobile;
+			productReference = B10000000000000000000001 /* QoraMobile.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		H10000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2610;
+				LastUpgradeCheck = 2610;
+				TargetAttributes = {
+					F10000010000000000000001 = {
+						CreatedOnToolsVersion = 26.1.1;
+					};
+				};
+			};
+			buildConfigurationList = G10000020000000000000001 /* Build configuration list for PBXProject "QoraMobile" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+				Base,
+			);
+			mainGroup = D10000000000000000000001 /* QoraMobile */;
+			packageReferences = (
+				E10000020000000000000001 /* XCLocalSwiftPackageReference "QoraCore" */,
+			);
+			productRefGroup = D10000020000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F10000010000000000000001 /* QoraMobile */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C10000030000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A100000C0000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C10000020000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* QoraMobileApp.swift in Sources */,
+				A10000020000000000000001 /* QoraTheme.swift in Sources */,
+				A10000030000000000000001 /* QoraComponents.swift in Sources */,
+				A10000040000000000000001 /* ConnectionView.swift in Sources */,
+				A10000050000000000000001 /* MainTabView.swift in Sources */,
+				A10000060000000000000001 /* OverviewView.swift in Sources */,
+				A10000070000000000000001 /* TradersView.swift in Sources */,
+				A10000080000000000000001 /* TraderDetailView.swift in Sources */,
+				A10000090000000000000001 /* FeedView.swift in Sources */,
+				A100000A0000000000000001 /* QuantView.swift in Sources */,
+				A100000B0000000000000001 /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		I10000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_SCRIPTS = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = zh_CN;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_SYMBOLS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_EXPORT_SUPPORTED = YES;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.qora.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		I10000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = zh_CN;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_SYMBOLS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.qora.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		I10000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoraMobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.qora.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		I10000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoraMobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.qora.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		G10000010000000000000001 /* Build configuration list for PBXNativeTarget "QoraMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				I10000030000000000000001 /* Debug */,
+				I10000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		G10000020000000000000001 /* Build configuration list for PBXProject "QoraMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				I10000010000000000000001 /* Debug */,
+				I10000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E10000020000000000000001 /* XCLocalSwiftPackageReference "QoraCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = QoraCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E10000010000000000000001 /* QoraCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E10000020000000000000001 /* XCLocalSwiftPackageReference "QoraCore" */;
+			productName = QoraCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = H10000010000000000000001 /* Project object */;
+}
