@@ -36,9 +36,15 @@ TS_IP="$(ifconfig 2>/dev/null | awk '/utun/{f=1} f && /inet 100\./{print $2; exi
 print_urls() {
     local p="$1"
     echo "   监听地址: ${BIND_HOST}:${p}"
-    [ -n "${LOCAL_HOST}" ] && echo "   mDNS 域名 URL (Android/iOS 推荐): http://${LOCAL_HOST}.local:${p}"
-    [ -n "${LAN_IP}" ] && echo "   局域网 IP URL (iOS): http://${LAN_IP}:${p}"
-    [ -n "${TS_IP}" ] && echo "   Tailscale URL: http://${TS_IP}:${p}"
+    if [ -n "${LOCAL_HOST}" ]; then
+        echo "   mDNS 域名 URL (Android/iOS 推荐): http://${LOCAL_HOST}.local:${p}"
+    fi
+    if [ -n "${LAN_IP}" ]; then
+        echo "   局域网 IP URL (iOS): http://${LAN_IP}:${p}"
+    fi
+    if [ -n "${TS_IP}" ]; then
+        echo "   Tailscale URL: http://${TS_IP}:${p}"
+    fi
 }
 
 detect_running_backend_port() {
