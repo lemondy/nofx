@@ -3,12 +3,14 @@ package ai.qora.mobile.data.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.ArrayDeque
@@ -26,6 +28,9 @@ class QoraNsdDiscovery(context: Context) {
     private val appContext = context.applicationContext
     private val nsdManager: NsdManager? =
         appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
+    private val wifiManager: WifiManager? =
+        appContext.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    private var multicastLock: WifiManager.MulticastLock? = null
 
     private val _servers = MutableStateFlow<List<DiscoveredServer>>(emptyList())
     val servers: StateFlow<List<DiscoveredServer>> = _servers.asStateFlow()
@@ -52,6 +57,7 @@ class QoraNsdDiscovery(context: Context) {
         stopDiscovery()
         _errorMessage.value = null
         _servers.value = emptyList()
+        acquireMulticastLock()
 
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) {
@@ -86,11 +92,13 @@ class QoraNsdDiscovery(context: Context) {
                 _errorMessage.value = "局域网扫描启动失败（错误码 $errorCode）"
                 runCatching { manager.stopServiceDiscovery(this) }
                 discoveryListener = null
+                releaseMulticastLock()
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
                 _isScanning.value = false
                 discoveryListener = null
+                releaseMulticastLock()
             }
         }
 
@@ -100,14 +108,22 @@ class QoraNsdDiscovery(context: Context) {
         } catch (err: Exception) {
             discoveryListener = null
             _isScanning.value = false
+            releaseMulticastLock()
             _errorMessage.value = "局域网扫描启动异常：${err.message ?: "未知错误"}"
         }
     }
 
     fun stopDiscovery() {
-        val manager = nsdManager ?: return
-        discoveryListener?.let { listener ->
-            runCatching { manager.stopServiceDiscovery(listener) }
+        val manager = nsdManager
+        if (manager != null) {
+            discoveryListener?.let { listener ->
+                runCatching { manager.stopServiceDiscovery(listener) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                serviceInfoCallbacks.keys.toList().forEach { name ->
+                    unregisterInfoCallbackApi34(manager, name)
+                }
+            }
         }
         discoveryListener = null
         _isScanning.value = false
@@ -116,13 +132,29 @@ class QoraNsdDiscovery(context: Context) {
             pendingQueue.clear()
             isResolvingLegacy = false
         }
+        serviceInfoCallbacks.clear()
+        releaseMulticastLock()
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            serviceInfoCallbacks.keys.toList().forEach { name ->
-                unregisterInfoCallbackApi34(manager, name)
+    private fun acquireMulticastLock() {
+        val wm = wifiManager ?: return
+        runCatching {
+            val existing = multicastLock ?: wm.createMulticastLock("qora_nsd_lock").also {
+                it.setReferenceCounted(false)
+                multicastLock = it
+            }
+            if (!existing.isHeld) {
+                existing.acquire()
             }
         }
-        serviceInfoCallbacks.clear()
+    }
+
+    private fun releaseMulticastLock() {
+        runCatching {
+            multicastLock?.let { lock ->
+                if (lock.isHeld) lock.release()
+            }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -136,8 +168,8 @@ class QoraNsdDiscovery(context: Context) {
             }
 
             override fun onServiceUpdated(info: NsdServiceInfo) {
-                val address = info.hostAddresses.firstOrNull() ?: return
-                addOrUpdateServer(info, address)
+                val chosen = pickBestAddress(info.hostAddresses)
+                addOrUpdateServer(info, chosen)
             }
 
             override fun onServiceLost() {
@@ -190,10 +222,7 @@ class QoraNsdDiscovery(context: Context) {
             }
 
             override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                val address = serviceInfo.host
-                if (address != null) {
-                    addOrUpdateServer(serviceInfo, address)
-                }
+                addOrUpdateServer(serviceInfo, serviceInfo.host)
                 resolveNextLegacy(manager)
             }
         }
@@ -205,24 +234,42 @@ class QoraNsdDiscovery(context: Context) {
         }
     }
 
-    private fun addOrUpdateServer(info: NsdServiceInfo, address: InetAddress) {
+    private fun pickBestAddress(addresses: List<InetAddress>): InetAddress? {
+        // Prefer IPv4, then non-link-local IPv6, avoiding fe80:: which fails without scope ID.
+        return addresses.firstOrNull { it is Inet4Address }
+            ?: addresses.firstOrNull { !it.isLinkLocalAddress }
+            ?: addresses.firstOrNull()
+    }
+
+    private fun addOrUpdateServer(info: NsdServiceInfo, address: InetAddress?) {
         val name = info.serviceName ?: return
         val port = info.port
         if (port <= 0) return
 
-        val rawHost = address.hostAddress?.substringBefore('%').orEmpty()
-        if (rawHost.isBlank()) return
-        val formattedHost = if (address is Inet6Address) "[$rawHost]" else rawHost
-
         val attributes = info.attributes
+        val hostTxt = attributes["host"]?.decodeToString()?.trim()?.trimEnd('.').orEmpty()
+        val formattedHost = if (hostTxt.isNotEmpty()) {
+            // Prefer advertised .local hostname (permitted by network_security_config and DHCP-safe).
+            hostTxt
+        } else {
+            val addr = address ?: return
+            val rawHost = addr.hostAddress?.substringBefore('%').orEmpty()
+            if (rawHost.isBlank()) return
+            if (addr is Inet6Address) "[$rawHost]" else rawHost
+        }
+
         val schemeAttr = attributes["scheme"]?.decodeToString()?.lowercase()
         val tlsAttr = attributes["tls"]?.decodeToString()?.lowercase()
         val scheme = when {
             schemeAttr == "https" || tlsAttr == "1" || tlsAttr == "true" -> "https"
             else -> "http"
         }
+
+        // Ignore legacy `path=/api/health` TXT record — Qora API client appends `/api/*` paths itself.
         val pathAttr = attributes["path"]?.decodeToString()?.trim()?.trimEnd('/').orEmpty()
-        val basePath = if (pathAttr.isNotEmpty() && !pathAttr.startsWith("/")) {
+        val basePath = if (pathAttr.isEmpty() || pathAttr == "/api/health" || pathAttr == "/api") {
+            ""
+        } else if (!pathAttr.startsWith("/")) {
             "/$pathAttr"
         } else {
             pathAttr
