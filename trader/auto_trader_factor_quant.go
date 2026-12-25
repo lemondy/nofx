@@ -36,6 +36,7 @@ type factorQuantRuntime struct {
 	fundingAt       map[int64]time.Time
 	mu              sync.Mutex
 	memAsOf         string // as_of of the last attempt in this process (covers a failing state store)
+	memRunID        string // run_id of the last attempt in this process (intraday rebalance_on_run_id)
 	memRule         string
 	retrySet        bool // in-process retry state supersedes a failed store write
 	retryAsOf       string
@@ -147,7 +148,7 @@ func (at *AutoTrader) isFactorQuantUS() bool {
 		return false
 	}
 	fq := at.config.StrategyConfig.FactorQuantConfig
-	if !fq.IsUS() {
+	if !fq.IsUS() && !fq.IsCrossAsset() {
 		return false
 	}
 	// Live Binance US factor_quant trades equity perpetuals directly on
@@ -183,6 +184,9 @@ func factorQuantGuard(config *AutoTraderConfig) error {
 	if err := sc.FactorQuantConfig.Validate(); err != nil {
 		return err
 	}
+	if sc.FactorQuantConfig.IsCrossAsset() && config.Exchange != "paper" {
+		return fmt.Errorf("跨资产因子量化策略只允许运行在模拟盘账户上（当前为 %q）", config.Exchange)
+	}
 	if config.Exchange == "paper" {
 		return nil
 	}
@@ -200,7 +204,7 @@ func factorQuantGuard(config *AutoTraderConfig) error {
 // its own baseline, like us_stock paper). Skipped for live Binance US traders.
 func factorQuantInitLedger(config *AutoTraderConfig, st *store.Store) error {
 	sc := config.StrategyConfig
-	if sc == nil || sc.StrategyType != store.StrategyTypeFactorQuant || !sc.FactorQuantConfig.IsUS() || st == nil {
+	if sc == nil || sc.StrategyType != store.StrategyTypeFactorQuant || (!sc.FactorQuantConfig.IsUS() && !sc.FactorQuantConfig.IsCrossAsset()) || st == nil {
 		return nil
 	}
 	if config.Exchange == "binance" && sc.FactorQuantConfig.AllowLive {
@@ -235,6 +239,12 @@ func (at *AutoTrader) newFactorQuantBroker() (fqBroker, error) {
 		fb.live = true
 		fb.isCrossMargin = at.config.IsCrossMargin
 		return fb, nil
+	}
+	if fq.IsCrossAsset() {
+		if at.exchange != "paper" {
+			return nil, fmt.Errorf("跨资产因子量化策略只允许模拟盘账户（当前交易所类型 %q）", at.exchange)
+		}
+		return &fqStockBroker{at: at, crossAsset: true, feeBps: fq.EffectiveUSFeeBps(), slipBps: fq.EffectiveUSSlippageBps()}, nil
 	}
 	if fq.IsUS() {
 		if at.exchange != "paper" {
@@ -507,6 +517,12 @@ func (at *AutoTrader) fqState() (*store.FactorQuantState, error) {
 	if at.fq.memAsOf > state.LastAsOf {
 		state.LastAsOf = at.fq.memAsOf
 		state.LastRule = at.fq.memRule
+		if at.fq.memRunID != "" {
+			state.LastRunID = at.fq.memRunID
+		}
+	} else if at.fq.memRunID != "" && at.fq.memAsOf == state.LastAsOf && at.fq.memRunID != state.LastRunID {
+		state.LastRunID = at.fq.memRunID
+		state.LastRule = at.fq.memRule
 	}
 	if at.fq.retrySet {
 		state.RetryAsOf = at.fq.retryAsOf
@@ -689,7 +705,11 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 		}
 		hasPositions = len(acct.Positions) > 0
 	}
-	dec := fqShouldRebalance(targets, fq, lastAsOf, hasPositions, now)
+	dec := fqShouldRebalanceWithRunID(targets, fq, lastAsOf, state.LastRunID, hasPositions, now)
+	dedupKey := targets.AsOf
+	if fq.RebalanceOnRunID && targets.RunID != "" {
+		dedupKey = targets.RunID
+	}
 	if !dec.Rebalance {
 		if dec.Code == fqCodeTooSoon && state.RetryAsOf != "" && state.RetryAsOf == lastAsOf && targets.AsOf == state.RetryAsOf && !fqUSWindowBlocked(fq, now) {
 			at.factorQuantRetry(broker, targets, state, dec, now, regimeInfo)
@@ -723,6 +743,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 		planCfg.OnFirstOrder = func() {
 			at.fq.mu.Lock()
 			at.fq.memAsOf = targets.AsOf
+			at.fq.memRunID = targets.RunID
 			at.fq.memRule = targets.Rule.Name
 			at.fq.mu.Unlock()
 			if at.store != nil {
@@ -745,7 +766,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 		// Nothing was traded: keep the gate open, but write one record per as_of.
 		at.fqNote("rebalance_error", fmt.Sprintf("调仓中止：%v", rep.Err))
 		at.fqLogOnce(fmt.Sprintf("调仓中止：%v", rep.Err))
-		if !at.fqSkipSeen("error|" + targets.AsOf) {
+		if !at.fqSkipSeen("error|" + dedupKey) {
 			at.saveFactorQuantRecord(fqBuildRecord(rep, dec, fq, at.initialBalance, now))
 		}
 		return
@@ -753,6 +774,7 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	at.factorQuantProtectReport(broker, rep)
 	at.fq.mu.Lock()
 	at.fq.memAsOf = targets.AsOf
+	at.fq.memRunID = targets.RunID
 	at.fq.memRule = targets.Rule.Name
 	at.fq.mu.Unlock()
 	if at.store != nil {
@@ -784,13 +806,13 @@ func (at *AutoTrader) factorQuantRebalanceCheck(broker fqBroker, now time.Time) 
 	at.saveFactorQuantRecord(rec)
 	at.fqNote("rebalanced", rep.withWarnings(fmt.Sprintf("调仓完成 as_of=%s：%d 笔下单，%d 笔失败，%d 个跳过", targets.AsOf, len(rep.Results), rep.failedCount(), len(rep.Plan.Skips))))
 	logger.Infof("📐 [%s] factor_quant 调仓完成 as_of=%s：%d 笔下单，%d 笔失败，%d 个跳过", at.name, targets.AsOf, len(rep.Results), rep.failedCount(), len(rep.Plan.Skips))
-	at.fqSkipSeen("done|" + targets.AsOf) // a finished rebalance supersedes older skip/failure keys
+	at.fqSkipSeen("done|" + dedupKey) // a finished rebalance supersedes older skip/failure keys
 }
 
 func fqResolvedPlanConfig(fq *store.FactorQuantConfig) fqPlanConfig {
 	return fqPlanConfig{
 		CapitalFraction: fq.EffectiveCapitalFraction(), Band: fq.EffectiveBand(),
-		MinOrder: fq.EffectiveMinOrderUSDT(), LongOnly: fq.IsUS() && !fq.AllowLive && fq.EffectiveUSShortMode() != "paper", CostRate: fqUSCostRate(fq),
+		MinOrder: fq.EffectiveMinOrderUSDT(), LongOnly: (fq.IsUS() && !fq.AllowLive && fq.EffectiveUSShortMode() != "paper") || fq.IsCrossAsset(), CostRate: fqUSCostRate(fq),
 	}
 }
 
@@ -1265,7 +1287,7 @@ func (at *AutoTrader) factorQuantFlattenCheck(broker fqBroker, targets *quantTar
 // fqUSCostRate is the planner's cost buffer: fee + slippage of the US paper ledger.
 // Live Binance Futures uses exchange margin/fees directly, so no paper buffer applies.
 func fqUSCostRate(fq *store.FactorQuantConfig) float64 {
-	if !fq.IsUS() || fq.AllowLive {
+	if (!fq.IsUS() && !fq.IsCrossAsset()) || fq.AllowLive {
 		return 0
 	}
 	return (fq.EffectiveUSFeeBps() + fq.EffectiveUSSlippageBps()) / 10000
@@ -1305,6 +1327,9 @@ func (at *AutoTrader) factorQuantSaveEquity(broker fqBroker, now time.Time) {
 // ------------------------------------------------------------ decision records
 
 func fqModeLabel(fq *store.FactorQuantConfig) string {
+	if fq.IsCrossAsset() {
+		return "跨资产 Yahoo 模拟账本"
+	}
 	if fq.IsUS() {
 		if fq.AllowLive {
 			return "美股 实盘 Binance 永续合约账户"

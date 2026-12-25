@@ -99,7 +99,7 @@ func (s *Server) handlePromotionReport(c *gin.Context) {
 	promDir := promotionDir()
 	path := filepath.Join(promDir, "report.json")
 	var data []byte
-	var fqReport, fqPairs, lifecycle json.RawMessage
+	var fqReport, fqPairs, lifecycle, beatsLive json.RawMessage
 	withPromotionSharedLock(promDir, func() {
 		data = readPromotionFile(path)
 		if data != nil && !json.Valid(data) {
@@ -110,6 +110,7 @@ func (s *Server) handlePromotionReport(c *gin.Context) {
 			fqReport = readValidPromotionJSON(filepath.Join(promDir, "fq_report.json"))
 			fqPairs = readValidPromotionJSON(filepath.Join(promDir, "fq_pairs.json"))
 			lifecycle = readValidPromotionJSON(filepath.Join(factorMiningDir(), "lifecycle_status.json"))
+			beatsLive = readValidPromotionJSON(filepath.Join(promDir, "beats_live_status.json"))
 		}
 	})
 
@@ -123,11 +124,12 @@ func (s *Server) handlePromotionReport(c *gin.Context) {
 			fqReport = readValidPromotionJSON(filepath.Join(promDir, "fq_report.json"))
 			fqPairs = readValidPromotionJSON(filepath.Join(promDir, "fq_pairs.json"))
 			lifecycle = readValidPromotionJSON(filepath.Join(factorMiningDir(), "lifecycle_status.json"))
+			beatsLive = readValidPromotionJSON(filepath.Join(promDir, "beats_live_status.json"))
 		})
 	}
 
 	// Preserve report.json verbatim when no lifecycle / factor-quant sidecar exists.
-	if fqReport == nil && fqPairs == nil && lifecycle == nil {
+	if fqReport == nil && fqPairs == nil && lifecycle == nil && beatsLive == nil {
 		c.Data(http.StatusOK, "application/json; charset=utf-8", data)
 		return
 	}
@@ -153,6 +155,11 @@ func (s *Server) handlePromotionReport(c *gin.Context) {
 		}
 		if _, exists := obj["lifecycle_status"]; !exists {
 			obj["lifecycle_status"] = lifecycle
+		}
+	}
+	if beatsLive != nil {
+		if _, exists := obj["beats_live"]; !exists {
+			obj["beats_live"] = beatsLive
 		}
 	}
 	merged, err := json.Marshal(obj)

@@ -137,12 +137,52 @@ export interface PromotionLifecycleResponse {
   } | null
 }
 
+export interface BeatsLiveItem {
+  id: string
+  name: string
+  market: string
+  trader_name?: string | null
+  venue: string
+  s1_k?: number | null
+  s1_verdict?: string | null
+  s1_beats_live?: boolean | null
+  s1_summary?: string | null
+  s1_return_pct?: number | null
+  s1_sharpe?: number | null
+  s1_max_dd?: number | null
+  s1_z_week?: number | null
+  paper_equity?: number | null
+  paper_return_pct?: number | null
+  live_return_pct?: number | null
+  s2_delta_vs_live_pct?: number | null
+  s2_beats_live?: boolean | null
+  note?: string | null
+}
+
+export interface BeatsLiveStatus {
+  generated_at?: string | null
+  live_baseline?: {
+    us_name?: string | null
+    us_equity?: number | null
+    us_return_pct?: number | null
+    us_is_running?: boolean
+    us_rule?: string | null
+    crypto_name?: string | null
+    crypto_equity?: number | null
+    crypto_return_pct?: number | null
+  } | null
+  s1_beats_live_count?: number
+  s2_beats_live_count?: number
+  items: BeatsLiveItem[]
+}
+
 export interface PromotionReport {
   generated_at: string | null
   pairs: PromotionPair[]
   caveats?: string | null
   lifecycle?: LifecycleStatus | null
   lifecycle_status?: LifecycleStatus | null
+  beats_live?: BeatsLiveStatus | null
   fq_report?: {
     generated_at?: string | null
     pairs?: PromotionPair[]

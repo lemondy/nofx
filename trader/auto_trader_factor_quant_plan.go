@@ -61,6 +61,12 @@ func fqDaysBetween(from, to time.Time) int {
 //	lastAsOf       as_of of the last rebalance attempt ("" = never rebalanced)
 //	hasPositions   the strategy currently holds positions
 func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf string, hasPositions bool, now time.Time) fqDecision {
+	return fqShouldRebalanceWithRunID(t, cfg, lastAsOf, "", hasPositions, now)
+}
+
+// fqShouldRebalanceWithRunID extends fqShouldRebalance with optional intraday
+// run_id gating when cfg.RebalanceOnRunID is enabled.
+func fqShouldRebalanceWithRunID(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf, lastRunID string, hasPositions bool, now time.Time) fqDecision {
 	if t == nil {
 		return fqDecision{Code: fqCodeInvalid, Reason: "没有可用的目标文件"}
 	}
@@ -74,10 +80,10 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 	if t.asOfDate.IsZero() {
 		return fqDecision{Code: fqCodeInvalid, Reason: "status=ok 但缺少 as_of"}
 	}
-	if cfg.IsUS() && !cfg.AllowLive && cfg.EffectiveUSShortMode() != "paper" {
+	if (cfg.IsUS() && !cfg.AllowLive && cfg.EffectiveUSShortMode() != "paper") || cfg.IsCrossAsset() {
 		for _, w := range t.Weights {
 			if w < 0 {
-				return fqDecision{Code: fqCodeShortDisabled, Reason: "美股模拟做空开关未开启，目标含负权重，整次跳过调仓（保持现有持仓）"}
+				return fqDecision{Code: fqCodeShortDisabled, Reason: "模拟做空开关未开启（跨资产仅做多），目标含负权重，整次跳过调仓（保持现有持仓）"}
 			}
 		}
 	}
@@ -114,6 +120,18 @@ func fqShouldRebalance(t *quantTargets, cfg *store.FactorQuantConfig, lastAsOf s
 	last, err := time.Parse(factorDateFmt, lastAsOf)
 	if err != nil {
 		return fqDecision{Code: fqCodeInvalid, Horizon: horizon, Reason: fmt.Sprintf("已持久化的 last_as_of=%q 无法解析", lastAsOf)}
+	}
+	if cfg != nil && cfg.RebalanceOnRunID && t.RunID != "" {
+		if lastRunID != "" && t.RunID == lastRunID {
+			return fqDecision{Code: fqCodeTooSoon, Horizon: horizon,
+				Reason: fmt.Sprintf("当前 run_id=%s 已完成调仓，等待下一周期更新", t.RunID)}
+		}
+		if fqUSWindowBlocked(cfg, now) {
+			return fqDecision{Code: fqCodeWeekend, Horizon: horizon,
+				Reason: fqUSRebalanceBlockReason(cfg)}
+		}
+		return fqDecision{Rebalance: true, Code: fqCodeRebalance, Horizon: horizon,
+			Reason: fmt.Sprintf("检测到新周期 run_id=%s（上次 %s）", t.RunID, lastRunID)}
 	}
 	if gap := fqDaysBetween(last, t.asOfDate); gap < horizon {
 		return fqDecision{Code: fqCodeTooSoon, Horizon: horizon,

@@ -1765,3 +1765,52 @@ func TestFQRollingConsolidationPrefersHigherConvictionPct(t *testing.T) {
 		}
 	})
 }
+
+func TestFQShouldRebalanceWithRunID(t *testing.T) {
+	now := fqDay("2026-12-25").Add(10 * time.Hour)
+	d, _ := time.Parse(factorDateFmt, "2026-12-25")
+	makeTargets := func(runID, status string, asOf string) *quantTargets {
+		ad, _ := time.Parse(factorDateFmt, asOf)
+		return &quantTargets{
+			Version:  1,
+			Market:   "crypto",
+			Status:   status,
+			AsOf:     asOf,
+			asOfDate: ad,
+			RunID:    runID,
+			Horizon:  1,
+			Rule:     quantRule{Name: "donchian_4h_40_20_vol25_v1"},
+			Weights:  map[string]float64{"BTCUSDT": 0.25},
+		}
+	}
+
+	cfgOff := &store.FactorQuantConfig{Market: "crypto", Horizon: 1, MaxStaleDays: 5, RebalanceOnRunID: false}
+	cfgOn := &store.FactorQuantConfig{Market: "crypto", Horizon: 1, MaxStaleDays: 5, RebalanceOnRunID: true}
+
+	// Default false: same-day new run_id must be blocked by daily horizon=1.
+	tNew := makeTargets("donchian-4h-vol25-2026-12-25T08:00Z", quantStatusOK, "2026-12-25")
+	if got := fqShouldRebalanceWithRunID(tNew, cfgOff, "2026-12-25", "donchian-4h-vol25-2026-12-25T04:00Z", true, now); got.Rebalance || got.Code != fqCodeTooSoon {
+		t.Fatalf("expected RebalanceOnRunID=false to block same-day run_id, got %+v", got)
+	}
+
+	// Enabled true: same-day new run_id must trigger rebalance.
+	if got := fqShouldRebalanceWithRunID(tNew, cfgOn, "2026-12-25", "donchian-4h-vol25-2026-12-25T04:00Z", true, now); !got.Rebalance || got.Code != fqCodeRebalance {
+		t.Fatalf("expected RebalanceOnRunID=true to trigger on new run_id, got %+v", got)
+	}
+
+	// Enabled true: identical run_id must return too_soon.
+	if got := fqShouldRebalanceWithRunID(tNew, cfgOn, "2026-12-25", "donchian-4h-vol25-2026-12-25T08:00Z", true, now); got.Rebalance || got.Code != fqCodeTooSoon {
+		t.Fatalf("expected identical run_id to return too_soon, got %+v", got)
+	}
+
+	// Still enforces max_stale_days and non-ok status.
+	tStale := makeTargets("donchian-4h-vol25-2026-12-10T08:00Z", quantStatusOK, "2026-12-10")
+	if got := fqShouldRebalanceWithRunID(tStale, cfgOn, "2026-12-09", "old-run", true, now); got.Rebalance || got.Code != fqCodeStale {
+		t.Fatalf("expected stale target blocked, got %+v", got)
+	}
+	tBad := makeTargets("donchian-4h-vol25-2026-12-25T08:00Z", "insufficient_history", "2026-12-25")
+	tBad.asOfDate = d
+	if got := fqShouldRebalanceWithRunID(tBad, cfgOn, "2026-12-25", "old-run", true, now); got.Rebalance || got.Code != fqCodeStatus {
+		t.Fatalf("expected non-ok status blocked, got %+v", got)
+	}
+}

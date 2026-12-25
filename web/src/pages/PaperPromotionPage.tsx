@@ -13,6 +13,7 @@ import {
   rollbackPromotionPair,
 } from '../lib/api/promotion'
 import type {
+  BeatsLiveStatus,
   LifecycleStatus,
   PromotionComparison,
   PromotionPair,
@@ -236,6 +237,162 @@ function LifecycleBanner({
             </div>
           )
         })}
+      </div>
+    </Card>
+  )
+}
+
+const VENUE_LABEL: Record<string, { zh: string; en: string; variant: BadgeVariant }> = {
+  ui_running: { zh: 'UI 模拟运行中', en: 'UI Paper Running', variant: 'up' },
+  ui_stopped: { zh: 'UI 模拟待启动', en: 'UI Paper Stopped', variant: 'warn' },
+  ui_stopped_shadow_running: { zh: 'UI 待启动 · 影子追踪中', en: 'UI Stopped · Shadow Live', variant: 'info' },
+  shadow_running: { zh: '影子账本追踪中', en: 'Shadow Tracking', variant: 'info' },
+  s1_only: { zh: '仅 S1 回测', en: 'S1 Only', variant: 'neutral' },
+}
+
+function BeatsLivePanel({
+  status,
+  language,
+}: {
+  status: BeatsLiveStatus
+  language: string
+}) {
+  const items = Array.isArray(status.items) ? status.items : []
+  if (items.length === 0) return null
+  const base = status.live_baseline
+  return (
+    <Card className="mb-4 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-fg">
+            {L('模拟 vs 实盘胜出榜', 'Paper vs Live Outperformers', language)}
+          </h2>
+          <p className="mt-0.5 text-xs text-fg-3">
+            {L(
+              `对照基线：${base?.us_name ?? '因子量化-美股（实盘）'} · ${base?.us_rule ?? 'mom_ls_invvol_v1'}`,
+              `Live baseline: ${base?.us_name ?? 'US Live'} · ${base?.us_rule ?? 'mom_ls_invvol_v1'}`,
+              language
+            )}
+            {isNum(base?.us_return_pct)
+              ? ` · ${L('实盘累计', 'Live ret', language)} ${(base.us_return_pct * 100).toFixed(2)}%`
+              : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="up">
+            {L(
+              `S1 优于实盘 ${status.s1_beats_live_count ?? 0}`,
+              `${status.s1_beats_live_count ?? 0} beat live (S1)`,
+              language
+            )}
+          </Badge>
+          {isNum(status.s2_beats_live_count) && status.s2_beats_live_count > 0 && (
+            <Badge variant="info">
+              {L(
+                `S2 领先实盘 ${status.s2_beats_live_count}`,
+                `${status.s2_beats_live_count} ahead (S2)`,
+                language
+              )}
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-line text-fg-3">
+              <th className="py-2 pr-3 font-medium">{L('策略', 'Strategy', language)}</th>
+              <th className="py-2 pr-3 font-medium">{L('S1 判定', 'S1 vs Live', language)}</th>
+              <th className="py-2 pr-3 font-medium">{L('S1 指标', 'S1 Metrics', language)}</th>
+              <th className="py-2 pr-3 font-medium">{L('S2 前向 / 差值', 'S2 Return / Δ', language)}</th>
+              <th className="py-2 font-medium">{L('落地状态', 'Deployment', language)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => {
+              const vMeta = VENUE_LABEL[item.venue] ?? {
+                zh: item.venue,
+                en: item.venue,
+                variant: 'neutral' as BadgeVariant,
+              }
+              const s1Badge: { label: string; variant: BadgeVariant } =
+                item.s1_beats_live === true
+                  ? {
+                      label:
+                        item.s1_verdict === 'screen_pass'
+                          ? L(`✓ 优于实盘 · 过筛 (K=${item.s1_k ?? '-'})`, `✓ Beats Live · Pass (K=${item.s1_k ?? '-'})`, language)
+                          : L(`✓ 优于实盘 · 部分 (K=${item.s1_k ?? '-'})`, `✓ Beats Live · Partial (K=${item.s1_k ?? '-'})`, language),
+                      variant: item.s1_verdict === 'screen_pass' ? 'up' : 'warn',
+                    }
+                  : item.s1_beats_live === false
+                    ? {
+                        label: L(`✗ 弱于实盘 (K=${item.s1_k ?? '-'})`, `✗ Below Live (K=${item.s1_k ?? '-'})`, language),
+                        variant: 'down',
+                      }
+                    : {
+                        label: L('观测中', 'Observing', language),
+                        variant: 'neutral',
+                      }
+              return (
+                <tr key={item.id} className="border-b border-line/60 align-top">
+                  <td className="py-2 pr-3">
+                    <div className="font-medium text-fg">{item.name}</div>
+                    {item.trader_name && (
+                      <div className="text-[11px] text-fg-3">{item.trader_name}</div>
+                    )}
+                    {item.note && (
+                      <div className="mt-0.5 text-[11px] text-fg-3">{item.note}</div>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap">
+                    <Badge variant={s1Badge.variant} size="xs">
+                      {s1Badge.label}
+                    </Badge>
+                  </td>
+                  <td className="py-2 pr-3 tabular-nums text-fg-2">
+                    {isNum(item.s1_return_pct) ? (
+                      <div>
+                        {(item.s1_return_pct * 100 >= 0 ? '+' : '') + (item.s1_return_pct * 100).toFixed(1)}%
+                        {isNum(item.s1_sharpe) ? ` · SR ${item.s1_sharpe.toFixed(2)}` : ''}
+                        {isNum(item.s1_max_dd) ? ` · DD ${(item.s1_max_dd * 100).toFixed(1)}%` : ''}
+                      </div>
+                    ) : (
+                      <span>—</span>
+                    )}
+                    {item.s1_summary && (
+                      <div className="mt-0.5 text-[11px] text-fg-3">{item.s1_summary}</div>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 tabular-nums whitespace-nowrap">
+                    {isNum(item.paper_return_pct) ? (
+                      <div>
+                        <span className="text-fg-2">
+                          {(item.paper_return_pct * 100 >= 0 ? '+' : '') + (item.paper_return_pct * 100).toFixed(2)}%
+                        </span>
+                        {isNum(item.s2_delta_vs_live_pct) && (
+                          <span
+                            className={`ml-1.5 text-[11px] ${item.s2_beats_live ? 'text-up' : 'text-down'}`}
+                          >
+                            ({item.s2_delta_vs_live_pct >= 0 ? '+' : ''}
+                            {(item.s2_delta_vs_live_pct * 100).toFixed(2)} pp)
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-fg-3">—</span>
+                    )}
+                  </td>
+                  <td className="py-2 whitespace-nowrap">
+                    <Badge variant={vMeta.variant} size="xs">
+                      {L(vMeta.zh, vMeta.en, language)}
+                    </Badge>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
     </Card>
   )
@@ -904,6 +1061,9 @@ export default function PaperPromotionPage({ language }: { language: string }) {
           {L('刷新', 'Refresh', language)}
         </button>
       </Card>
+      {report?.beats_live && (
+        <BeatsLivePanel status={report.beats_live} language={language} />
+      )}
       {lifecycle && <LifecycleBanner lifecycle={lifecycle} language={language} />}
       {failed && (
         <p role="alert" className="mb-4 text-[13px] text-down">

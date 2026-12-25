@@ -20,9 +20,10 @@ const StrategyTypeFactorQuant = "factor_quant"
 
 // Factor-quant markets.
 const (
-	FactorQuantMarketCrypto = "crypto"
-	FactorQuantMarketUS     = "us"
-	FactorQuantMarketHK     = "hk"
+	FactorQuantMarketCrypto     = "crypto"
+	FactorQuantMarketUS         = "us"
+	FactorQuantMarketHK         = "hk"
+	FactorQuantMarketCrossAsset = "cross_asset"
 )
 
 // FactorQuantConfig is the factor_quant strategy configuration. Zero values
@@ -107,6 +108,10 @@ type FactorQuantConfig struct {
 	USRebalanceSchedule string `json:"us_rebalance_schedule,omitempty"`
 	// TargetsPath overrides $FACTOR_MINING_DIR/{market}/quant_targets.json.
 	TargetsPath string `json:"targets_path,omitempty"`
+	// RebalanceOnRunID allows rebalancing whenever a newer non-empty run_id arrives
+	// within max_stale_days (enables intraday, e.g. 4h, target refresh). Default false
+	// preserves exact daily horizon-gated behavior.
+	RebalanceOnRunID bool `json:"rebalance_on_run_id,omitempty"`
 	// SizeTier restricts factor_quant targets by liquidity/size tier:
 	// "" / "all" (default), "mega_large", or "mid_small".
 	SizeTier string `json:"size_tier,omitempty"`
@@ -152,9 +157,10 @@ const (
 	maxFactorQuantUSCostBps         = 100.0
 )
 
-func (f *FactorQuantConfig) IsCrypto() bool { return f != nil && f.Market == FactorQuantMarketCrypto }
-func (f *FactorQuantConfig) IsUS() bool     { return f != nil && f.Market == FactorQuantMarketUS }
-func (f *FactorQuantConfig) IsHK() bool     { return f != nil && f.Market == FactorQuantMarketHK }
+func (f *FactorQuantConfig) IsCrypto() bool     { return f != nil && f.Market == FactorQuantMarketCrypto }
+func (f *FactorQuantConfig) IsUS() bool         { return f != nil && f.Market == FactorQuantMarketUS }
+func (f *FactorQuantConfig) IsHK() bool         { return f != nil && f.Market == FactorQuantMarketHK }
+func (f *FactorQuantConfig) IsCrossAsset() bool { return f != nil && f.Market == FactorQuantMarketCrossAsset }
 
 // EffectiveHorizon: configured horizon, crypto 3 when unset, us/hk 0 (= follow the file).
 func (f *FactorQuantConfig) EffectiveHorizon() int {
@@ -380,8 +386,11 @@ func (f *FactorQuantConfig) Validate() error {
 	if f == nil {
 		return fmt.Errorf("factor_quant configuration is required")
 	}
-	if f.Market != FactorQuantMarketCrypto && f.Market != FactorQuantMarketUS && f.Market != FactorQuantMarketHK {
-		return fmt.Errorf("factor_quant market must be %q, %q, or %q", FactorQuantMarketCrypto, FactorQuantMarketUS, FactorQuantMarketHK)
+	if f.Market != FactorQuantMarketCrypto && f.Market != FactorQuantMarketUS && f.Market != FactorQuantMarketHK && f.Market != FactorQuantMarketCrossAsset {
+		return fmt.Errorf("factor_quant market must be %q, %q, %q, or %q", FactorQuantMarketCrypto, FactorQuantMarketUS, FactorQuantMarketHK, FactorQuantMarketCrossAsset)
+	}
+	if f.IsCrossAsset() && f.AllowLive {
+		return fmt.Errorf("factor_quant market=%q is strictly paper-only: allow_live is not allowed", FactorQuantMarketCrossAsset)
 	}
 	if f.Horizon < 0 {
 		return fmt.Errorf("factor_quant horizon must be >= 0")

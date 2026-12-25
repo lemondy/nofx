@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"nofx/logger"
+	"nofx/market/usstock"
 	"nofx/store"
 	"nofx/trader/binance"
 	"nofx/trader/paper"
@@ -584,10 +585,14 @@ func (b *fqFuturesBroker) ratchetTrailingStops() []fqStopResult {
 
 // ------------------------------------------------------------ us: bStock paper ledger
 
-// fqStockBroker books the bStock paper ledger (store.StockPaper). It has no
-// reference to any live spot executor: at.stockTrader is never touched.
+// stockYahooSpotPrice is the price seam for paper-only cross_asset portfolios.
+var stockYahooSpotPrice = usstock.FetchYahooSpotPrice
+
+// fqStockBroker books the bStock (or Yahoo cross_asset) paper ledger (store.StockPaper).
+// It has no reference to any live spot executor: at.stockTrader is never touched.
 type fqStockBroker struct {
-	at *AutoTrader
+	at         *AutoTrader
+	crossAsset bool
 	// Costs applied to every fill (basis points): slippage moves the fill price
 	// against the trade, the fee is a fraction of the notional taken from cash.
 	feeBps, shortFeeBps, slipBps float64
@@ -716,6 +721,9 @@ func (b *fqStockBroker) PriceForSide(symbol, side string) (float64, error) {
 	if side != fqSideShort {
 		return b.Price(symbol)
 	}
+	if b.crossAsset {
+		return 0, fmt.Errorf("跨资产模拟账本只做多：%s", symbol)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	info, ok := stockLookupSymbol(ctx, symbol)
@@ -736,6 +744,17 @@ func (b *fqStockBroker) PriceForSide(symbol, side string) (float64, error) {
 func (b *fqStockBroker) Price(symbol string) (float64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	if b.crossAsset {
+		p, err := stockYahooSpotPrice(ctx, symbol)
+		if err != nil {
+			return 0, err
+		}
+		if p <= 0 || math.IsNaN(p) || math.IsInf(p, 0) {
+			return 0, fmt.Errorf("%s 没有有效的 Yahoo 价格", symbol)
+		}
+		b.at.stock.setPrice(symbol, p)
+		return p, nil
+	}
 	q, err := stockGetQuote(ctx, symbol)
 	if err != nil {
 		return 0, err
@@ -748,6 +767,13 @@ func (b *fqStockBroker) Price(symbol string) (float64, error) {
 }
 
 func (b *fqStockBroker) FormatQty(symbol string, qty, price float64) (float64, error) {
+	if b.crossAsset {
+		q := floorStep(qty, 0.000001)
+		if q <= 0 || (price > 0 && q*price < 1.0) {
+			return 0, nil
+		}
+		return q, nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	info, ok := stockLookupSymbol(ctx, symbol)
@@ -776,10 +802,14 @@ func (b *fqStockBroker) Place(o fqOrder) fqResult {
 	}
 	if o.Side != fqSideLong {
 		fq := at.config.StrategyConfig.FactorQuantConfig
-		if o.Side == fqSideShort && fq.IsUS() && fq.EffectiveUSShortMode() == "paper" {
+		if !b.crossAsset && o.Side == fqSideShort && fq.IsUS() && fq.EffectiveUSShortMode() == "paper" {
 			return b.placeShort(o)
 		}
-		res.Err = "美股模拟账本只做多"
+		if b.crossAsset {
+			res.Err = "跨资产模拟账本只做多"
+		} else {
+			res.Err = "美股模拟账本只做多"
+		}
 		return res
 	}
 	if o.Price <= 0 {

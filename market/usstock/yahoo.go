@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -300,4 +302,35 @@ func aggregate4h(bars []Bar, now time.Time) []Bar {
 		grouped[key] = current
 	}
 	return sortedBars(grouped)
+}
+
+// FetchYahooSpotPrice returns the latest valid Yahoo Finance spot/regular price
+// for a cross-asset paper symbol (mapping BTC/ETH to BTC-USD/ETH-USD). It reuses
+// yahooChart's serialized cache so paper mark refreshes stay gently rate-limited.
+func FetchYahooSpotPrice(ctx context.Context, symbol string) (float64, error) {
+	ticker := strings.ToUpper(strings.TrimSpace(symbol))
+	switch ticker {
+	case "":
+		return 0, fmt.Errorf("empty symbol")
+	case "BTC":
+		ticker = "BTC-USD"
+	case "ETH":
+		ticker = "ETH-USD"
+	}
+	res, err := yahooChart(ctx, ticker, "1d", "5d", false, 5*time.Minute)
+	if err != nil {
+		return 0, err
+	}
+	if p := res.Meta.RegularMarketPrice; p > 0 && !math.IsNaN(p) && !math.IsInf(p, 0) {
+		return p, nil
+	}
+	if len(res.Indicators.Quote) > 0 {
+		closes := res.Indicators.Quote[0].Close
+		for i := len(closes) - 1; i >= 0; i-- {
+			if closes[i] != nil && *closes[i] > 0 && !math.IsNaN(*closes[i]) && !math.IsInf(*closes[i], 0) {
+				return *closes[i], nil
+			}
+		}
+	}
+	return 0, fmt.Errorf("Yahoo %s returned no valid price", ticker)
 }
