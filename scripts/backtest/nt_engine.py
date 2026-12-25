@@ -413,6 +413,12 @@ class PortfolioRiskOverlay:
     cooldown_redistribute: bool = True
     max_name_weight: float = 0.10
     rolling_exit: bool = False
+    # Opt-in tiered entry-margin ROE take-profit (exact Go factor_quant parity).
+    # Defaults to 0.0 (disabled). tp_sides in {"both", "long", "short"}.
+    tp_half_roe: float = 0.0
+    tp_full_roe: float = 0.0
+    tp_leverage: float = 1.0
+    tp_sides: str = "both"
     # Causal per-date maps keyed by UTC date/Timestamp (normalized UTC midnight).
     daily_pct: dict[Any, dict[str, float]] = field(default_factory=dict)
     daily_targets: dict[Any, dict[str, float]] = field(default_factory=dict)
@@ -607,6 +613,8 @@ class _PortfolioTargetStrategy(Strategy):
         self._pending_close_targets: dict[str, float] | None = None
         self._pending_is_rolling = False
         self._pending_signal_day: Any = None
+        self._pending_tp_orders: list[tuple[str, str, int, float, float, Any]] | None = None
+        self._pending_tp_sync_syms: set[str] | None = None
 
         # Risk overlay runtime state
         self._daily_pct = _normalize_date_map(risk_overlay.daily_pct) if risk_overlay else {}
@@ -618,6 +626,8 @@ class _PortfolioTargetStrategy(Strategy):
         self._applied_dd_scale = 1.0
         self._active_stops: dict[str, Any] = {}  # sym -> Order
         self._stop_order_ids: dict[Any, tuple[str, str]] = {}  # client_order_id -> (sym, side)
+        self._tp_stage: dict[str, int] = {}  # sym -> 0/1/2 scoped to rebalance cycle
+        self._tp_order_ids: dict[Any, str] = {}  # client_order_id -> "tp_half" | "tp_full"
         self._pos_entry: dict[str, float] = {}
         self._pos_side: dict[str, str] = {}
         self._pos_peak: dict[str, float] = {}
@@ -635,6 +645,9 @@ class _PortfolioTargetStrategy(Strategy):
         self.rolling_exit_count = 0
         self.cooldown_block_count = 0
         self.dd_trim_count = 0
+        self.tp_half_count = 0
+        self.tp_full_count = 0
+        self.tp_events: list[dict[str, Any]] = []
 
     def on_start(self) -> None:
         for sym, bt in self.bar_types.items():
@@ -662,6 +675,110 @@ class _PortfolioTargetStrategy(Strategy):
     def _has_stops(self) -> bool:
         return self.risk is not None and (self.risk.long_stop_pct > 0 or self.risk.short_stop_pct > 0)
 
+    def _has_tp(self) -> bool:
+        return self.risk is not None and (self.risk.tp_half_roe > 0 or self.risk.tp_full_roe > 0)
+
+    def _position_entry_px(self, sym: str, inst: Instrument) -> float | None:
+        open_positions = self.cache.positions_open(venue=self.venue, instrument_id=inst.id)
+        if open_positions:
+            avg_px = float(open_positions[-1].avg_px_open)
+            if avg_px > 0 and math.isfinite(avg_px):
+                return avg_px
+        cached = self._pos_entry.get(sym)
+        if cached is not None and cached > 0 and math.isfinite(cached):
+            return cached
+        return None
+
+    def _collect_tp_orders(self, bar_day: Any) -> list[tuple[str, str, int, float, float, Any]]:
+        """Collect causal close-triggered tiered entry-margin ROE take-profit orders."""
+        if not self._has_tp() or self.risk is None or self.bankrupt or not self._ever_rebalanced:
+            return []
+        half_roe = float(self.risk.tp_half_roe)
+        full_roe = float(self.risk.tp_full_roe)
+        lev = float(self.risk.tp_leverage) if self.risk.tp_leverage > 0 else 1.0
+        sides_mode = (self.risk.tp_sides or "both").lower()
+        orders: list[tuple[str, str, int, float, float, Any]] = []
+        for sym, inst in self.instruments.items():
+            net_qty = float(self.portfolio.net_position(inst.id))
+            step = float(inst.size_increment.as_double())
+            if abs(net_qty) < max(step * 0.5, 1e-8):
+                self._tp_stage.pop(sym, None)
+                continue
+            side = "long" if net_qty > 0 else "short"
+            if sides_mode not in ("both", side):
+                continue
+            entry = self._position_entry_px(sym, inst)
+            close_px = self._last_close.get(sym)
+            if entry is None or entry <= 0 or close_px is None or close_px <= 0:
+                continue
+            roe = ((close_px - entry) / entry) * lev if side == "long" else ((entry - close_px) / entry) * lev
+            stage = self._tp_stage.get(sym, 0)
+            if full_roe > 0 and roe >= full_roe and stage < 2:
+                orders.append((sym, side, 2, abs(net_qty), roe, bar_day))
+            elif half_roe > 0 and roe >= half_roe and stage < 1:
+                orders.append((sym, side, 1, abs(net_qty) * 0.5, roe, bar_day))
+        return orders
+
+    def _execute_tp_orders(
+        self,
+        pending: list[tuple[str, str, int, float, float, Any]],
+        exec_day: Any,
+    ) -> None:
+        if self.bankrupt:
+            return
+        for sym, side, target_stage, req_qty, roe, trigger_day in pending:
+            inst = self.instruments.get(sym)
+            if inst is None:
+                continue
+            cur_qty = float(self.portfolio.net_position(inst.id))
+            step = float(inst.size_increment.as_double())
+            if abs(cur_qty) < max(step * 0.5, 1e-8):
+                self._tp_stage.pop(sym, None)
+                continue
+            cur_side = "long" if cur_qty > 0 else "short"
+            if cur_side != side:
+                continue
+            if self._tp_stage.get(sym, 0) >= target_stage:
+                continue
+            close_qty = abs(cur_qty) if target_stage >= 2 else min(abs(cur_qty), req_qty)
+            qty_obj = inst.make_qty(close_qty)
+            if qty_obj.as_double() <= 0:
+                continue
+            if self._has_stops():
+                self._cancel_stop(sym)
+            exit_side = OrderSide.SELL if side == "long" else OrderSide.BUY
+            tag = "tp_full" if target_stage >= 2 else "tp_half"
+            order = self.order_factory.market(
+                instrument_id=inst.id,
+                order_side=exit_side,
+                quantity=qty_obj,
+                time_in_force=TimeInForce.IOC,
+                reduce_only=True,
+                tags=[tag],
+            )
+            self._tp_stage[sym] = target_stage
+            self._tp_order_ids[order.client_order_id] = tag
+            if target_stage >= 2:
+                self.tp_full_count += 1
+            else:
+                self.tp_half_count += 1
+            entry_px = self._position_entry_px(sym, inst) or 0.0
+            open_px = self._last_open.get(sym) or 0.0
+            self.tp_events.append(
+                {
+                    "symbol": sym,
+                    "side": side,
+                    "stage": target_stage,
+                    "trigger_day": str(trigger_day),
+                    "exec_day": str(exec_day),
+                    "trigger_roe": round(float(roe), 4),
+                    "entry_px": float(entry_px),
+                    "exec_open_px": float(open_px),
+                    "qty": float(qty_obj.as_double()),
+                }
+            )
+            self.submit_order(order)
+
     def _cancel_stop(self, sym: str) -> None:
         ord_obj = self._active_stops.pop(sym, None)
         if ord_obj is not None and not ord_obj.is_closed:
@@ -681,13 +798,15 @@ class _PortfolioTargetStrategy(Strategy):
         dd = max(0.0, (self._peak_equity - equity) / self._peak_equity)
         return _fq_drawdown_scale(dd)
 
-    def _sync_protective_stops(self, signal_day: Any, use_open_px: bool) -> None:
+    def _sync_protective_stops(self, signal_day: Any, use_open_px: bool, only_syms: set[str] | None = None) -> None:
         if not self._has_stops() or self.risk is None or self.bankrupt:
             return
         vol_map = self._vol30.get(signal_day, {}) if signal_day is not None else {}
         atr_map = self._atr14.get(signal_day, {}) if signal_day is not None else {}
 
         for sym, inst in self.instruments.items():
+            if only_syms is not None and sym not in only_syms:
+                continue
             net_qty = float(self.portfolio.net_position(inst.id))
             step = float(inst.size_increment.as_double())
             if abs(net_qty) < max(step * 0.5, 1e-8):
@@ -811,6 +930,8 @@ class _PortfolioTargetStrategy(Strategy):
 
         if self._has_stops():
             self._cancel_all_stops()
+        if not is_rolling:
+            self._tp_stage.clear()
 
         eff_weights = dict(target_weights)
         if self.risk is not None and not self.bankrupt:
@@ -884,7 +1005,13 @@ class _PortfolioTargetStrategy(Strategy):
             self._ever_rebalanced = True
 
     def _on_sync_stops(self, event) -> None:
-        self._sync_protective_stops(self._last_signal_day, use_open_px=getattr(self, "_sync_stops_use_open", True))
+        only_syms = self._pending_tp_sync_syms
+        self._pending_tp_sync_syms = None
+        self._sync_protective_stops(
+            self._last_signal_day,
+            use_open_px=getattr(self, "_sync_stops_use_open", True),
+            only_syms=only_syms,
+        )
 
     def _build_rolling_exit_weights(self, day: Any) -> dict[str, float] | None:
         """Exact parity with Go factorQuantRollingCheck on intermediate days."""
@@ -1010,7 +1137,7 @@ class _PortfolioTargetStrategy(Strategy):
         else:
             sym = tick.instrument_id.symbol.value
             self._last_open[sym] = 0.5 * (tick.bid_price.as_double() + tick.ask_price.as_double())
-            if cnt == expected and self._pending_targets is not None:
+            if cnt == expected and (self._pending_targets is not None or self._pending_tp_orders):
                 # Delay by 1ns so CarryFundingModule.process(open_ts) settles overnight positions first.
                 self._pending_exec_day = pd.Timestamp(ts, tz="UTC").date()
                 self.clock.set_time_alert_ns(
@@ -1032,6 +1159,8 @@ class _PortfolioTargetStrategy(Strategy):
             sig_day = self._pending_signal_day
             exec_day = getattr(self, "_pending_exec_day", sig_day)
             self._pending_targets = None
+            self._pending_tp_orders = None
+            self._pending_tp_sync_syms = None
             self._pending_is_rolling = False
             self._pending_signal_day = None
             self._execute_weights(
@@ -1041,6 +1170,13 @@ class _PortfolioTargetStrategy(Strategy):
                 is_rolling=is_rolling,
                 signal_day=sig_day,
             )
+        elif self._pending_tp_orders:
+            pending = self._pending_tp_orders
+            exec_day = getattr(self, "_pending_exec_day", None)
+            self._pending_tp_orders = None
+            # Only refresh protective stops for half-trimmed symbols on TP-only ticks.
+            self._pending_tp_sync_syms = {sym for sym, _, st, _, _, _ in pending if st == 1}
+            self._execute_tp_orders(pending, exec_day)
 
     def _on_close_exec(self, event) -> None:
         if self._pending_close_targets is not None:
@@ -1104,9 +1240,13 @@ class _PortfolioTargetStrategy(Strategy):
                         self._pending_targets = trim_w
                         self._pending_is_rolling = True
                         self._pending_signal_day = bar_day
-                    elif self._has_stops() and self.risk.vol_adaptive_stop:
-                        # Update Chandelier trailing stop ratchets from closing marks for next day.
-                        self._sync_protective_stops(bar_day, use_open_px=False)
+                    else:
+                        tp_orders = self._collect_tp_orders(bar_day)
+                        if tp_orders:
+                            self._pending_tp_orders = tp_orders
+                        elif self._has_stops() and self.risk.vol_adaptive_stop:
+                            # Update Chandelier trailing stop ratchets from closing marks for next day.
+                            self._sync_protective_stops(bar_day, use_open_px=False)
 
     def on_stop(self) -> None:
         pass
@@ -1118,6 +1258,7 @@ class _PortfolioTargetStrategy(Strategy):
         self.turnover_total += notional
         reason = "rebalance"
         stop_meta = self._stop_order_ids.pop(event.client_order_id, None)
+        tp_tag = self._tp_order_ids.pop(event.client_order_id, None)
         if stop_meta is not None:
             reason = "stop_loss"
             sym, side = stop_meta
@@ -1130,6 +1271,15 @@ class _PortfolioTargetStrategy(Strategy):
             if self.risk is not None and self.risk.stop_cooldown_days > 0:
                 fill_day = pd.Timestamp(event.ts_event, tz="UTC").date()
                 self._cooldown_until[(sym, side)] = fill_day + timedelta(days=int(self.risk.stop_cooldown_days))
+        elif tp_tag is not None:
+            reason = tp_tag
+            if tp_tag == "tp_full":
+                sym = event.instrument_id.symbol.value
+                self._active_stops.pop(sym, None)
+                self._pos_entry.pop(sym, None)
+                self._pos_side.pop(sym, None)
+                self._pos_peak.pop(sym, None)
+                self._pos_stop.pop(sym, None)
         self.fills_log.append(
             {
                 "symbol": event.instrument_id.symbol.value,
@@ -1146,6 +1296,7 @@ class _PortfolioTargetStrategy(Strategy):
 
 _BAR_INTERVAL_SPECS: dict[str, tuple[str, int, int, dict[str, int]]] = {
     "1d": ("1-DAY-LAST-EXTERNAL", 23 * 3600 + 59 * 60 + 58, 23 * 3600 + 59 * 60 + 59, {"crypto": 365, "us": 252}),
+    "4h": ("4-HOUR-LAST-EXTERNAL", 4 * 3600 - 2, 4 * 3600 - 1, {"crypto": 2190, "us": 252 * 2}),
     "1h": ("1-HOUR-LAST-EXTERNAL", 59 * 60 + 58, 59 * 60 + 59, {"crypto": 8760, "us": 252 * 7}),
 }
 
@@ -1388,7 +1539,7 @@ class PortfolioEngineSession:
 
         if self.execution == "next_open":
             eq_index = pd.DatetimeIndex(
-                [t.floor("1h") if self.bar_interval == "1h" else t.normalize() for t, _ in strat.equity_curve]
+                [t.floor("4h") if self.bar_interval == "4h" else (t.floor("1h") if self.bar_interval == "1h" else t.normalize()) for t, _ in strat.equity_curve]
             )
         else:
             eq_index = pd.DatetimeIndex([t for t, _ in strat.equity_curve])
@@ -1424,6 +1575,9 @@ class PortfolioEngineSession:
             "rolling_exit_count": strat.rolling_exit_count,
             "cooldown_block_count": strat.cooldown_block_count,
             "dd_trim_count": strat.dd_trim_count,
+            "tp_half_count": strat.tp_half_count,
+            "tp_full_count": strat.tp_full_count,
+            "tp_events": strat.tp_events,
         }
 
         return {

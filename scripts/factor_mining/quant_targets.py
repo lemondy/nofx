@@ -119,7 +119,13 @@ def _load_us_features(root):
         frame = frame.astype(float)
         frames[symbol] = frame.where(valid_rows(frame), np.nan)
     calendar = frames['SPY'].dropna().index
-    return build_features(frames, universe, calendar) if len(calendar) else None
+    feats = build_features(frames, universe, calendar) if len(calendar) else None
+    if feats is not None:
+        # Guard against SPAC/halt gaps where cumsum(valid) >= min_valid_bars
+        # but exact lag t-21 or t-252 is NaN (e.g. USAR on 2025-10-20), without
+        # mutating frozen fq_us_momentum_study.py.
+        feats['eligible'] = feats['eligible'] & np.isfinite(feats['signal'])
+    return feats
 
 
 def _build_us_targets(features, perps, *, now=None):
@@ -321,8 +327,56 @@ def _filter_us_features_by_tier(features, root, tier):
     return filtered
 
 
+def _check_ensemble_overfit_gate(ensemble_doc, horizon):
+    """Fail-closed overfit gate reading ensemble.json metrics for ``horizon``.
+
+    Returns ``(ok, reasons, audit)``. When ``ensemble_doc`` is absent (e.g. direct
+    unit-test calls without an ensemble document) it returns ``(True, [], {})``.
+    """
+    if not isinstance(ensemble_doc, dict):
+        return True, [], {}
+    he = (ensemble_doc.get('horizons') or {}).get(str(horizon))
+    if not isinstance(he, dict):
+        return True, [], {}
+    val = he.get('val') or {}
+    dsr = he.get('dsr') or {}
+    val_ls = val.get('ls_ret')
+    val_sr = val.get('ls_sharpe')
+    reasons = []
+    if val_ls is not None:
+        try:
+            v_ls = float(val_ls)
+            if not np.isfinite(v_ls) or v_ls <= 0.0:
+                reasons.append('val_ls_nonpositive')
+        except (TypeError, ValueError):
+            reasons.append('val_ls_nonpositive')
+    if val_sr is not None:
+        try:
+            v_sr = float(val_sr)
+            if not np.isfinite(v_sr) or v_sr < 0.30:
+                reasons.append('val_sharpe_lt_0.30')
+        except (TypeError, ValueError):
+            reasons.append('val_sharpe_lt_0.30')
+    dsr_status = dsr.get('status')
+    if (
+        he.get('dsr_warning') is True
+        or dsr.get('pass') is False
+        or str(dsr_status or '').upper() == 'OVERFIT_WARNING'
+    ):
+        reasons.append('dsr_overfit_warning')
+    audit = {
+        'val_ls_ret': val_ls,
+        'val_ls_sharpe': val_sr,
+        'dsr': dsr.get('dsr'),
+        'dsr_pass': dsr.get('pass'),
+        'dsr_status': dsr_status,
+        'factor_ids': list(he.get('factor_ids') or []),
+    }
+    return len(reasons) == 0, reasons, audit
+
+
 def build_targets(market, live_scores_doc=None, panels=None, *, horizon=None, now=None,
-                  root=ROOT, perp_map=None, rule='base', tier='all') -> dict:
+                  root=ROOT, perp_map=None, rule='base', tier='all', ensemble_doc=None) -> dict:
     """Build schema v1 from local US rows or supplied crypto snapshot/panels.
 
     ``horizon`` is an optional consistency assertion, not a rule override.
@@ -367,6 +421,19 @@ def build_targets(market, live_scores_doc=None, panels=None, *, horizon=None, no
     if tier != 'all':
         result['tier'] = tier
     if not entry:
+        return result
+    gate_ok, gate_reasons, gate_audit = _check_ensemble_overfit_gate(ensemble_doc, h)
+    if not result['factor_ids'] and gate_audit.get('factor_ids'):
+        result['factor_ids'] = gate_audit['factor_ids']
+    if not gate_ok:
+        result.update(
+            status='no_validated_factors',
+            reason='overfit_gate_blocked:' + ','.join(gate_reasons),
+            gate_audit=gate_audit,
+            weights={},
+            excluded={},
+            pct={},
+        )
         return result
     as_of = pd.Timestamp(doc.get('as_of'))
     if pd.isna(as_of):
@@ -449,11 +516,20 @@ def _load_targets(market, root, *, panels=None, now=None, perp_map=None, rule='b
             doc = tier_doc
     if doc is None:
         doc = store.read_json(Path(root) / market / 'live_scores.json')
+    ensemble_doc = None
+    if tier != 'all':
+        tier_ens = store.read_json(Path(root) / market / 'tiers' / tier / 'ensemble.json')
+        if isinstance(tier_ens, dict):
+            ensemble_doc = tier_ens
+    if ensemble_doc is None:
+        cand_ens = store.read_json(Path(root) / market / 'ensemble.json')
+        if isinstance(cand_ens, dict):
+            ensemble_doc = cand_ens
     if panels is None and _scores_entry(market, doc)[1]:
         panels = panel.load_panels(market, root)
     if tier == 'all':
-        return build_targets(market, doc, panels, now=now, rule=rule)
-    return build_targets(market, doc, panels, now=now, rule=rule, tier=tier)
+        return build_targets(market, doc, panels, now=now, rule=rule, ensemble_doc=ensemble_doc)
+    return build_targets(market, doc, panels, now=now, rule=rule, tier=tier, ensemble_doc=ensemble_doc)
 
 
 def write_targets(market, root, *, panels=None, now=None, perp_map=None, rule='base', tier='all') -> Path:

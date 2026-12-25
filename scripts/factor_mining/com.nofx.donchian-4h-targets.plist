@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/zhangyun</string>
+		<key>PATH</key>
+		<string>/Users/zhangyun/.local/bin:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+		<key>PYTHONDONTWRITEBYTECODE</key>
+		<string>1</string>
+	</dict>
+	<key>Label</key>
+	<string>com.nofx.donchian-4h-targets</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/zhangyun/workspace/nofx/.venv/bin/python</string>
+		<string>-m</string>
+		<string>scripts.factor_mining.donchian_4h_targets</string>
+		<string>--root</string>
+		<string>/Users/zhangyun/workspace/nofx/data/factor_mining</string>
+		<string>--write</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/zhangyun/workspace/nofx/data/factor_mining/donchian_4h.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/zhangyun/workspace/nofx/data/factor_mining/donchian_4h.out.log</string>
+	<key>StartCalendarInterval</key>
+	<array>
+		<dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>2</integer></dict>
+		<dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>2</integer></dict>
+		<dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>2</integer></dict>
+		<dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>2</integer></dict>
+		<dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>2</integer></dict>
+		<dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>2</integer></dict>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/zhangyun/workspace/nofx</string>
+</dict>
+</plist>

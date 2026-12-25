@@ -139,12 +139,30 @@ done
         record_failure "us long100 targets"
 ) >> "$FM_LOG" 2>&1
 (
+    echo "=== cross-asset tsmom_lc targets & paper ledger $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/factor_mining/cross_asset_targets.py" ]; then
+        "$AR_PYTHON" -m scripts.factor_mining.cross_asset_targets --dir "$FM_ROOT/cross_asset" --fetch --write || \
+            record_failure "cross-asset tsmom_lc targets"
+    else
+        echo "cross-asset tsmom_lc targets skipped (scripts/factor_mining/cross_asset_targets.py missing)"
+    fi
+) >> "$FM_LOG" 2>&1
+(
     echo "=== crypto ema6_60 vol20 targets $(date '+%Y-%m-%d %H:%M:%S') ==="
     if [ -f "$FM_REPO_DIR/scripts/factor_mining/ema_cta_targets.py" ]; then
         "$AR_PYTHON" -m scripts.factor_mining.ema_cta_targets --root "$FM_ROOT" --write || \
             record_failure "crypto ema6_60 vol20 targets"
     else
         echo "crypto ema6_60 vol20 targets skipped (scripts/factor_mining/ema_cta_targets.py missing)"
+    fi
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== crypto donchian 4h vol25 targets $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/factor_mining/donchian_4h_targets.py" ]; then
+        "$AR_PYTHON" -m scripts.factor_mining.donchian_4h_targets --root "$FM_ROOT" --write || \
+            record_failure "crypto donchian 4h vol25 targets"
+    else
+        echo "crypto donchian 4h vol25 targets skipped (scripts/factor_mining/donchian_4h_targets.py missing)"
     fi
 ) >> "$FM_LOG" 2>&1
 (
@@ -161,6 +179,16 @@ done
     "$AR_PYTHON" -m scripts.backtest.dsr_audit --root "$FM_ROOT" \
         --out-json "$FM_ROOT/dsr_audit.json" --out-md "$FM_ROOT/dsr_audit.md" || \
         record_failure "dsr quality audit"
+) >> "$FM_LOG" 2>&1
+(
+    echo "=== h1 hard-gate advisory audit $(date '+%Y-%m-%d %H:%M:%S') ==="
+    if [ -f "$FM_REPO_DIR/scripts/factor_mining/hard_gate_audit.py" ]; then
+        "$AR_PYTHON" -m scripts.factor_mining.hard_gate_audit --root "$FM_ROOT" \
+            --out-json "$FM_ROOT/hard_gate_audit.json" --out-md "$FM_ROOT/hard_gate_audit.md" || \
+            echo "h1 hard-gate advisory audit exited non-zero (non-blocking)"
+    else
+        echo "h1 hard-gate advisory audit skipped (scripts/factor_mining/hard_gate_audit.py missing)"
+    fi
 ) >> "$FM_LOG" 2>&1
 (
     echo "=== quant breaker & data fingerprint audit $(date '+%Y-%m-%d %H:%M:%S') ==="

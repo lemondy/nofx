@@ -32,6 +32,7 @@ DEFAULT_AP_DIR = REPO / "data" / "alphapilot"
 
 AP_CRYPTO_ALT_FIELDS: tuple[str, ...] = (
     "ap_open_interest",
+    "ap_top_account_ratio",
     "ap_top_position_ratio",
     "ap_account_ratio",
     "ap_spot_close",
@@ -78,12 +79,16 @@ def build_crypto_daily_caches(
     # Collect daily aggregates per coin: field -> coin -> {date_str: value}
     daily_oi: dict[str, dict[str, dict[str, float]]] = {
         "ap_open_interest": {},
+        "ap_top_account_ratio": {},
         "ap_top_position_ratio": {},
         "ap_account_ratio": {},
     }
     oi_files = sorted((ap_root / "oi" / "1h" / "crypto").glob("*.parquet"))
     for pf in oi_files:
-        df = pd.read_parquet(pf, columns=["datetime", "coin", "open_interest", "top_position_ratio", "account_ratio"])
+        df = pd.read_parquet(
+            pf,
+            columns=["datetime", "coin", "open_interest", "top_account_ratio", "top_position_ratio", "account_ratio"],
+        )
         df = df[df["coin"].isin(target_coins)]
         if df.empty:
             continue
@@ -93,6 +98,7 @@ def build_crypto_daily_caches(
         for (coin, d_str), row in grp.iterrows():
             for dst_field, src_col in (
                 ("ap_open_interest", "open_interest"),
+                ("ap_top_account_ratio", "top_account_ratio"),
                 ("ap_top_position_ratio", "top_position_ratio"),
                 ("ap_account_ratio", "account_ratio"),
             ):
@@ -135,7 +141,7 @@ def build_crypto_daily_caches(
     written = {f: 0 for f in AP_CRYPTO_ALT_FIELDS}
     for coin, sym_entries in coin_to_syms.items():
         for sym, mult in sym_entries:
-            for fname in ("ap_open_interest", "ap_top_position_ratio", "ap_account_ratio"):
+            for fname in ("ap_open_interest", "ap_top_account_ratio", "ap_top_position_ratio", "ap_account_ratio"):
                 mp = daily_oi[fname].get(coin)
                 if mp:
                     rows = [[d, v] for d, v in sorted(mp.items())]

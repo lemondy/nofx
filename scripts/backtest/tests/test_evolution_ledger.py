@@ -46,6 +46,30 @@ class EvolutionLedgerTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.append_event(path, 'crypto_llm', lambda k, _: row())
 
+    def test_hash_chain_and_tamper_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'ledger.jsonl'
+            # Simulate a legacy unhashed prefix line
+            legacy_line = json.dumps(dict(track='fq_us', baseline_version='v0', change_type='B',
+                                          stage='S1', idea_id='old', verdict='fail', K=1), separators=(',', ':'))
+            path.write_text(legacy_line + '\n', encoding='utf-8')
+            r1 = ledger.append_event(path, 'fq_us', lambda k, _: row(idea_id='n1'))
+            r2 = ledger.append_event(path, 'fq_us', lambda k, _: row(idea_id='n2'))
+            self.assertEqual(r2['prev_hash'], r1['record_hash'])
+            ok = ledger.verify_chain(path)
+            self.assertTrue(ok['ok'])
+            self.assertEqual(ok['legacy_rows'], 1)
+            self.assertEqual(ok['chained_rows'], 2)
+            # Tamper middle row -> must detect broken hash
+            lines = path.read_text(encoding='utf-8').splitlines()
+            obj = json.loads(lines[1])
+            obj['verdict'] = 'screen_pass'
+            lines[1] = json.dumps(obj, separators=(',', ':'))
+            path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            bad = ledger.verify_chain(path)
+            self.assertFalse(bad['ok'])
+            self.assertEqual(bad['broken_line'], 2)
+
 
 if __name__ == '__main__':
     unittest.main()

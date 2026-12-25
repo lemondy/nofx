@@ -678,6 +678,71 @@ class TestPortfolioRiskOverlay(unittest.TestCase):
         # B rallied from 100 -> 109 after rolling replacement on Jan 3 open!
         self.assertGreater(res["equity"].iloc[-1], 100_000.0)
 
+    def test_tiered_roe_take_profit_default_off_and_stages(self):
+        from scripts.backtest.nt_engine import PortfolioRiskOverlay, run_portfolio
+
+        # Long A enters on Jan 2 open = 100.
+        # Jan 2 close = 135 (+35% => +105% ROE @ 3x) -> triggers stage 1 (50% trim) on Jan 3 open = 135.
+        # Jan 3 close = 140 (+120% ROE @ 3x) -> already stage 1, must NOT trim again!
+        # Jan 4 close = 170 (+210% ROE @ 3x) -> triggers stage 2 (full close) on Jan 5 open = 170.
+        # Short B enters on Jan 2 open = 100, drops to 65 (-35% => +105% ROE @ 3x) on Jan 2 close -> trims 50% on Jan 3 open.
+        rows_a = [
+            ("2025-01-01", 100, 101, 99, 100),
+            ("2025-01-02", 100, 136, 99, 135),
+            ("2025-01-03", 135, 141, 134, 140),
+            ("2025-01-04", 140, 171, 139, 170),
+            ("2025-01-05", 170, 175, 169, 172),
+            ("2025-01-06", 172, 175, 170, 172),
+        ]
+        rows_b = [
+            ("2025-01-01", 100, 101, 99, 100),
+            ("2025-01-02", 100, 101, 64, 65),
+            ("2025-01-03", 65, 67, 63, 66),
+            ("2025-01-04", 66, 67, 60, 62),
+            ("2025-01-05", 62, 63, 60, 62),
+            ("2025-01-06", 62, 63, 60, 62),
+        ]
+        frames = {"A": self._make_df(rows_a), "B": self._make_df(rows_b)}
+        tgt = pd.DataFrame(
+            {"A": [0.5], "B": [-0.5]},
+            index=pd.DatetimeIndex([pd.Timestamp("2025-01-01", tz="UTC")]),
+        )
+
+        # 1) Default OFF
+        off_res = run_portfolio(
+            frames, tgt, market="crypto", commission=0.0, slippage=0.0,
+            risk_overlay=PortfolioRiskOverlay(long_stop_pct=0.20, short_stop_pct=0.20),
+        )
+        self.assertEqual(off_res["risk_stats"]["tp_half_count"], 0)
+        self.assertEqual(off_res["risk_stats"]["tp_full_count"], 0)
+
+        # 2) Both sides 100%/200% ROE @ 3x
+        both_res = run_portfolio(
+            frames, tgt, market="crypto", commission=0.0, slippage=0.0,
+            risk_overlay=PortfolioRiskOverlay(
+                long_stop_pct=0.20, short_stop_pct=0.20,
+                tp_half_roe=1.0, tp_full_roe=2.0, tp_leverage=3.0, tp_sides="both",
+            ),
+        )
+        self.assertEqual(both_res["risk_stats"]["tp_half_count"], 2)  # A + B once each
+        self.assertEqual(both_res["risk_stats"]["tp_full_count"], 1)  # A once at +210% ROE
+        a_fills = [f for f in both_res["fills"] if f["symbol"] == "A"]
+        self.assertEqual([f["reason"] for f in a_fills], ["rebalance", "tp_half", "tp_full"])
+        self.assertAlmostEqual(a_fills[1]["qty"], a_fills[0]["qty"] * 0.5, places=4)
+        self.assertAlmostEqual(a_fills[2]["qty"], a_fills[0]["qty"] * 0.5, places=4)
+
+        # 3) Short-only 100%/200% ROE @ 3x leaves Long A untouched
+        short_res = run_portfolio(
+            frames, tgt, market="crypto", commission=0.0, slippage=0.0,
+            risk_overlay=PortfolioRiskOverlay(
+                long_stop_pct=0.20, short_stop_pct=0.20,
+                tp_half_roe=1.0, tp_full_roe=2.0, tp_leverage=3.0, tp_sides="short",
+            ),
+        )
+        self.assertEqual(short_res["risk_stats"]["tp_half_count"], 1)
+        self.assertEqual(short_res["risk_stats"]["tp_full_count"], 0)
+        self.assertEqual([e["symbol"] for e in short_res["risk_stats"]["tp_events"]], ["B"])
+
 
 if __name__ == "__main__":
     unittest.main()

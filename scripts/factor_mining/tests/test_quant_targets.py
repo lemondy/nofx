@@ -361,9 +361,12 @@ class USMomentumTests(unittest.TestCase):
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule volscale --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule long100 --write',
+                f'-m scripts.factor_mining.cross_asset_targets --dir {fm_root}/cross_asset --fetch --write',
                 f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                f'-m scripts.factor_mining.donchian_4h_targets --root {fm_root} --write',
                 '-m scripts.promotion.report',
                 f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.factor_mining.hard_gate_audit --root {fm_root} --out-json {fm_root}/hard_gate_audit.json --out-md {fm_root}/hard_gate_audit.md',
                 f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
                 f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
                 f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
@@ -403,9 +406,12 @@ class USMomentumTests(unittest.TestCase):
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --rule volscale --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map /x/perps.json --rule long100 --write',
+                f'-m scripts.factor_mining.cross_asset_targets --dir {fm_root}/cross_asset --fetch --write',
                 f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                f'-m scripts.factor_mining.donchian_4h_targets --root {fm_root} --write',
                 '-m scripts.promotion.report',
                 f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.factor_mining.hard_gate_audit --root {fm_root} --out-json {fm_root}/hard_gate_audit.json --out-md {fm_root}/hard_gate_audit.md',
                 f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
                 f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
                 f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
@@ -656,9 +662,12 @@ class USVolscaleTests(unittest.TestCase):
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule volscale --write',
                 f'-m scripts.factor_mining.quant_targets --market us --root {fm_root} --perp-map {perp_map} --rule long100 --write',
+                f'-m scripts.factor_mining.cross_asset_targets --dir {fm_root}/cross_asset --fetch --write',
                 f'-m scripts.factor_mining.ema_cta_targets --root {fm_root} --write',
+                f'-m scripts.factor_mining.donchian_4h_targets --root {fm_root} --write',
                 '-m scripts.promotion.report',
                 f'-m scripts.backtest.dsr_audit --root {fm_root} --out-json {fm_root}/dsr_audit.json --out-md {fm_root}/dsr_audit.md',
+                f'-m scripts.factor_mining.hard_gate_audit --root {fm_root} --out-json {fm_root}/hard_gate_audit.json --out-md {fm_root}/hard_gate_audit.md',
                 f'-m scripts.backtest.quant_breaker --root {fm_root} --out-json {fm_root}/quant_breaker_audit.json',
                 f'-m scripts.backtest.live_markout_attribution --db {db_path} --fm-root {fm_root} --days 30 --intraday --out-json {promo_dir}/markout_attribution.json',
                 f'-m scripts.factor_mining.pipeline_lifecycle --root {fm_root} --promotion-dir {promo_dir} --db {db_path}',
@@ -1019,6 +1028,92 @@ class HKQuantTargetsTests(unittest.TestCase):
         self.assertAlmostEqual(-sum(w for w in result['weights'].values() if w < 0), 0.5, delta=1e-5)
         tier_summary = qt.summarize_target_tiers(result, panels=panels)
         self.assertEqual(sum(b['count'] for b in tier_summary.values()), len(result['weights']))
+
+
+class OverfitGateTests(unittest.TestCase):
+    def test_crypto_overfit_gate_blocks_negative_val_ls_and_dsr_warning(self):
+        panels, doc = fixture(names=30, rows=90)
+        doc['horizons']['3'].pop('factor_ids', None)
+        ens = {
+            'horizons': {
+                '3': {
+                    'factor_ids': ['f_bad1', 'f_bad2'],
+                    'val': {'ls_ret': -0.2314, 'ls_sharpe': -0.513},
+                    'dsr': {'dsr': 0.0044, 'pass': False, 'status': 'OVERFIT_WARNING'},
+                    'dsr_warning': True,
+                }
+            }
+        }
+        result = qt.build_targets('crypto', doc, panels, now=panels.mask.index[-1] + dt.timedelta(days=1), ensemble_doc=ens)
+        self.assertEqual(result['status'], 'no_validated_factors')
+        self.assertEqual(result['weights'], {})
+        self.assertEqual(result['pct'], {})
+        self.assertEqual(result['factor_ids'], ['f_bad1', 'f_bad2'])
+        self.assertIn('overfit_gate_blocked:', result['reason'])
+        self.assertIn('val_ls_nonpositive', result['reason'])
+        self.assertIn('val_sharpe_lt_0.30', result['reason'])
+        self.assertIn('dsr_overfit_warning', result['reason'])
+        self.assertEqual(result['gate_audit']['dsr_status'], 'OVERFIT_WARNING')
+
+    def test_crypto_overfit_gate_blocks_low_val_sharpe(self):
+        panels, doc = fixture(names=30, rows=90)
+        ens = {
+            'horizons': {
+                '3': {
+                    'factor_ids': ['f_weak'],
+                    'val': {'ls_ret': 0.05, 'ls_sharpe': 0.25},
+                    'dsr': {'dsr': 0.97, 'pass': True, 'status': 'PASS'},
+                }
+            }
+        }
+        result = qt.build_targets('crypto', doc, panels, now=panels.mask.index[-1] + dt.timedelta(days=1), ensemble_doc=ens)
+        self.assertEqual(result['status'], 'no_validated_factors')
+        self.assertEqual(result['reason'], 'overfit_gate_blocked:val_sharpe_lt_0.30')
+        self.assertEqual(result['weights'], {})
+
+    def test_crypto_overfit_gate_allows_healthy_ensemble(self):
+        panels, doc = fixture(names=30, rows=90)
+        ens = {
+            'horizons': {
+                '3': {
+                    'factor_ids': ['f_good'],
+                    'val': {'ls_ret': 0.18, 'ls_sharpe': 0.85},
+                    'dsr': {'dsr': 0.98, 'pass': True, 'status': 'PASS'},
+                    'dsr_warning': False,
+                }
+            }
+        }
+        result = qt.build_targets('crypto', doc, panels, now=panels.mask.index[-1] + dt.timedelta(days=1), ensemble_doc=ens)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['factor_ids'], ['f_core'])
+        self.assertTrue(len(result['weights']) > 0)
+
+    def test_write_targets_enforces_ensemble_json_overfit_gate(self):
+        panels, doc = fixture(names=30, rows=90)
+        doc['horizons']['3'].pop('factor_ids', None)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cdir = root / 'crypto'
+            cdir.mkdir(parents=True)
+            store.write_json(cdir / 'live_scores.json', doc)
+            store.write_json(
+                cdir / 'ensemble.json',
+                {
+                    'horizons': {
+                        '3': {
+                            'factor_ids': ['f_5aa12f8f', 'f_067225d6'],
+                            'val': {'ls_ret': -0.23, 'ls_sharpe': -0.51},
+                            'dsr': {'dsr': 0.0044, 'pass': False, 'status': 'OVERFIT_WARNING'},
+                        }
+                    }
+                },
+            )
+            out_path = qt.write_targets('crypto', root, panels=panels, now=panels.mask.index[-1] + dt.timedelta(days=1))
+            saved = json.loads(out_path.read_text(encoding='utf-8'))
+            self.assertEqual(saved['status'], 'no_validated_factors')
+            self.assertEqual(saved['weights'], {})
+            self.assertTrue(saved['reason'].startswith('overfit_gate_blocked:'))
+            self.assertEqual(saved['factor_ids'], ['f_5aa12f8f', 'f_067225d6'])
 
 
 if __name__ == '__main__':
