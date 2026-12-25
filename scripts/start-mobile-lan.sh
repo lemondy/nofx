@@ -141,6 +141,7 @@ if EXISTING_PORT="$(detect_running_backend_port)"; then
     echo ""
 
     python3 - "${BIND_HOST}" "${PORT}" "http://127.0.0.1:${EXISTING_PORT}" <<'PY'
+import http
 import http.client
 import http.server
 import socketserver
@@ -164,52 +165,76 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 class QoraAPIProxy(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # Always close after each proxied response so mobile HTTP clients (OkHttp /
+    # URLSession) never reuse a half-closed socket from Python's BaseHTTPServer
+    # and hit "unexpected end of stream".
+    close_connection = True
 
     def log_message(self, fmt, *args):
-        # Quiet normal polling noise; errors are still written to stderr.
+        # Quiet normal polling noise; errors are printed explicitly below.
         return
 
-    def _forward(self):
-        if not (self.path == "/api" or self.path.startswith("/api/") or self.path.startswith("/api?")):
-            body = b'{"error":"only /api/* endpoints are proxied"}'
-            self.send_response(404)
-            self.send_header("Content-Type", "application/json")
+    def _send_json_error(self, status, message):
+        body = ('{"error":"' + message.replace('"', "'") + '"}').encode("utf-8")
+        try:
+            self.send_response_only(status, http.HTTPStatus(status).phrase)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+    def _forward(self):
+        self.close_connection = True
+        if not (self.path == "/api" or self.path.startswith("/api/") or self.path.startswith("/api?")):
+            self._send_json_error(404, "only /api/* endpoints are proxied")
             return
 
-        length = int(self.headers.get("Content-Length") or "0")
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            self._send_json_error(400, "invalid Content-Length")
+            return
         req_body = self.rfile.read(length) if length > 0 else None
         fwd_headers = {
             k: v for k, v in self.headers.items()
             if k.lower() not in HOP_BY_HOP
         }
         fwd_headers["Host"] = f"{up_host}:{up_port}"
+        fwd_headers["Connection"] = "close"
+        # Disable upstream compression mismatch edge cases with small JSON payloads.
+        fwd_headers["Accept-Encoding"] = "identity"
         if req_body is not None:
             fwd_headers["Content-Length"] = str(len(req_body))
 
-        conn = http.client.HTTPConnection(up_host, up_port, timeout=30)
+        conn = http.client.HTTPConnection(up_host, up_port, timeout=60)
         try:
             conn.request(self.command, self.path, body=req_body, headers=fwd_headers)
             resp = conn.getresponse()
-            data = resp.read()
-            self.send_response(resp.status, resp.reason)
+            data = b"" if (self.command == "HEAD" or resp.status in (204, 304)) else resp.read()
+            self.send_response_only(resp.status, resp.reason or "")
             for k, v in resp.getheaders():
                 if k.lower() in HOP_BY_HOP:
                     continue
                 self.send_header(k, v)
-            self.send_header("Content-Length", str(len(data)))
+            if self.command != "HEAD" and resp.status not in (204, 304):
+                self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
             self.end_headers()
-            if self.command != "HEAD":
+            if self.command != "HEAD" and resp.status not in (204, 304):
                 self.wfile.write(data)
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            # Client disconnected early (e.g. phone screen lock or request cancel).
+            return
         except Exception as exc:
-            err = f'{{"error":"upstream unavailable: {exc}"}}'.encode("utf-8")
-            self.send_response(502)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(err)))
-            self.end_headers()
-            self.wfile.write(err)
+            sys.stderr.write(f"[qora-lan-proxy] {self.command} {self.path} -> 502: {exc}\n")
+            sys.stderr.flush()
+            self._send_json_error(502, f"upstream unavailable: {exc}")
         finally:
             conn.close()
 
