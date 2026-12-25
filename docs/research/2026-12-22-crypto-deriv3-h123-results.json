@@ -1,0 +1,971 @@
+{
+  "date": "2026-12-22",
+  "prereg_sha256": "848a5cec35262a75abe0a13f84c2046ae6cf4e672de35326833765eb90ba0d7a",
+  "nt_version": "1.222.0",
+  "ledger_keys": [
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "h1": {
+    "window_full": [
+      "2023-11-01",
+      "2026-05-28"
+    ],
+    "window_val": [
+      "2025-05-04",
+      "2026-05-28"
+    ],
+    "coverage_pct": {
+      "tbr": 76.1,
+      "ar": 76.6,
+      "tar": 76.6,
+      "tpr": 76.6,
+      "DERIV3": 76.6
+    },
+    "benchmarks": {
+      "full": {
+        "BTC_BH": 1.0767,
+        "EW_ALT_BH": 0.0814
+      },
+      "val": {
+        "BTC_BH": -0.219,
+        "EW_ALT_BH": -0.2324
+      }
+    },
+    "full_arms": {
+      "CRYPTO_LIVE_BASE": {
+        "total_return": 0.09564,
+        "cagr": 0.036142,
+        "sharpe": 0.2718,
+        "calmar": 0.152,
+        "max_drawdown": -0.237793,
+        "volatility": 0.224189,
+        "fills": 9743,
+        "funding_paid": 1761.41,
+        "attr": {
+          "total_pnl_no_funding": 11325.37,
+          "ex_top3_pnl_no_funding": -18132.55,
+          "ex_top3_ret_pct_approx": -18.13,
+          "top_3": [
+            [
+              "ETHFIUSDT",
+              10827.56
+            ],
+            [
+              "ZKUSDT",
+              9335.36
+            ],
+            [
+              "FILUSDT",
+              9295.0
+            ]
+          ],
+          "bottom_3": [
+            [
+              "SOLUSDT",
+              -8530.22
+            ],
+            [
+              "1000PEPEUSDT",
+              -9504.03
+            ],
+            [
+              "PENDLEUSDT",
+              -14082.97
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_PROT": {
+        "total_return": 0.075637,
+        "cagr": 0.028748,
+        "sharpe": 0.2451,
+        "calmar": 0.1096,
+        "max_drawdown": -0.262295,
+        "volatility": 0.188394,
+        "fills": 9799,
+        "funding_paid": -1204.78,
+        "attr": {
+          "total_pnl_no_funding": 6358.95,
+          "ex_top3_pnl_no_funding": -19452.29,
+          "ex_top3_ret_pct_approx": -19.45,
+          "top_3": [
+            [
+              "BTCUSDT",
+              9545.59
+            ],
+            [
+              "ALTUSDT",
+              8225.15
+            ],
+            [
+              "XMRUSDT",
+              8040.5
+            ]
+          ],
+          "bottom_3": [
+            [
+              "BERAUSDT",
+              -6074.17
+            ],
+            [
+              "LINKUSDT",
+              -6252.82
+            ],
+            [
+              "LDOUSDT",
+              -15728.22
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_BARE": {
+        "total_return": 0.353736,
+        "cagr": 0.124939,
+        "sharpe": 0.6538,
+        "calmar": 0.5026,
+        "max_drawdown": -0.248589,
+        "volatility": 0.21564,
+        "fills": 9802,
+        "funding_paid": -2667.64,
+        "attr": {
+          "total_pnl_no_funding": 32705.98,
+          "ex_top3_pnl_no_funding": -1193.72,
+          "ex_top3_ret_pct_approx": -1.19,
+          "top_3": [
+            [
+              "ZECUSDT",
+              16841.36
+            ],
+            [
+              "SUIUSDT",
+              8586.54
+            ],
+            [
+              "WLDUSDT",
+              8471.8
+            ]
+          ],
+          "bottom_3": [
+            [
+              "ONDOUSDT",
+              -9178.5
+            ],
+            [
+              "1000PEPEUSDT",
+              -9478.95
+            ],
+            [
+              "LDOUSDT",
+              -14309.19
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_CAP6": {
+        "total_return": -0.039686,
+        "cagr": -0.015618,
+        "sharpe": 0.0263,
+        "calmar": -0.0532,
+        "max_drawdown": -0.2938,
+        "volatility": 0.204922,
+        "fills": 5499,
+        "funding_paid": -1630.22,
+        "attr": {
+          "total_pnl_no_funding": -5598.86,
+          "ex_top3_pnl_no_funding": -34642.8,
+          "ex_top3_ret_pct_approx": -34.64,
+          "top_3": [
+            [
+              "BTCUSDT",
+              11900.8
+            ],
+            [
+              "XMRUSDT",
+              8919.92
+            ],
+            [
+              "ETHUSDT",
+              8223.21
+            ]
+          ],
+          "bottom_3": [
+            [
+              "ETCUSDT",
+              -7209.1
+            ],
+            [
+              "LINKUSDT",
+              -8320.74
+            ],
+            [
+              "LDOUSDT",
+              -12811.58
+            ]
+          ]
+        }
+      }
+    },
+    "val_arms": {
+      "CRYPTO_LIVE_BASE": {
+        "total_return": 0.113496,
+        "cagr": 0.106135,
+        "sharpe": 0.5953,
+        "calmar": 0.4829,
+        "max_drawdown": -0.219782,
+        "volatility": 0.204688,
+        "fills": 4128,
+        "funding_paid": 1477.28,
+        "attr": {
+          "total_pnl_no_funding": 12826.65,
+          "ex_top3_pnl_no_funding": -7943.45,
+          "ex_top3_ret_pct_approx": -7.94,
+          "top_3": [
+            [
+              "PENGUUSDT",
+              8890.21
+            ],
+            [
+              "XMRUSDT",
+              5965.77
+            ],
+            [
+              "FILUSDT",
+              5914.13
+            ]
+          ],
+          "bottom_3": [
+            [
+              "OPUSDT",
+              -4735.45
+            ],
+            [
+              "SOLUSDT",
+              -5330.97
+            ],
+            [
+              "PENDLEUSDT",
+              -7451.59
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_PROT": {
+        "total_return": -0.159628,
+        "cagr": -0.150563,
+        "sharpe": -0.9516,
+        "calmar": -0.63,
+        "max_drawdown": -0.239004,
+        "volatility": 0.158296,
+        "fills": 4156,
+        "funding_paid": -519.48,
+        "attr": {
+          "total_pnl_no_funding": -16482.31,
+          "ex_top3_pnl_no_funding": -25642.94,
+          "ex_top3_ret_pct_approx": -25.64,
+          "top_3": [
+            [
+              "BNBUSDT",
+              3211.13
+            ],
+            [
+              "TIAUSDT",
+              3048.11
+            ],
+            [
+              "ZECUSDT",
+              2901.4
+            ]
+          ],
+          "bottom_3": [
+            [
+              "BERAUSDT",
+              -3178.99
+            ],
+            [
+              "HBARUSDT",
+              -3271.65
+            ],
+            [
+              "LDOUSDT",
+              -4091.48
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_BARE": {
+        "total_return": 0.070693,
+        "cagr": 0.066191,
+        "sharpe": 0.4083,
+        "calmar": 0.2962,
+        "max_drawdown": -0.223478,
+        "volatility": 0.211506,
+        "fills": 4161,
+        "funding_paid": -1638.07,
+        "attr": {
+          "total_pnl_no_funding": 5431.25,
+          "ex_top3_pnl_no_funding": -13430.87,
+          "ex_top3_ret_pct_approx": -13.43,
+          "top_3": [
+            [
+              "ZECUSDT",
+              9043.74
+            ],
+            [
+              "VVVUSDT",
+              5549.16
+            ],
+            [
+              "SIRENUSDT",
+              4269.22
+            ]
+          ],
+          "bottom_3": [
+            [
+              "AGTUSDT",
+              -3896.74
+            ],
+            [
+              "ETHFIUSDT",
+              -3902.7
+            ],
+            [
+              "AVAAIUSDT",
+              -4579.73
+            ]
+          ]
+        }
+      },
+      "H1_DERIV3_CAP6": {
+        "total_return": -0.198848,
+        "cagr": -0.187814,
+        "sharpe": -1.1856,
+        "calmar": -0.6317,
+        "max_drawdown": -0.297311,
+        "volatility": 0.164098,
+        "fills": 2232,
+        "funding_paid": 218.81,
+        "attr": {
+          "total_pnl_no_funding": -19665.98,
+          "ex_top3_pnl_no_funding": -31324.92,
+          "ex_top3_ret_pct_approx": -31.32,
+          "top_3": [
+            [
+              "BNBUSDT",
+              5037.89
+            ],
+            [
+              "FETUSDT",
+              3390.5
+            ],
+            [
+              "TRUMPUSDT",
+              3230.54
+            ]
+          ],
+          "bottom_3": [
+            [
+              "HBARUSDT",
+              -5054.07
+            ],
+            [
+              "APTUSDT",
+              -5324.44
+            ],
+            [
+              "LDOUSDT",
+              -7848.97
+            ]
+          ]
+        }
+      }
+    },
+    "cost_2x": {
+      "H1_DERIV3_PROT": {
+        "total_return": -0.130221,
+        "sharpe": -0.1928,
+        "max_drawdown": -0.338169,
+        "funding_paid": -1106.0
+      },
+      "H1_DERIV3_BARE": {
+        "total_return": 0.123683,
+        "sharpe": 0.3179,
+        "max_drawdown": -0.26555,
+        "funding_paid": -2354.02
+      },
+      "H1_DERIV3_CAP6": {
+        "total_return": -0.247045,
+        "sharpe": -0.4337,
+        "max_drawdown": -0.378044,
+        "funding_paid": -1581.05
+      }
+    },
+    "paired_vs_live_full": {
+      "H1_DERIV3_PROT": {
+        "mean_diff_bps": -0.4043,
+        "z_week": -0.094,
+        "n_weeks": 135
+      },
+      "H1_DERIV3_BARE": {
+        "mean_diff_bps": 2.193,
+        "z_week": 0.418,
+        "n_weeks": 135
+      },
+      "H1_DERIV3_CAP6": {
+        "mean_diff_bps": -1.5221,
+        "z_week": -0.336,
+        "n_weeks": 135
+      }
+    },
+    "paired_vs_live_val": {
+      "H1_DERIV3_PROT": {
+        "mean_diff_bps": -7.4657,
+        "z_week": -1.064,
+        "n_weeks": 56
+      },
+      "H1_DERIV3_BARE": {
+        "mean_diff_bps": -0.9729,
+        "z_week": -0.116,
+        "n_weeks": 56
+      },
+      "H1_DERIV3_CAP6": {
+        "mean_diff_bps": -8.6691,
+        "z_week": -1.216,
+        "n_weeks": 56
+      }
+    },
+    "beta_full": {
+      "H1_DERIV3_PROT": {
+        "alpha_ann": 0.0564,
+        "t_alpha": 0.586,
+        "beta_btc": 0.082,
+        "beta_ew_alt": -0.132,
+        "r2": 0.156
+      },
+      "H1_DERIV3_BARE": {
+        "alpha_ann": 0.152,
+        "t_alpha": 1.126,
+        "beta_btc": 0.04,
+        "beta_ew_alt": -0.083,
+        "r2": 0.054
+      },
+      "H1_DERIV3_CAP6": {
+        "alpha_ann": 0.0102,
+        "t_alpha": 0.094,
+        "beta_btc": 0.093,
+        "beta_ew_alt": -0.13,
+        "r2": 0.116
+      }
+    },
+    "pillar_diag": {
+      "P1_TBR": {
+        "total_return": 0.05416,
+        "sharpe": 0.2032,
+        "max_drawdown": -0.266435,
+        "val_return": -0.132515,
+        "val_sharpe": -0.4924,
+        "cost2x_return": -0.226258,
+        "funding_paid": -895.67,
+        "alpha_ann": 0.0606,
+        "t_alpha": 0.477,
+        "beta_ew_alt": -0.121,
+        "ex_top3_ret_pct_approx": -24.62,
+        "top_3": [
+          [
+            "ZECUSDT",
+            13947.29
+          ],
+          [
+            "1000PEPEUSDT",
+            8412.08
+          ],
+          [
+            "WLDUSDT",
+            6778.4
+          ]
+        ]
+      },
+      "P2_CROWD": {
+        "total_return": 0.558418,
+        "sharpe": 0.8678,
+        "max_drawdown": -0.309721,
+        "val_return": 0.112289,
+        "val_sharpe": 0.5433,
+        "cost2x_return": 0.347006,
+        "funding_paid": -9316.17,
+        "alpha_ann": 0.2148,
+        "t_alpha": 1.357,
+        "beta_ew_alt": -0.068,
+        "ex_top3_ret_pct_approx": 10.54,
+        "top_3": [
+          [
+            "ZECUSDT",
+            16374.95
+          ],
+          [
+            "PENDLEUSDT",
+            9855.85
+          ],
+          [
+            "FARTCOINUSDT",
+            9753.75
+          ]
+        ]
+      },
+      "P3_DIV": {
+        "total_return": -0.224526,
+        "sharpe": -0.4376,
+        "max_drawdown": -0.302454,
+        "val_return": -0.150604,
+        "val_sharpe": -0.7742,
+        "cost2x_return": -0.331553,
+        "funding_paid": 1848.21,
+        "alpha_ann": -0.0842,
+        "t_alpha": -0.686,
+        "beta_ew_alt": -0.005,
+        "ex_top3_ret_pct_approx": -46.97,
+        "top_3": [
+          [
+            "SEIUSDT",
+            10194.32
+          ],
+          [
+            "DOGEUSDT",
+            8808.1
+          ],
+          [
+            "ENAUSDT",
+            7365.31
+          ]
+        ]
+      },
+      "P2_P3": {
+        "total_return": -0.019158,
+        "sharpe": 0.0737,
+        "max_drawdown": -0.292531,
+        "val_return": -0.123463,
+        "val_sharpe": -0.458,
+        "cost2x_return": -0.158665,
+        "funding_paid": -3017.99,
+        "alpha_ann": 0.0266,
+        "t_alpha": 0.174,
+        "beta_ew_alt": -0.052,
+        "ex_top3_ret_pct_approx": -32.7,
+        "top_3": [
+          [
+            "ZECUSDT",
+            11977.53
+          ],
+          [
+            "FARTCOINUSDT",
+            8022.14
+          ],
+          [
+            "SUIUSDT",
+            7762.28
+          ]
+        ]
+      }
+    },
+    "placebo": {
+      "draws": 20,
+      "median_sharpe": -1.0286,
+      "p_prot": 0.0476,
+      "p_bare": 0.0476,
+      "p_cap6": 0.0476
+    },
+    "verdicts": {
+      "H1_DERIV3_PROT": "fail",
+      "H1_DERIV3_BARE": "partial",
+      "H1_DERIV3_CAP6": "fail"
+    }
+  },
+  "h2": {
+    "window": [
+      "2024-01-01",
+      "2026-05-28"
+    ],
+    "active_symbols": 100,
+    "bars": 5274,
+    "benchmarks": {
+      "BTC_BH": 0.7369,
+      "EW_ALT_BH": -0.3416
+    },
+    "H2_DERIV3_4H": {
+      "gross": {
+        "total_return": 0.071492,
+        "cagr": 0.029094,
+        "sharpe": 0.2427,
+        "calmar": 0.1245,
+        "max_drawdown": -0.233716,
+        "volatility": 0.203049,
+        "fills": 220263,
+        "turnover_usd": 492544968.02,
+        "funding_paid": -3173.42,
+        "commission_paid": 0.0
+      },
+      "net_1x": {
+        "total_return": -0.959154,
+        "cagr": -0.735041,
+        "sharpe": -6.4302,
+        "calmar": -0.7657,
+        "max_drawdown": -0.959942,
+        "volatility": 0.203277,
+        "fills": 220039,
+        "turnover_usd": 143340469.65,
+        "funding_paid": -633.56,
+        "commission_paid": 71670.23
+      },
+      "net_2x": {
+        "total_return": -0.998384,
+        "cagr": -0.930728,
+        "sharpe": -13.0176,
+        "calmar": -0.9322,
+        "max_drawdown": -0.998397,
+        "volatility": 0.203371,
+        "fills": 219827,
+        "turnover_usd": 72354328.61,
+        "funding_paid": -454.49,
+        "commission_paid": 72354.33
+      },
+      "break_even_rt_bps": 0.29,
+      "beta": {
+        "alpha_ann": -1.3077,
+        "t_alpha": -11.01,
+        "beta_btc": 0.011,
+        "beta_ew_alt": -0.022,
+        "r2": 0.005
+      }
+    },
+    "H2_DERIV3_24H": {
+      "gross": {
+        "total_return": 0.535172,
+        "cagr": 0.194856,
+        "sharpe": 0.9531,
+        "calmar": 0.8832,
+        "max_drawdown": -0.220635,
+        "volatility": 0.209882,
+        "fills": 36789,
+        "turnover_usd": 98098036.52,
+        "funding_paid": -5151.54,
+        "commission_paid": 0.0
+      },
+      "net_1x": {
+        "total_return": -0.127935,
+        "cagr": -0.055268,
+        "sharpe": -0.1662,
+        "calmar": -0.1684,
+        "max_drawdown": -0.328246,
+        "volatility": 0.209798,
+        "fills": 36768,
+        "turnover_usd": 74128433.97,
+        "funding_paid": -3401.77,
+        "commission_paid": 37064.22
+      },
+      "net_2x": {
+        "total_return": -0.502554,
+        "cagr": -0.251742,
+        "sharpe": -1.2741,
+        "calmar": -0.4517,
+        "max_drawdown": -0.557365,
+        "volatility": 0.210264,
+        "fills": 36758,
+        "turnover_usd": 57411143.45,
+        "funding_paid": -2309.49,
+        "commission_paid": 57411.14
+      },
+      "break_even_rt_bps": 10.91,
+      "beta": {
+        "alpha_ann": -0.0392,
+        "t_alpha": -0.33,
+        "beta_btc": 0.034,
+        "beta_ew_alt": -0.052,
+        "r2": 0.021
+      },
+      "placebo_med_sr": -2.4317,
+      "placebo_p": 0.0476
+    },
+    "verdicts": {
+      "H2_DERIV3_4H": "fail",
+      "H2_DERIV3_24H": "fail"
+    }
+  },
+  "h3": {
+    "window": [
+      "2024-01-01",
+      "2026-05-28"
+    ],
+    "nas_perps_total": 918,
+    "nas_delisted_count": 26,
+    "overlap_symbols": 639,
+    "overlap_delisted_count": 11,
+    "funding_coverage_pct": 15.6,
+    "benchmarks": {
+      "BTC_BH": 0.6638,
+      "EW_WIDE_BH": -0.628,
+      "EW_TAIL_BH": -0.6763
+    },
+    "H3_DERIV3_WIDE": {
+      "net_1x": {
+        "total_return": 0.019579,
+        "cagr": 0.008093,
+        "sharpe": 0.1309,
+        "calmar": 0.0423,
+        "max_drawdown": -0.191228,
+        "volatility": 0.163455,
+        "fills": 59755,
+        "funding_paid": -424.31,
+        "attr": {
+          "total_pnl_no_funding": 1533.55,
+          "ex_top3_pnl_no_funding": -14456.36,
+          "ex_top3_ret_pct_approx": -14.46,
+          "top_3": [
+            [
+              "MYXUSDT",
+              9294.05
+            ],
+            [
+              "BNXUSDT",
+              3499.91
+            ],
+            [
+              "POPCATUSDT",
+              3195.95
+            ]
+          ],
+          "bottom_3": [
+            [
+              "1000RATSUSDT",
+              -2522.02
+            ],
+            [
+              "TNSRUSDT",
+              -2559.26
+            ],
+            [
+              "BAKEUSDT",
+              -3045.41
+            ]
+          ]
+        }
+      },
+      "net_2x": {
+        "total_return": -0.151942,
+        "cagr": -0.066218,
+        "sharpe": -0.3374,
+        "calmar": -0.2588,
+        "max_drawdown": -0.255856,
+        "volatility": 0.163517,
+        "fills": 59747,
+        "funding_paid": -326.21,
+        "attr": {
+          "total_pnl_no_funding": -15520.37,
+          "ex_top3_pnl_no_funding": -29836.17,
+          "ex_top3_ret_pct_approx": -29.84,
+          "top_3": [
+            [
+              "MYXUSDT",
+              8144.27
+            ],
+            [
+              "BNXUSDT",
+              3250.61
+            ],
+            [
+              "POPCATUSDT",
+              2920.91
+            ]
+          ],
+          "bottom_3": [
+            [
+              "TNSRUSDT",
+              -2283.47
+            ],
+            [
+              "1000RATSUSDT",
+              -2418.76
+            ],
+            [
+              "BAKEUSDT",
+              -2818.64
+            ]
+          ]
+        }
+      },
+      "beta": {
+        "alpha_ann": -0.0223,
+        "t_alpha": -0.225,
+        "beta_btc": 0.083,
+        "beta_ew_alt": -0.124,
+        "r2": 0.166
+      },
+      "paired_vs_core": {
+        "mean_diff_bps": -1.4369,
+        "z_week": -0.452,
+        "n_weeks": 126
+      }
+    },
+    "H3_DERIV3_TAIL": {
+      "net_1x": {
+        "total_return": -0.090931,
+        "cagr": -0.038857,
+        "sharpe": -0.1365,
+        "calmar": -0.1659,
+        "max_drawdown": -0.234266,
+        "volatility": 0.176479,
+        "fills": 47604,
+        "funding_paid": 0.0,
+        "attr": {
+          "total_pnl_no_funding": -9093.1,
+          "ex_top3_pnl_no_funding": -26515.07,
+          "ex_top3_ret_pct_approx": -26.52,
+          "top_3": [
+            [
+              "MYXUSDT",
+              9844.3
+            ],
+            [
+              "BNXUSDT",
+              4104.4
+            ],
+            [
+              "ALPACAUSDT",
+              3473.27
+            ]
+          ],
+          "bottom_3": [
+            [
+              "ONEUSDT",
+              -2441.65
+            ],
+            [
+              "1000RATSUSDT",
+              -3234.41
+            ],
+            [
+              "BAKEUSDT",
+              -3949.81
+            ]
+          ]
+        }
+      },
+      "net_2x": {
+        "total_return": -0.245157,
+        "cagr": -0.110343,
+        "sharpe": -0.5737,
+        "calmar": -0.3434,
+        "max_drawdown": -0.32131,
+        "volatility": 0.176624,
+        "fills": 47594,
+        "funding_paid": 0.0,
+        "attr": {
+          "total_pnl_no_funding": -24515.72,
+          "ex_top3_pnl_no_funding": -40274.75,
+          "ex_top3_ret_pct_approx": -40.27,
+          "top_3": [
+            [
+              "MYXUSDT",
+              8614.68
+            ],
+            [
+              "BNXUSDT",
+              3808.94
+            ],
+            [
+              "CKBUSDT",
+              3335.41
+            ]
+          ],
+          "bottom_3": [
+            [
+              "ONEUSDT",
+              -2370.09
+            ],
+            [
+              "1000RATSUSDT",
+              -3130.68
+            ],
+            [
+              "BAKEUSDT",
+              -3675.61
+            ]
+          ]
+        }
+      },
+      "beta": {
+        "alpha_ann": -0.0741,
+        "t_alpha": -0.677,
+        "beta_btc": 0.079,
+        "beta_ew_alt": -0.127,
+        "r2": 0.159
+      },
+      "paired_vs_core": {
+        "mean_diff_bps": -2.6827,
+        "z_week": -0.676,
+        "n_weeks": 126
+      }
+    },
+    "CORE_100_DIAG": {
+      "net_1x": {
+        "total_return": 0.124531,
+        "cagr": 0.050001,
+        "sharpe": 0.3303,
+        "calmar": 0.1684,
+        "max_drawdown": -0.296865,
+        "volatility": 0.22353,
+        "fills": 11958,
+        "funding_paid": -5312.25,
+        "attr": {
+          "total_pnl_no_funding": 7140.88,
+          "ex_top3_pnl_no_funding": -30977.42,
+          "ex_top3_ret_pct_approx": -30.98,
+          "top_3": [
+            [
+              "ZECUSDT",
+              16247.13
+            ],
+            [
+              "SUIUSDT",
+              13366.94
+            ],
+            [
+              "SEIUSDT",
+              8504.23
+            ]
+          ],
+          "bottom_3": [
+            [
+              "BERAUSDT",
+              -10519.41
+            ],
+            [
+              "ONDOUSDT",
+              -10726.46
+            ],
+            [
+              "ZEREBROUSDT",
+              -14423.45
+            ]
+          ]
+        }
+      },
+      "beta": {
+        "alpha_ann": 0.0426,
+        "t_alpha": 0.332,
+        "beta_btc": 0.056,
+        "beta_ew_alt": -0.098,
+        "r2": 0.06
+      }
+    },
+    "verdicts": {
+      "H3_DERIV3_WIDE": "fail",
+      "H3_DERIV3_TAIL": "fail"
+    }
+  },
+  "runtime_sec": 1334.5
+}

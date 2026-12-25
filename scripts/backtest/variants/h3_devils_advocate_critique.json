@@ -1,0 +1,6 @@
+{
+  "id": "h3-devils-advocate-v1",
+  "hypothesis": "Appending a single-turn adversarial Bear/Bull counter-argument check (TradingAgents-lite) before emitting open_long/open_short cuts impulsive low-conviction trades without collapsing trade count.",
+  "source": "arXiv:2412.20138 (TradingAgents) distilled into single-pass kernel system_append per docs/architecture/INCREMENTAL_EVAL_DESIGN_2026-11-03.md (D-class prompt change)",
+  "system_append": "\n\n## Adversarial Self-Check (Single-Turn Counter-Thesis)\nBefore emitting any `open_long` / `open_short` / `open_long_limit` / `open_short_limit` decision, briefly perform one strict counter-thesis check in your reasoning:\n1. Name the single strongest reason THIS trade could hit its stop loss within 24h (e.g., HTF resistance/support clash, exhausted extension, crowded funding/OI, weak volume follow-through, adverse macro/BTC regime).\n2. Compare the invalidation evidence against the entry evidence strictly using the provided data.\n3. If the counter-thesis invalidates the setup's edge (or R:R after fees/slippage is marginal), downgrade to `wait` instead of opening; otherwise keep the normal entry and stop-loss rules unchanged."
+}

@@ -1,0 +1,854 @@
+{
+  "generated_at": "2026-12-20T08:16:17.990867+00:00",
+  "prereg_sha256": "f909a9dc2abebddcb675bf7ac9c05291fdcbc57b049d632f6c552f740bd49207",
+  "elapsed_sec": 91.66,
+  "ledger_chain": {
+    "ok": true,
+    "total_rows": 136,
+    "legacy_rows": 136,
+    "chained_rows": 0,
+    "broken_line": null,
+    "reason": null
+  },
+  "markets": {
+    "crypto": {
+      "market": "crypto",
+      "zoo_total": 24879,
+      "accepted_count": 12,
+      "group_a_size": 50,
+      "group_b_size": 50,
+      "counts": {
+        "hard_pass": 2,
+        "fragile": 1,
+        "hard_fail": 9
+      },
+      "baselines": [
+        {
+          "id": "SIMPLE_VOL20_h1",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Std($ret,20)",
+          "val_ic_full": 0.07378,
+          "val_ic_group_a": 0.08168,
+          "val_ic_group_b": 0.06992,
+          "min_group_ic": 0.06992,
+          "group_ic_ratio": 0.856,
+          "val_ic_h1": 0.08992,
+          "val_ic_h2": 0.05764,
+          "yearly_ic": {
+            "2022": 0.07695,
+            "2023": 0.03794,
+            "2024": 0.06599,
+            "2025": 0.0811,
+            "2026": 0.06108
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.373749,
+            "sharpe": -1.2398,
+            "max_drawdown": -0.46114
+          },
+          "nt_2x": {
+            "total_return": -0.406866,
+            "sharpe": -1.404,
+            "max_drawdown": -0.482542
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true
+          }
+        },
+        {
+          "id": "SIMPLE_REV20_h1",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Mean($ret,20)",
+          "val_ic_full": 0.02923,
+          "val_ic_group_a": 0.05196,
+          "val_ic_group_b": 0.00753,
+          "min_group_ic": 0.00753,
+          "group_ic_ratio": 0.145,
+          "val_ic_h1": 0.02946,
+          "val_ic_h2": 0.02899,
+          "yearly_ic": {
+            "2022": 0.04097,
+            "2023": 0.05844,
+            "2024": 0.02563,
+            "2025": 0.01783,
+            "2026": 0.02896
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.429835,
+            "sharpe": -1.5601,
+            "max_drawdown": -0.519554
+          },
+          "nt_2x": {
+            "total_return": -0.487942,
+            "sharpe": -1.8924,
+            "max_drawdown": -0.555736
+          },
+          "gates": {
+            "G1_unseen_symbol": false,
+            "G2_cost_2x": false,
+            "G3_period_stability": true
+          }
+        },
+        {
+          "id": "SIMPLE_VOL20_h3",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "Std($ret,20)",
+          "val_ic_full": 0.08772,
+          "val_ic_group_a": 0.09739,
+          "val_ic_group_b": 0.08406,
+          "min_group_ic": 0.08406,
+          "group_ic_ratio": 0.8631,
+          "val_ic_h1": 0.11541,
+          "val_ic_h2": 0.06003,
+          "yearly_ic": {
+            "2022": 0.09974,
+            "2023": 0.04624,
+            "2024": 0.06191,
+            "2025": 0.1079,
+            "2026": 0.07044
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.323313,
+            "sharpe": -0.9967,
+            "max_drawdown": -0.413513
+          },
+          "nt_2x": {
+            "total_return": -0.346664,
+            "sharpe": -1.101,
+            "max_drawdown": -0.428756
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true
+          }
+        },
+        {
+          "id": "SIMPLE_REV20_h3",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "Mean($ret,20)",
+          "val_ic_full": 0.02209,
+          "val_ic_group_a": 0.056,
+          "val_ic_group_b": -0.01258,
+          "min_group_ic": -0.01258,
+          "group_ic_ratio": -0.2246,
+          "val_ic_h1": 0.00377,
+          "val_ic_h2": 0.04042,
+          "yearly_ic": {
+            "2022": 0.0448,
+            "2023": 0.05947,
+            "2024": 0.02132,
+            "2025": -0.00189,
+            "2026": 0.03261
+          },
+          "pos_year_frac": 0.8,
+          "nt_1x": {
+            "total_return": -0.368478,
+            "sharpe": -1.1693,
+            "max_drawdown": -0.453943
+          },
+          "nt_2x": {
+            "total_return": -0.405914,
+            "sharpe": -1.3467,
+            "max_drawdown": -0.478129
+          },
+          "gates": {
+            "G1_unseen_symbol": false,
+            "G2_cost_2x": false,
+            "G3_period_stability": true
+          }
+        }
+      ],
+      "factors": [
+        {
+          "id": "f_0260be50",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "(CSRank(EMA(($vwap/$low),40))-CSRank((Quantile($close,10,0.9)/Less($close,WMA($open,3)))))",
+          "val_ic_full": 0.03595,
+          "val_ic_group_a": 0.0491,
+          "val_ic_group_b": 0.02017,
+          "min_group_ic": 0.02017,
+          "group_ic_ratio": 0.4108,
+          "val_ic_h1": 0.08015,
+          "val_ic_h2": -0.00824,
+          "yearly_ic": {
+            "2022": 0.06303,
+            "2023": 0.06911,
+            "2024": 0.07687,
+            "2025": 0.07421,
+            "2026": -0.00455
+          },
+          "pos_year_frac": 0.8,
+          "nt_1x": {
+            "total_return": -0.005351,
+            "sharpe": 0.0997,
+            "max_drawdown": -0.308576
+          },
+          "nt_2x": {
+            "total_return": -0.094942,
+            "sharpe": -0.2884,
+            "max_drawdown": -0.329893
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": false,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_775edd04",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Mean((CSRank(EMA(($high/$low),60))-CSRank((Quantile($open,7,0.9)/$close))),40)",
+          "val_ic_full": 0.06206,
+          "val_ic_group_a": 0.06784,
+          "val_ic_group_b": 0.05695,
+          "min_group_ic": 0.05695,
+          "group_ic_ratio": 0.8396,
+          "val_ic_h1": 0.08843,
+          "val_ic_h2": 0.0357,
+          "yearly_ic": {
+            "2022": 0.07434,
+            "2023": 0.04014,
+            "2024": 0.0807,
+            "2025": 0.07521,
+            "2026": 0.03797
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.040371,
+            "sharpe": 0.0232,
+            "max_drawdown": -0.389111
+          },
+          "nt_2x": {
+            "total_return": -0.079608,
+            "sharpe": -0.1118,
+            "max_drawdown": -0.395239
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_e111cbbb",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "EMA((CSRank(Max(($high/$low),20))-CSRank((Quantile($close,5,0.9)/$open))),7)",
+          "val_ic_full": 0.06448,
+          "val_ic_group_a": 0.07083,
+          "val_ic_group_b": 0.06204,
+          "min_group_ic": 0.06204,
+          "group_ic_ratio": 0.876,
+          "val_ic_h1": 0.10003,
+          "val_ic_h2": 0.02894,
+          "yearly_ic": {
+            "2022": 0.076,
+            "2023": 0.05482,
+            "2024": 0.07273,
+            "2025": 0.09123,
+            "2026": 0.03479
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.025771,
+            "sharpe": 0.2302,
+            "max_drawdown": -0.300072
+          },
+          "nt_2x": {
+            "total_return": -0.046617,
+            "sharpe": -0.0362,
+            "max_drawdown": -0.316438
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "fragile"
+        },
+        {
+          "id": "f_448899ef",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Mean(Sqrt(Mean(Power(Less($ret,0),2),30)),90)",
+          "val_ic_full": 0.06901,
+          "val_ic_group_a": 0.07569,
+          "val_ic_group_b": 0.06591,
+          "min_group_ic": 0.06591,
+          "group_ic_ratio": 0.8709,
+          "val_ic_h1": 0.09224,
+          "val_ic_h2": 0.04579,
+          "yearly_ic": {
+            "2022": 0.07036,
+            "2023": 0.02757,
+            "2024": 0.07388,
+            "2025": 0.07735,
+            "2026": 0.05175
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.10959,
+            "sharpe": -0.1338,
+            "max_drawdown": -0.455158
+          },
+          "nt_2x": {
+            "total_return": -0.133271,
+            "sharpe": -0.2078,
+            "max_drawdown": -0.460208
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_7103c094",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": 1,
+          "expr": "(CSRank(Skew($ret,10))-CSRank(Std($ret,60)))",
+          "val_ic_full": 0.05138,
+          "val_ic_group_a": 0.05479,
+          "val_ic_group_b": 0.04802,
+          "min_group_ic": 0.04802,
+          "group_ic_ratio": 0.8764,
+          "val_ic_h1": 0.06584,
+          "val_ic_h2": 0.03691,
+          "yearly_ic": {
+            "2022": 0.08138,
+            "2023": 0.01537,
+            "2024": 0.04226,
+            "2025": 0.05353,
+            "2026": 0.04045
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.027315,
+            "sharpe": 0.0141,
+            "max_drawdown": -0.257029
+          },
+          "nt_2x": {
+            "total_return": -0.146053,
+            "sharpe": -0.5078,
+            "max_drawdown": -0.294952
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_4111c703",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "Mean((CSRank(Max(($high/$low),14))-CSRank((Quantile($open,7,0.9)/$close))),40)",
+          "val_ic_full": 0.08325,
+          "val_ic_group_a": 0.09266,
+          "val_ic_group_b": 0.07811,
+          "min_group_ic": 0.07811,
+          "group_ic_ratio": 0.8429,
+          "val_ic_h1": 0.11844,
+          "val_ic_h2": 0.04806,
+          "yearly_ic": {
+            "2022": 0.1096,
+            "2023": 0.04539,
+            "2024": 0.07395,
+            "2025": 0.10347,
+            "2026": 0.05205
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.066324,
+            "sharpe": -0.0678,
+            "max_drawdown": -0.398098
+          },
+          "nt_2x": {
+            "total_return": -0.094433,
+            "sharpe": -0.1667,
+            "max_drawdown": -0.402435
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_4095230f",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": 1,
+          "expr": "(CSRank((Slope($close,60)/$close))-CSRank(Mean((($high-$low)/$close),30)))",
+          "val_ic_full": 0.05934,
+          "val_ic_group_a": 0.06591,
+          "val_ic_group_b": 0.05779,
+          "min_group_ic": 0.05779,
+          "group_ic_ratio": 0.8769,
+          "val_ic_h1": 0.07775,
+          "val_ic_h2": 0.04093,
+          "yearly_ic": {
+            "2022": 0.04354,
+            "2023": 0.02193,
+            "2024": 0.05583,
+            "2025": 0.07309,
+            "2026": 0.04609
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.039661,
+            "sharpe": -0.0011,
+            "max_drawdown": -0.249882
+          },
+          "nt_2x": {
+            "total_return": -0.081251,
+            "sharpe": -0.1574,
+            "max_drawdown": -0.266048
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_80aea7d6",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Mean(Sqrt(Median(Power(Less($ret,0),2),20)),90)",
+          "val_ic_full": 0.05639,
+          "val_ic_group_a": 0.06239,
+          "val_ic_group_b": 0.05234,
+          "min_group_ic": 0.05234,
+          "group_ic_ratio": 0.8389,
+          "val_ic_h1": 0.06595,
+          "val_ic_h2": 0.04683,
+          "yearly_ic": {
+            "2022": 0.04885,
+            "2023": 0.0198,
+            "2024": 0.05269,
+            "2025": 0.0595,
+            "2026": 0.05091
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.636354,
+            "sharpe": 1.6062,
+            "max_drawdown": -0.179098
+          },
+          "nt_2x": {
+            "total_return": 0.5844,
+            "sharpe": 1.5118,
+            "max_drawdown": -0.182663
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": true,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_pass"
+        },
+        {
+          "id": "f_10e0a6ba",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "(CSRank(EMA(($high/$low),30))-CSRank((Mean(Abs($ret),5)/Mean(Abs($ret),30))))",
+          "val_ic_full": 0.0501,
+          "val_ic_group_a": 0.06502,
+          "val_ic_group_b": 0.03845,
+          "min_group_ic": 0.03845,
+          "group_ic_ratio": 0.5914,
+          "val_ic_h1": 0.07446,
+          "val_ic_h2": 0.02574,
+          "yearly_ic": {
+            "2022": 0.03924,
+            "2023": 0.02151,
+            "2024": 0.04971,
+            "2025": 0.06339,
+            "2026": 0.02893
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.053822,
+            "sharpe": -0.0988,
+            "max_drawdown": -0.322745
+          },
+          "nt_2x": {
+            "total_return": -0.17546,
+            "sharpe": -0.6527,
+            "max_drawdown": -0.357804
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_311565c3",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": -1,
+          "expr": "Mean((Max($high,20)/$close),40)",
+          "val_ic_full": 0.06674,
+          "val_ic_group_a": 0.07783,
+          "val_ic_group_b": 0.06061,
+          "min_group_ic": 0.06061,
+          "group_ic_ratio": 0.7787,
+          "val_ic_h1": 0.08382,
+          "val_ic_h2": 0.04965,
+          "yearly_ic": {
+            "2022": 0.05518,
+            "2023": 0.02761,
+            "2024": 0.04842,
+            "2025": 0.07377,
+            "2026": 0.0542
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": -0.028199,
+            "sharpe": 0.0815,
+            "max_drawdown": -0.409305
+          },
+          "nt_2x": {
+            "total_return": -0.061014,
+            "sharpe": -0.0218,
+            "max_drawdown": -0.413163
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_684587eb",
+          "market": "crypto",
+          "horizon": 3,
+          "direction": -1,
+          "expr": "(CSRank(EMA(($close/$low),30))-CSRank(Mean((($high-$close)/$close),5)))",
+          "val_ic_full": 0.03386,
+          "val_ic_group_a": 0.04786,
+          "val_ic_group_b": 0.02287,
+          "min_group_ic": 0.02287,
+          "group_ic_ratio": 0.4777,
+          "val_ic_h1": 0.0704,
+          "val_ic_h2": -0.00267,
+          "yearly_ic": {
+            "2022": 0.04432,
+            "2023": 0.03468,
+            "2024": 0.03819,
+            "2025": 0.06698,
+            "2026": -0.00514
+          },
+          "pos_year_frac": 0.8,
+          "nt_1x": {
+            "total_return": -0.065114,
+            "sharpe": -0.2848,
+            "max_drawdown": -0.242939
+          },
+          "nt_2x": {
+            "total_return": -0.151222,
+            "sharpe": -0.8166,
+            "max_drawdown": -0.271348
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": false,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_045a35ca",
+          "market": "crypto",
+          "horizon": 1,
+          "direction": 1,
+          "expr": "Mean((Min($low,60)/$close),90)",
+          "val_ic_full": 0.04325,
+          "val_ic_group_a": 0.0493,
+          "val_ic_group_b": 0.04024,
+          "min_group_ic": 0.04024,
+          "group_ic_ratio": 0.8162,
+          "val_ic_h1": 0.06235,
+          "val_ic_h2": 0.02415,
+          "yearly_ic": {
+            "2022": 0.0315,
+            "2023": 0.0263,
+            "2024": 0.05066,
+            "2025": 0.04378,
+            "2026": 0.02411
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.068153,
+            "sharpe": 0.3761,
+            "max_drawdown": -0.346971
+          },
+          "nt_2x": {
+            "total_return": 0.035628,
+            "sharpe": 0.2678,
+            "max_drawdown": -0.352817
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": true,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_pass"
+        }
+      ]
+    },
+    "hk": {
+      "market": "hk",
+      "zoo_total": 894,
+      "accepted_count": 3,
+      "group_a_size": 122,
+      "group_b_size": 122,
+      "counts": {
+        "hard_pass": 0,
+        "fragile": 0,
+        "hard_fail": 3
+      },
+      "baselines": [
+        {
+          "id": "SIMPLE_VOL20_h5",
+          "market": "hk",
+          "horizon": 5,
+          "direction": -1,
+          "expr": "Std($ret,20)",
+          "val_ic_full": 0.03463,
+          "val_ic_group_a": 0.0468,
+          "val_ic_group_b": 0.02049,
+          "min_group_ic": 0.02049,
+          "group_ic_ratio": 0.4377,
+          "val_ic_h1": 0.01194,
+          "val_ic_h2": 0.05713,
+          "yearly_ic": {
+            "2022": -0.00783,
+            "2023": 0.05992,
+            "2024": 0.05478,
+            "2025": 0.0005,
+            "2026": 0.08027
+          },
+          "pos_year_frac": 0.8,
+          "nt_1x": {
+            "total_return": -0.115858,
+            "sharpe": -0.8522,
+            "max_drawdown": -0.17521
+          },
+          "nt_2x": {
+            "total_return": -0.130891,
+            "sharpe": -0.9803,
+            "max_drawdown": -0.179822
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": false,
+            "G3_period_stability": true
+          }
+        },
+        {
+          "id": "SIMPLE_MOM20_h5",
+          "market": "hk",
+          "horizon": 5,
+          "direction": 1,
+          "expr": "Mean($ret,20)",
+          "val_ic_full": 0.02609,
+          "val_ic_group_a": 0.01235,
+          "val_ic_group_b": 0.04191,
+          "min_group_ic": 0.01235,
+          "group_ic_ratio": 0.2947,
+          "val_ic_h1": 0.02326,
+          "val_ic_h2": 0.02889,
+          "yearly_ic": {
+            "2022": -0.01417,
+            "2023": -0.01404,
+            "2024": -0.0047,
+            "2025": -0.01509,
+            "2026": 0.03514
+          },
+          "pos_year_frac": 0.2,
+          "nt_1x": {
+            "total_return": 0.169358,
+            "sharpe": 1.6077,
+            "max_drawdown": -0.03814
+          },
+          "nt_2x": {
+            "total_return": 0.133473,
+            "sharpe": 1.2972,
+            "max_drawdown": -0.041313
+          },
+          "gates": {
+            "G1_unseen_symbol": true,
+            "G2_cost_2x": true,
+            "G3_period_stability": false
+          }
+        }
+      ],
+      "factors": [
+        {
+          "id": "f_9ec8692d",
+          "market": "hk",
+          "horizon": 5,
+          "direction": -1,
+          "expr": "(CSRank(Mean(($open/Ref($close,1)),14))+CSRank(Slope(IdxMax(WMA($low,20),60),20)))",
+          "val_ic_full": 0.02147,
+          "val_ic_group_a": 0.00587,
+          "val_ic_group_b": 0.03793,
+          "min_group_ic": 0.00587,
+          "group_ic_ratio": 0.1549,
+          "val_ic_h1": 0.02422,
+          "val_ic_h2": 0.01874,
+          "yearly_ic": {
+            "2022": 0.0445,
+            "2023": 0.04332,
+            "2024": 0.06541,
+            "2025": 0.02303,
+            "2026": 0.02677
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.035383,
+            "sharpe": 0.5711,
+            "max_drawdown": -0.031589
+          },
+          "nt_2x": {
+            "total_return": 0.001206,
+            "sharpe": 0.051,
+            "max_drawdown": -0.044095
+          },
+          "gates": {
+            "G1_unseen_symbol": false,
+            "G2_cost_2x": true,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_d7468cef",
+          "market": "hk",
+          "horizon": 5,
+          "direction": -1,
+          "expr": "(CSRank(Mean(($open/Ref($close,1)),14))+CSRank(Slope(IdxMax(Mean($close,7),60),40)))",
+          "val_ic_full": 0.01759,
+          "val_ic_group_a": 0.0029,
+          "val_ic_group_b": 0.03312,
+          "min_group_ic": 0.0029,
+          "group_ic_ratio": 0.0877,
+          "val_ic_h1": 0.03663,
+          "val_ic_h2": -0.00128,
+          "yearly_ic": {
+            "2022": 0.04429,
+            "2023": 0.03268,
+            "2024": 0.06721,
+            "2025": 0.03769,
+            "2026": 0.00358
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.006378,
+            "sharpe": 0.1274,
+            "max_drawdown": -0.05211
+          },
+          "nt_2x": {
+            "total_return": -0.023793,
+            "sharpe": -0.3192,
+            "max_drawdown": -0.06454
+          },
+          "gates": {
+            "G1_unseen_symbol": false,
+            "G2_cost_2x": false,
+            "G3_period_stability": false,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        },
+        {
+          "id": "f_d5301836",
+          "market": "hk",
+          "horizon": 5,
+          "direction": -1,
+          "expr": "(CSRank(Slope(IdxMax(Median($high,14),60),20))+CSRank(WMA(($open/Ref($close,1)),10)))",
+          "val_ic_full": 0.01587,
+          "val_ic_group_a": -0.00501,
+          "val_ic_group_b": 0.03916,
+          "min_group_ic": -0.00501,
+          "group_ic_ratio": -0.1279,
+          "val_ic_h1": 0.00688,
+          "val_ic_h2": 0.02478,
+          "yearly_ic": {
+            "2022": 0.05301,
+            "2023": 0.03892,
+            "2024": 0.06229,
+            "2025": 0.01495,
+            "2026": 0.03353
+          },
+          "pos_year_frac": 1.0,
+          "nt_1x": {
+            "total_return": 0.02796,
+            "sharpe": 0.4638,
+            "max_drawdown": -0.042968
+          },
+          "nt_2x": {
+            "total_return": -0.013329,
+            "sharpe": -0.1772,
+            "max_drawdown": -0.053247
+          },
+          "gates": {
+            "G1_unseen_symbol": false,
+            "G2_cost_2x": false,
+            "G3_period_stability": true,
+            "G4_beats_simple": true
+          },
+          "verdict": "hard_fail"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,501 @@
+{
+  "track": "fq_us",
+  "window": [
+    "2019-08-05",
+    "2026-06-08"
+  ],
+  "oos_days": 1720,
+  "arms": {
+    "LIVE_EXACT": {
+      "total_return": -0.058807,
+      "cagr": -0.008845,
+      "ann_vol": 0.065639,
+      "sharpe": -0.1024,
+      "max_drawdown": -0.190985,
+      "calmar": -0.0463,
+      "avg_turnover": 0.074958,
+      "avg_gross": 1.0,
+      "avg_net": 0.0
+    },
+    "LONG100_UNGATED": {
+      "total_return": 2.516087,
+      "cagr": 0.202405,
+      "ann_vol": 0.200312,
+      "sharpe": 1.0209,
+      "max_drawdown": -0.275723,
+      "calmar": 0.7341,
+      "avg_turnover": 0.071837,
+      "avg_gross": 1.0,
+      "avg_net": 1.0
+    },
+    "TSMOM_LONG_CASH_VOL15": {
+      "total_return": 0.703131,
+      "cagr": 0.081186,
+      "ann_vol": 0.055537,
+      "sharpe": 1.4335,
+      "max_drawdown": -0.071356,
+      "calmar": 1.1378,
+      "nt_total_return": 0.708169,
+      "nt_sharpe": 1.4363,
+      "nt_max_drawdown": -0.071356,
+      "fills": 0,
+      "avg_turnover": 0.041014,
+      "avg_gross": 0.7291,
+      "max_gross": 1.0,
+      "avg_net": 0.7291
+    },
+    "TSMOM_LC_EX_CRYPTO_VOL15": {
+      "total_return": 0.57339,
+      "cagr": 0.068699,
+      "ann_vol": 0.051372,
+      "sharpe": 1.3192,
+      "max_drawdown": -0.057536,
+      "calmar": 1.194,
+      "nt_total_return": 0.578009,
+      "nt_sharpe": 1.3218,
+      "nt_max_drawdown": -0.057536,
+      "fills": 0,
+      "avg_turnover": 0.048817,
+      "avg_gross": 0.7906,
+      "max_gross": 1.0,
+      "avg_net": 0.7906
+    },
+    "DBMF_BH": {
+      "total_return": 0.799559,
+      "cagr": 0.08995,
+      "ann_vol": 0.125101,
+      "sharpe": 0.7513,
+      "max_drawdown": -0.204032,
+      "calmar": 0.4409,
+      "nt_total_return": 0.785563,
+      "nt_sharpe": 0.7406,
+      "nt_max_drawdown": -0.204032,
+      "fills": 0,
+      "avg_turnover": 0.0,
+      "avg_gross": 1.0,
+      "max_gross": 1.0,
+      "avg_net": 1.0
+    },
+    "BLEND_60_40_LONG100_LC": {
+      "total_return": 1.70214,
+      "cagr": 0.156877,
+      "ann_vol": 0.1324,
+      "sharpe": 1.1673,
+      "max_drawdown": -0.189503,
+      "calmar": 0.8278,
+      "avg_turnover": 0.059508,
+      "avg_gross": 0.8916,
+      "avg_net": 0.8916
+    },
+    "BLEND_60_40_LONG100_DBMF_BH": {
+      "total_return": 1.783607,
+      "cagr": 0.161925,
+      "ann_vol": 0.142478,
+      "sharpe": 1.1251,
+      "max_drawdown": -0.201599,
+      "calmar": 0.8032,
+      "avg_turnover": 0.043102,
+      "avg_gross": 1.0,
+      "avg_net": 1.0
+    },
+    "BLEND_60_20_20": {
+      "total_return": 1.747092,
+      "cagr": 0.159678,
+      "ann_vol": 0.135769,
+      "sharpe": 1.1595,
+      "max_drawdown": -0.195532,
+      "calmar": 0.8166,
+      "avg_turnover": 0.051305,
+      "avg_gross": 0.9458,
+      "avg_net": 0.9458
+    },
+    "BLEND_60_20_20_EX_CRYPTO": {
+      "total_return": 1.704683,
+      "cagr": 0.157036,
+      "ann_vol": 0.135148,
+      "sharpe": 1.1473,
+      "max_drawdown": -0.1926,
+      "calmar": 0.8153,
+      "avg_turnover": 0.052866,
+      "avg_gross": 0.9581,
+      "avg_net": 0.9581
+    },
+    "BLEND_60_30_10": {
+      "total_return": 1.725645,
+      "cagr": 0.158346,
+      "ann_vol": 0.133645,
+      "sharpe": 1.1672,
+      "max_drawdown": -0.192513,
+      "calmar": 0.8225,
+      "avg_turnover": 0.055406,
+      "avg_gross": 0.9187,
+      "avg_net": 0.9187
+    },
+    "BLEND_60_10_30": {
+      "total_return": 1.766429,
+      "cagr": 0.160871,
+      "ann_vol": 0.138731,
+      "sharpe": 1.1451,
+      "max_drawdown": -0.198561,
+      "calmar": 0.8102,
+      "avg_turnover": 0.047204,
+      "avg_gross": 0.9729,
+      "avg_net": 0.9729
+    },
+    "BLEND_60_20_20_M20": {
+      "total_return": 1.743718,
+      "cagr": 0.159469,
+      "ann_vol": 0.135624,
+      "sharpe": 1.1593,
+      "max_drawdown": -0.194989,
+      "calmar": 0.8178,
+      "sleeve_rebal_turnover": 0.8147,
+      "avg_gross": 0.9458,
+      "avg_turnover": 0.051305
+    },
+    "BLEND_60_20_20_EX_CRYPTO_M20": {
+      "total_return": 1.702743,
+      "cagr": 0.156914,
+      "ann_vol": 0.134976,
+      "sharpe": 1.1478,
+      "max_drawdown": -0.191924,
+      "calmar": 0.8176,
+      "sleeve_rebal_turnover": 0.8296,
+      "avg_gross": 0.9581,
+      "avg_turnover": 0.052866
+    },
+    "SPY_BH": {
+      "total_return": 1.855422,
+      "cagr": 0.166272,
+      "ann_vol": 0.199606,
+      "sharpe": 0.8709,
+      "max_drawdown": -0.337398,
+      "calmar": 0.4928,
+      "nt_total_return": 1.898349,
+      "nt_sharpe": 0.8792,
+      "nt_max_drawdown": -0.337398,
+      "fills": 0,
+      "avg_turnover": 0.0,
+      "avg_gross": 1.0,
+      "max_gross": 1.0,
+      "avg_net": 1.0
+    }
+  },
+  "paired": {
+    "b602020_vs_live": {
+      "n_days": 1719,
+      "mean_diff_bps": 6.5136,
+      "z_week": 3.2391,
+      "ci95_bps": [
+        2.5721,
+        10.4551
+      ]
+    },
+    "b602020_vs_k53": {
+      "n_days": 1719,
+      "mean_diff_bps": 0.1141,
+      "z_week": 0.3741,
+      "ci95_bps": [
+        -0.4838,
+        0.712
+      ]
+    },
+    "b602020_vs_k63": {
+      "n_days": 1719,
+      "mean_diff_bps": -0.1141,
+      "z_week": -0.3741,
+      "ci95_bps": [
+        -0.712,
+        0.4838
+      ]
+    },
+    "b602020_ex_vs_live": {
+      "n_days": 1719,
+      "mean_diff_bps": 6.4197,
+      "z_week": 3.209,
+      "ci95_bps": [
+        2.4987,
+        10.3406
+      ]
+    },
+    "b602020_ex_vs_k53": {
+      "n_days": 1719,
+      "mean_diff_bps": 0.0201,
+      "z_week": 0.0605,
+      "ci95_bps": [
+        -0.6324,
+        0.6727
+      ]
+    },
+    "b602020_ex_vs_k63": {
+      "n_days": 1719,
+      "mean_diff_bps": -0.2081,
+      "z_week": -0.6975,
+      "ci95_bps": [
+        -0.7929,
+        0.3767
+      ]
+    }
+  },
+  "subperiods": {
+    "2019-2021": {
+      "LIVE_EXACT": {
+        "ret": -0.128681,
+        "sharpe": -0.5698,
+        "dd": -0.176436
+      },
+      "LONG100_UNGATED": {
+        "ret": 0.575883,
+        "sharpe": 0.9447,
+        "dd": -0.275723
+      },
+      "TSMOM_LONG_CASH_VOL15": {
+        "ret": 0.298129,
+        "sharpe": 1.7709,
+        "dd": -0.071356
+      },
+      "TSMOM_LC_EX_CRYPTO_VOL15": {
+        "ret": 0.209434,
+        "sharpe": 1.4705,
+        "dd": -0.057536
+      },
+      "DBMF_BH": {
+        "ret": 0.20487,
+        "sharpe": 0.6657,
+        "dd": -0.104351
+      },
+      "BLEND_60_40_LONG100_LC": {
+        "ret": 0.475843,
+        "sharpe": 1.1504,
+        "dd": -0.189503
+      },
+      "BLEND_60_40_LONG100_DBMF_BH": {
+        "ret": 0.43236,
+        "sharpe": 0.979,
+        "dd": -0.201599
+      },
+      "BLEND_60_20_20": {
+        "ret": 0.454661,
+        "sharpe": 1.0677,
+        "dd": -0.195532
+      },
+      "BLEND_60_20_20_EX_CRYPTO": {
+        "ret": 0.434434,
+        "sharpe": 1.0358,
+        "dd": -0.1926
+      },
+      "BLEND_60_30_10": {
+        "ret": 0.465396,
+        "sharpe": 1.1102,
+        "dd": -0.192513
+      },
+      "BLEND_60_10_30": {
+        "ret": 0.443647,
+        "sharpe": 1.0236,
+        "dd": -0.198561
+      },
+      "BLEND_60_20_20_M20": {
+        "ret": 0.453977,
+        "sharpe": 1.067,
+        "dd": -0.194989
+      },
+      "BLEND_60_20_20_EX_CRYPTO_M20": {
+        "ret": 0.434067,
+        "sharpe": 1.0361,
+        "dd": -0.191924
+      },
+      "SPY_BH": {
+        "ret": 0.730391,
+        "sharpe": 1.0813,
+        "dd": -0.337398
+      }
+    },
+    "2022_only": {
+      "LIVE_EXACT": {
+        "ret": 0.015096,
+        "sharpe": 0.391,
+        "dd": -0.025595
+      },
+      "LONG100_UNGATED": {
+        "ret": -0.066332,
+        "sharpe": -0.2353,
+        "dd": -0.193138
+      },
+      "TSMOM_LONG_CASH_VOL15": {
+        "ret": 0.015538,
+        "sharpe": 0.4967,
+        "dd": -0.024462
+      },
+      "TSMOM_LC_EX_CRYPTO_VOL15": {
+        "ret": 0.025868,
+        "sharpe": 0.6596,
+        "dd": -0.025919
+      },
+      "DBMF_BH": {
+        "ret": 0.205281,
+        "sharpe": 1.2936,
+        "dd": -0.118195
+      },
+      "BLEND_60_40_LONG100_LC": {
+        "ret": -0.02942,
+        "sharpe": -0.1823,
+        "dd": -0.110917
+      },
+      "BLEND_60_40_LONG100_DBMF_BH": {
+        "ret": 0.044632,
+        "sharpe": 0.4276,
+        "dd": -0.089881
+      },
+      "BLEND_60_20_20": {
+        "ret": 0.007329,
+        "sharpe": 0.1213,
+        "dd": -0.099515
+      },
+      "BLEND_60_20_20_EX_CRYPTO": {
+        "ret": 0.009407,
+        "sharpe": 0.1388,
+        "dd": -0.099315
+      },
+      "BLEND_60_30_10": {
+        "ret": -0.011117,
+        "sharpe": -0.034,
+        "dd": -0.104615
+      },
+      "BLEND_60_10_30": {
+        "ret": 0.025913,
+        "sharpe": 0.2774,
+        "dd": -0.094419
+      },
+      "BLEND_60_20_20_M20": {
+        "ret": 0.006221,
+        "sharpe": 0.1119,
+        "dd": -0.099353
+      },
+      "BLEND_60_20_20_EX_CRYPTO_M20": {
+        "ret": 0.008259,
+        "sharpe": 0.1292,
+        "dd": -0.099151
+      },
+      "SPY_BH": {
+        "ret": -0.18655,
+        "sharpe": -0.7352,
+        "dd": -0.245077
+      }
+    },
+    "2023-2026H1": {
+      "LIVE_EXACT": {
+        "ret": 0.068179,
+        "sharpe": 0.4485,
+        "dd": -0.053762
+      },
+      "LONG100_UNGATED": {
+        "ret": 1.417155,
+        "sharpe": 1.5465,
+        "dd": -0.231428
+      },
+      "TSMOM_LONG_CASH_VOL15": {
+        "ret": 0.292254,
+        "sharpe": 1.3729,
+        "dd": -0.055844
+      },
+      "TSMOM_LC_EX_CRYPTO_VOL15": {
+        "ret": 0.269199,
+        "sharpe": 1.3728,
+        "dd": -0.052775
+      },
+      "DBMF_BH": {
+        "ret": 0.231051,
+        "sharpe": 0.5983,
+        "dd": -0.1561
+      },
+      "BLEND_60_40_LONG100_LC": {
+        "ret": 0.899538,
+        "sharpe": 1.6145,
+        "dd": -0.163794
+      },
+      "BLEND_60_40_LONG100_DBMF_BH": {
+        "ret": 0.868168,
+        "sharpe": 1.477,
+        "dd": -0.171192
+      },
+      "BLEND_60_20_20": {
+        "ret": 0.885197,
+        "sharpe": 1.5643,
+        "dd": -0.167102
+      },
+      "BLEND_60_20_20_EX_CRYPTO": {
+        "ret": 0.878607,
+        "sharpe": 1.5627,
+        "dd": -0.166911
+      },
+      "BLEND_60_30_10": {
+        "ret": 0.892708,
+        "sharpe": 1.5948,
+        "dd": -0.165365
+      },
+      "BLEND_60_10_30": {
+        "ret": 0.877015,
+        "sharpe": 1.5243,
+        "dd": -0.169147
+      },
+      "BLEND_60_20_20_M20": {
+        "ret": 0.885645,
+        "sharpe": 1.5649,
+        "dd": -0.166839
+      },
+      "BLEND_60_20_20_EX_CRYPTO_M20": {
+        "ret": 0.879672,
+        "sharpe": 1.5641,
+        "dd": -0.166599
+      },
+      "SPY_BH": {
+        "ret": 1.025442,
+        "sharpe": 1.4422,
+        "dd": -0.187617
+      }
+    }
+  },
+  "trials": {
+    "blend_60_20_20": {
+      "idea_id": "fq-us-blend-60-20-20-long100-tsmom-lc-dbmf-v1",
+      "change_type": "B",
+      "arm": "BLEND_60_20_20",
+      "gates": {
+        "sr_gt_live": true,
+        "ret_gt_live": true,
+        "cal_gt_live": true,
+        "z_week_ok": true,
+        "dd_vs_spy_minus_10pp": true,
+        "cal_gt_long100": true,
+        "y2022_positive": true,
+        "sr_ge_dbmf_blend": true,
+        "dd_lt_dbmf_blend": true,
+        "pos_subperiods": 3,
+        "subperiod_3_of_3": true
+      },
+      "verdict": "screen_pass"
+    },
+    "blend_60_20_20_ex_crypto": {
+      "idea_id": "fq-us-blend-60-20-20-excrypto-v1",
+      "change_type": "B",
+      "arm": "BLEND_60_20_20_EX_CRYPTO",
+      "gates": {
+        "sr_gt_live": true,
+        "ret_gt_live": true,
+        "cal_gt_live": true,
+        "z_week_ok": true,
+        "dd_vs_spy_minus_10pp": true,
+        "cal_gt_long100": true,
+        "y2022_positive": true,
+        "sr_ge_dbmf_blend": true,
+        "dd_lt_dbmf_blend": true,
+        "pos_subperiods": 3,
+        "subperiod_3_of_3": true
+      },
+      "verdict": "screen_pass"
+    }
+  },
+  "generated_at": "2026-12-24T13:46:59.270986+00:00",
+  "elapsed_s": 65.9,
+  "prereg_sha256": "467d8839bd8fb9afb6faee7d81d1352b8562d60cd97c1931a51e2c680c06fc10"
+}

@@ -1,0 +1,1364 @@
+{
+  "track": "fq_crypto",
+  "window": [
+    "2024-01-01",
+    "2026-05-28"
+  ],
+  "nas_perps_total": 918,
+  "nas_delisted_count": 26,
+  "overlap_symbols": 639,
+  "overlap_delisted_count": 11,
+  "funding_coverage_pct": 15.6,
+  "benchmarks": {
+    "BTC_BH": 0.6638,
+    "EW_WIDE_BH": -0.628,
+    "EW_TAIL_BH": -0.6763
+  },
+  "arms": {
+    "P2_CROWD_WIDE_H3": {
+      "summary": {
+        "total_return": -0.010184,
+        "cagr": -0.005607,
+        "sharpe": 0.0503,
+        "calmar": -0.0185,
+        "max_drawdown": -0.247399,
+        "volatility": 0.175668,
+        "funding_paid": -1832.8367,
+        "fills": 53509.6667,
+        "pos_phases": 1,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -19.28,
+        "ex_top5_ret_pct": -25.12,
+        "cost2x_total_return": -0.121866,
+        "alpha_ann": -0.0334,
+        "t_alpha": -0.311,
+        "beta_ew": -0.14,
+        "sub_y2024": 0.045838,
+        "sub_mid": 0.095351,
+        "sub_val": -0.141409
+      },
+      "phases": [
+        {
+          "total_return": -0.090289,
+          "cagr": -0.038575,
+          "sharpe": -0.1343,
+          "calmar": -0.157,
+          "max_drawdown": -0.245659,
+          "volatility": 0.176693,
+          "fills": 53603,
+          "funding_paid": -1897.98,
+          "attr": {
+            "total_pnl_no_funding": -10926.89,
+            "ex_top3_ret_pct": -25.92,
+            "ex_top5_ret_pct": -31.58,
+            "top_3": [
+              [
+                "MYXUSDT",
+                8510.74
+              ],
+              [
+                "OMUSDT",
+                3444.19
+              ],
+              [
+                "SUIUSDT",
+                3038.0
+              ]
+            ],
+            "bottom_3": [
+              [
+                "TNSRUSDT",
+                -1851.23
+              ],
+              [
+                "1000XECUSDT",
+                -1960.18
+              ],
+              [
+                "1000RATSUSDT",
+                -2289.27
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.02808,
+            "mid": 0.087429,
+            "val": -0.189624
+          },
+          "beta": {
+            "alpha_ann": -0.0707,
+            "t_alpha": -0.676,
+            "beta_btc": 0.084,
+            "beta_ew_alt": -0.147,
+            "r2": 0.221
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": -0.193934,
+            "sharpe": -0.4186,
+            "max_drawdown": -0.297662
+          }
+        },
+        {
+          "total_return": 0.140832,
+          "cagr": 0.056302,
+          "sharpe": 0.3994,
+          "calmar": 0.2357,
+          "max_drawdown": -0.238873,
+          "volatility": 0.175686,
+          "fills": 53496,
+          "funding_paid": -1997.38,
+          "attr": {
+            "total_pnl_no_funding": 12085.81,
+            "ex_top3_ret_pct": -6.66,
+            "ex_top5_ret_pct": -13.09,
+            "top_3": [
+              [
+                "MYXUSDT",
+                11548.8
+              ],
+              [
+                "ALPACAUSDT",
+                3761.7
+              ],
+              [
+                "JELLYJELLYUSDT",
+                3439.17
+              ]
+            ],
+            "bottom_3": [
+              [
+                "MAVIAUSDT",
+                -2016.53
+              ],
+              [
+                "VOXELUSDT",
+                -2247.42
+              ],
+              [
+                "HYPERUSDT",
+                -3646.26
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.096977,
+            "mid": 0.090097,
+            "val": -0.051502
+          },
+          "beta": {
+            "alpha_ann": 0.0305,
+            "t_alpha": 0.28,
+            "beta_btc": 0.065,
+            "beta_ew_alt": -0.139,
+            "r2": 0.219
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": 0.013205,
+            "sharpe": 0.1187,
+            "max_drawdown": -0.247876
+          }
+        },
+        {
+          "total_return": -0.081095,
+          "cagr": -0.034547,
+          "sharpe": -0.1141,
+          "calmar": -0.1341,
+          "max_drawdown": -0.257666,
+          "volatility": 0.174626,
+          "fills": 53430,
+          "funding_paid": -1603.15,
+          "attr": {
+            "total_pnl_no_funding": -9712.66,
+            "ex_top3_ret_pct": -25.25,
+            "ex_top5_ret_pct": -30.68,
+            "top_3": [
+              [
+                "MYXUSDT",
+                7632.35
+              ],
+              [
+                "ALPACAUSDT",
+                5000.34
+              ],
+              [
+                "JELLYJELLYUSDT",
+                2906.82
+              ]
+            ],
+            "bottom_3": [
+              [
+                "MAVIAUSDT",
+                -2479.62
+              ],
+              [
+                "HYPERUSDT",
+                -3043.0
+              ],
+              [
+                "TNSRUSDT",
+                -3242.31
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.012458,
+            "mid": 0.108528,
+            "val": -0.183101
+          },
+          "beta": {
+            "alpha_ann": -0.06,
+            "t_alpha": -0.538,
+            "beta_btc": 0.068,
+            "beta_ew_alt": -0.134,
+            "r2": 0.195
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.184869,
+            "sharpe": -0.3982,
+            "max_drawdown": -0.303716
+          }
+        }
+      ]
+    },
+    "P2_CROWD_TAIL_H3": {
+      "summary": {
+        "total_return": -0.026608,
+        "cagr": -0.012615,
+        "sharpe": 0.0286,
+        "calmar": -0.0432,
+        "max_drawdown": -0.285714,
+        "volatility": 0.196915,
+        "funding_paid": 0.0,
+        "fills": 42281.3333,
+        "pos_phases": 1,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -22.47,
+        "ex_top5_ret_pct": -29.32,
+        "cost2x_total_return": -0.133092,
+        "alpha_ann": -0.0475,
+        "t_alpha": -0.387,
+        "beta_ew": -0.15,
+        "sub_y2024": -0.010854,
+        "sub_mid": 0.121093,
+        "sub_val": -0.127887
+      },
+      "phases": [
+        {
+          "total_return": -0.136919,
+          "cagr": -0.059377,
+          "sharpe": -0.2088,
+          "calmar": -0.2133,
+          "max_drawdown": -0.278381,
+          "volatility": 0.198638,
+          "fills": 42365,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": -13691.95,
+            "ex_top3_ret_pct": -31.32,
+            "ex_top5_ret_pct": -37.41,
+            "top_3": [
+              [
+                "MYXUSDT",
+                10045.77
+              ],
+              [
+                "OMUSDT",
+                4152.21
+              ],
+              [
+                "REEFUSDT",
+                3426.95
+              ]
+            ],
+            "bottom_3": [
+              [
+                "BSVUSDT",
+                -2093.29
+              ],
+              [
+                "1000XECUSDT",
+                -2257.33
+              ],
+              [
+                "1000RATSUSDT",
+                -2920.8
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": -0.047698,
+            "mid": 0.102849,
+            "val": -0.181219
+          },
+          "beta": {
+            "alpha_ann": -0.1032,
+            "t_alpha": -0.852,
+            "beta_btc": 0.094,
+            "beta_ew_alt": -0.162,
+            "r2": 0.21
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": -0.232452,
+            "sharpe": -0.4539,
+            "max_drawdown": -0.324694
+          }
+        },
+        {
+          "total_return": 0.121415,
+          "cagr": 0.04879,
+          "sharpe": 0.3395,
+          "calmar": 0.1746,
+          "max_drawdown": -0.279363,
+          "volatility": 0.197629,
+          "fills": 42235,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": 12141.47,
+            "ex_top3_ret_pct": -10.63,
+            "ex_top5_ret_pct": -18.02,
+            "top_3": [
+              [
+                "MYXUSDT",
+                13735.23
+              ],
+              [
+                "ALPACAUSDT",
+                4679.61
+              ],
+              [
+                "JELLYJELLYUSDT",
+                4358.93
+              ]
+            ],
+            "bottom_3": [
+              [
+                "MAVIAUSDT",
+                -2528.59
+              ],
+              [
+                "VOXELUSDT",
+                -2898.5
+              ],
+              [
+                "HYPERUSDT",
+                -4386.21
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.049264,
+            "mid": 0.120369,
+            "val": -0.049846
+          },
+          "beta": {
+            "alpha_ann": 0.0199,
+            "t_alpha": 0.152,
+            "beta_btc": 0.059,
+            "beta_ew_alt": -0.145,
+            "r2": 0.198
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": 0.000934,
+            "sharpe": 0.1005,
+            "max_drawdown": -0.287884
+          }
+        },
+        {
+          "total_return": -0.064321,
+          "cagr": -0.027259,
+          "sharpe": -0.045,
+          "calmar": -0.091,
+          "max_drawdown": -0.299398,
+          "volatility": 0.194478,
+          "fills": 42244,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": -6432.06,
+            "ex_top3_ret_pct": -25.46,
+            "ex_top5_ret_pct": -32.53,
+            "top_3": [
+              [
+                "MYXUSDT",
+                9212.98
+              ],
+              [
+                "ALPACAUSDT",
+                6157.01
+              ],
+              [
+                "OMUSDT",
+                3653.1
+              ]
+            ],
+            "bottom_3": [
+              [
+                "MAVIAUSDT",
+                -3382.3
+              ],
+              [
+                "HYPERUSDT",
+                -3600.66
+              ],
+              [
+                "TNSRUSDT",
+                -3855.09
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": -0.034128,
+            "mid": 0.14006,
+            "val": -0.152597
+          },
+          "beta": {
+            "alpha_ann": -0.0591,
+            "t_alpha": -0.46,
+            "beta_btc": 0.071,
+            "beta_ew_alt": -0.142,
+            "r2": 0.181
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.167757,
+            "sharpe": -0.2946,
+            "max_drawdown": -0.331992
+          }
+        }
+      ]
+    },
+    "NEG_TAR_WIDE_H3": {
+      "summary": {
+        "total_return": 0.099566,
+        "cagr": 0.039455,
+        "sharpe": 0.3029,
+        "calmar": 0.168,
+        "max_drawdown": -0.235045,
+        "volatility": 0.177157,
+        "funding_paid": -1684.0833,
+        "fills": 53468.6667,
+        "pos_phases": 3,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -8.45,
+        "ex_top5_ret_pct": -14.31,
+        "cost2x_total_return": -0.022864,
+        "alpha_ann": 0.0132,
+        "t_alpha": 0.11,
+        "beta_ew": -0.134,
+        "sub_y2024": 0.055652,
+        "sub_mid": 0.097795,
+        "sub_val": -0.055436
+      },
+      "phases": [
+        {
+          "total_return": 0.043687,
+          "cagr": 0.017935,
+          "sharpe": 0.1888,
+          "calmar": 0.0785,
+          "max_drawdown": -0.228543,
+          "volatility": 0.179177,
+          "fills": 53531,
+          "funding_paid": -1762.75,
+          "attr": {
+            "total_pnl_no_funding": 2605.93,
+            "ex_top3_ret_pct": -13.07,
+            "ex_top5_ret_pct": -18.85,
+            "top_3": [
+              [
+                "MYXUSDT",
+                9182.45
+              ],
+              [
+                "OMUSDT",
+                3482.27
+              ],
+              [
+                "SUIUSDT",
+                3016.05
+              ]
+            ],
+            "bottom_3": [
+              [
+                "DEGOUSDT",
+                -1836.98
+              ],
+              [
+                "TNSRUSDT",
+                -1863.04
+              ],
+              [
+                "BAKEUSDT",
+                -2067.96
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.087144,
+            "mid": 0.083033,
+            "val": -0.117167
+          },
+          "beta": {
+            "alpha_ann": -0.013,
+            "t_alpha": -0.118,
+            "beta_btc": 0.084,
+            "beta_ew_alt": -0.145,
+            "r2": 0.207
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": -0.073844,
+            "sharpe": -0.0883,
+            "max_drawdown": -0.264086
+          }
+        },
+        {
+          "total_return": 0.224083,
+          "cagr": 0.087688,
+          "sharpe": 0.5602,
+          "calmar": 0.3726,
+          "max_drawdown": -0.23536,
+          "volatility": 0.178362,
+          "fills": 53486,
+          "funding_paid": -1761.85,
+          "attr": {
+            "total_pnl_no_funding": 20646.4,
+            "ex_top3_ret_pct": 2.55,
+            "ex_top5_ret_pct": -3.83,
+            "top_3": [
+              [
+                "MYXUSDT",
+                11348.72
+              ],
+              [
+                "JELLYJELLYUSDT",
+                3417.6
+              ],
+              [
+                "ALPACAUSDT",
+                3333.57
+              ]
+            ],
+            "bottom_3": [
+              [
+                "1000FLOKIUSDT",
+                -1767.18
+              ],
+              [
+                "LPTUSDT",
+                -1771.34
+              ],
+              [
+                "HYPERUSDT",
+                -3546.26
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.060505,
+            "mid": 0.093261,
+            "val": 0.050022
+          },
+          "beta": {
+            "alpha_ann": 0.0646,
+            "t_alpha": 0.551,
+            "beta_btc": 0.055,
+            "beta_ew_alt": -0.129,
+            "r2": 0.189
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": 0.089347,
+            "sharpe": 0.2882,
+            "max_drawdown": -0.244178
+          }
+        },
+        {
+          "total_return": 0.030928,
+          "cagr": 0.012743,
+          "sharpe": 0.1597,
+          "calmar": 0.0528,
+          "max_drawdown": -0.241231,
+          "volatility": 0.173932,
+          "fills": 53389,
+          "funding_paid": -1527.65,
+          "attr": {
+            "total_pnl_no_funding": 1565.16,
+            "ex_top3_ret_pct": -14.83,
+            "ex_top5_ret_pct": -20.26,
+            "top_3": [
+              [
+                "MYXUSDT",
+                7965.68
+              ],
+              [
+                "ALPACAUSDT",
+                5127.06
+              ],
+              [
+                "OMUSDT",
+                3304.01
+              ]
+            ],
+            "bottom_3": [
+              [
+                "MAVIAUSDT",
+                -2610.34
+              ],
+              [
+                "HYPERUSDT",
+                -3098.02
+              ],
+              [
+                "TNSRUSDT",
+                -3365.07
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.019308,
+            "mid": 0.117091,
+            "val": -0.099164
+          },
+          "beta": {
+            "alpha_ann": -0.012,
+            "t_alpha": -0.104,
+            "beta_btc": 0.069,
+            "beta_ew_alt": -0.129,
+            "r2": 0.18
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.084096,
+            "sharpe": -0.1225,
+            "max_drawdown": -0.275988
+          }
+        }
+      ]
+    },
+    "NEG_AR_WIDE_H3": {
+      "summary": {
+        "total_return": -0.06293,
+        "cagr": -0.028172,
+        "sharpe": -0.0847,
+        "calmar": -0.0909,
+        "max_drawdown": -0.269316,
+        "volatility": 0.172557,
+        "funding_paid": -1910.6667,
+        "fills": 53583.0,
+        "pos_phases": 1,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -24.49,
+        "ex_top5_ret_pct": -30.56,
+        "cost2x_total_return": -0.169268,
+        "alpha_ann": -0.0543,
+        "t_alpha": -0.523,
+        "beta_ew": -0.136,
+        "sub_y2024": 0.060028,
+        "sub_mid": 0.075062,
+        "sub_val": -0.184489
+      },
+      "phases": [
+        {
+          "total_return": -0.10933,
+          "cagr": -0.046992,
+          "sharpe": -0.1877,
+          "calmar": -0.162,
+          "max_drawdown": -0.290065,
+          "volatility": 0.174894,
+          "fills": 53646,
+          "funding_paid": -2021.4,
+          "attr": {
+            "total_pnl_no_funding": -12954.43,
+            "ex_top3_ret_pct": -28.26,
+            "ex_top5_ret_pct": -33.83,
+            "top_3": [
+              [
+                "MYXUSDT",
+                8052.87
+              ],
+              [
+                "OMUSDT",
+                3757.24
+              ],
+              [
+                "BNXUSDT",
+                3491.54
+              ]
+            ],
+            "bottom_3": [
+              [
+                "1000XECUSDT",
+                -1857.56
+              ],
+              [
+                "1000RATSUSDT",
+                -2091.06
+              ],
+              [
+                "ZEREBROUSDT",
+                -2948.13
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.055548,
+            "mid": 0.066881,
+            "val": -0.214729
+          },
+          "beta": {
+            "alpha_ann": -0.0747,
+            "t_alpha": -0.745,
+            "beta_btc": 0.07,
+            "beta_ew_alt": -0.142,
+            "r2": 0.221
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": -0.210694,
+            "sharpe": -0.4747,
+            "max_drawdown": -0.32214
+          }
+        },
+        {
+          "total_return": 0.085744,
+          "cagr": 0.034791,
+          "sharpe": 0.2852,
+          "calmar": 0.1467,
+          "max_drawdown": -0.237082,
+          "volatility": 0.171128,
+          "fills": 53573,
+          "funding_paid": -2067.47,
+          "attr": {
+            "total_pnl_no_funding": 6506.92,
+            "ex_top3_ret_pct": -11.82,
+            "ex_top5_ret_pct": -18.42,
+            "top_3": [
+              [
+                "MYXUSDT",
+                11174.08
+              ],
+              [
+                "JELLYJELLYUSDT",
+                3668.7
+              ],
+              [
+                "ALPACAUSDT",
+                3480.21
+              ]
+            ],
+            "bottom_3": [
+              [
+                "LDOUSDT",
+                -1985.38
+              ],
+              [
+                "GRIFFAINUSDT",
+                -2001.43
+              ],
+              [
+                "HYPERUSDT",
+                -3679.19
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.09854,
+            "mid": 0.118798,
+            "val": -0.119773
+          },
+          "beta": {
+            "alpha_ann": 0.0107,
+            "t_alpha": 0.105,
+            "beta_btc": 0.062,
+            "beta_ew_alt": -0.135,
+            "r2": 0.218
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": -0.036311,
+            "sharpe": -0.0043,
+            "max_drawdown": -0.246326
+          }
+        },
+        {
+          "total_return": -0.165203,
+          "cagr": -0.072316,
+          "sharpe": -0.3515,
+          "calmar": -0.2575,
+          "max_drawdown": -0.280802,
+          "volatility": 0.171649,
+          "fills": 53530,
+          "funding_paid": -1643.13,
+          "attr": {
+            "total_pnl_no_funding": -18163.41,
+            "ex_top3_ret_pct": -33.4,
+            "ex_top5_ret_pct": -39.44,
+            "top_3": [
+              [
+                "MYXUSDT",
+                6815.31
+              ],
+              [
+                "ALPACAUSDT",
+                4574.27
+              ],
+              [
+                "BNXUSDT",
+                3842.58
+              ]
+            ],
+            "bottom_3": [
+              [
+                "JTOUSDT",
+                -2709.74
+              ],
+              [
+                "TNSRUSDT",
+                -2805.04
+              ],
+              [
+                "HYPERUSDT",
+                -2858.36
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.025996,
+            "mid": 0.039506,
+            "val": -0.218964
+          },
+          "beta": {
+            "alpha_ann": -0.0989,
+            "t_alpha": -0.93,
+            "beta_btc": 0.065,
+            "beta_ew_alt": -0.131,
+            "r2": 0.197
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.260798,
+            "sharpe": -0.6442,
+            "max_drawdown": -0.33765
+          }
+        }
+      ]
+    },
+    "NEG_TAR_TAIL_H3": {
+      "summary": {
+        "total_return": 0.019919,
+        "cagr": 0.007343,
+        "sharpe": 0.1325,
+        "calmar": 0.0286,
+        "max_drawdown": -0.282639,
+        "volatility": 0.197815,
+        "funding_paid": 0.0,
+        "fills": 42267.6667,
+        "pos_phases": 1,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -17.27,
+        "ex_top5_ret_pct": -23.73,
+        "cost2x_total_return": -0.090147,
+        "alpha_ann": -0.0224,
+        "t_alpha": -0.184,
+        "beta_ew": -0.139,
+        "sub_y2024": -0.028088,
+        "sub_mid": 0.09412,
+        "sub_val": -0.043557
+      },
+      "phases": [
+        {
+          "total_return": -0.066186,
+          "cagr": -0.028066,
+          "sharpe": -0.0407,
+          "calmar": -0.0941,
+          "max_drawdown": -0.298331,
+          "volatility": 0.201281,
+          "fills": 42367,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": -6618.63,
+            "ex_top3_ret_pct": -23.64,
+            "ex_top5_ret_pct": -29.62,
+            "top_3": [
+              [
+                "MYXUSDT",
+                9957.61
+              ],
+              [
+                "OMUSDT",
+                3753.82
+              ],
+              [
+                "ALPACAUSDT",
+                3313.06
+              ]
+            ],
+            "bottom_3": [
+              [
+                "TNSRUSDT",
+                -2017.6
+              ],
+              [
+                "1000XECUSDT",
+                -2110.3
+              ],
+              [
+                "BAKEUSDT",
+                -2578.92
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": -0.030442,
+            "mid": 0.061112,
+            "val": -0.091986
+          },
+          "beta": {
+            "alpha_ann": -0.0665,
+            "t_alpha": -0.535,
+            "beta_btc": 0.086,
+            "beta_ew_alt": -0.157,
+            "r2": 0.197
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": -0.168828,
+            "sharpe": -0.2809,
+            "max_drawdown": -0.330332
+          }
+        },
+        {
+          "total_return": 0.140522,
+          "cagr": 0.056183,
+          "sharpe": 0.3735,
+          "calmar": 0.2024,
+          "max_drawdown": -0.27757,
+          "volatility": 0.199353,
+          "fills": 42247,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": 14052.2,
+            "ex_top3_ret_pct": -7.23,
+            "ex_top5_ret_pct": -14.36,
+            "top_3": [
+              [
+                "MYXUSDT",
+                13151.23
+              ],
+              [
+                "JELLYJELLYUSDT",
+                4072.8
+              ],
+              [
+                "ALPACAUSDT",
+                4056.96
+              ]
+            ],
+            "bottom_3": [
+              [
+                "BULLAUSDT",
+                -2063.23
+              ],
+              [
+                "VOXELUSDT",
+                -2221.78
+              ],
+              [
+                "HYPERUSDT",
+                -4114.45
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.020426,
+            "mid": 0.085933,
+            "val": 0.026169
+          },
+          "beta": {
+            "alpha_ann": 0.0339,
+            "t_alpha": 0.25,
+            "beta_btc": 0.047,
+            "beta_ew_alt": -0.131,
+            "r2": 0.165
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": 0.019998,
+            "sharpe": 0.1406,
+            "max_drawdown": -0.301054
+          }
+        },
+        {
+          "total_return": -0.014579,
+          "cagr": -0.006087,
+          "sharpe": 0.0646,
+          "calmar": -0.0224,
+          "max_drawdown": -0.272015,
+          "volatility": 0.192812,
+          "fills": 42189,
+          "funding_paid": 0.0,
+          "attr": {
+            "total_pnl_no_funding": -1457.86,
+            "ex_top3_ret_pct": -20.94,
+            "ex_top5_ret_pct": -27.2,
+            "top_3": [
+              [
+                "MYXUSDT",
+                9403.78
+              ],
+              [
+                "ALPACAUSDT",
+                6115.16
+              ],
+              [
+                "OMUSDT",
+                3958.82
+              ]
+            ],
+            "bottom_3": [
+              [
+                "1000FLOKIUSDT",
+                -3512.48
+              ],
+              [
+                "HYPERUSDT",
+                -3570.99
+              ],
+              [
+                "TNSRUSDT",
+                -4107.52
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": -0.074247,
+            "mid": 0.135314,
+            "val": -0.064854
+          },
+          "beta": {
+            "alpha_ann": -0.0347,
+            "t_alpha": -0.266,
+            "beta_btc": 0.068,
+            "beta_ew_alt": -0.13,
+            "r2": 0.149
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.121611,
+            "sharpe": -0.1826,
+            "max_drawdown": -0.30491
+          }
+        }
+      ]
+    },
+    "CORE_100_P2_3P": {
+      "summary": {
+        "total_return": 0.222179,
+        "cagr": 0.083501,
+        "sharpe": 0.457,
+        "calmar": 0.4411,
+        "max_drawdown": -0.213516,
+        "volatility": 0.221278,
+        "funding_paid": -9426.0433,
+        "fills": 11040.6667,
+        "pos_phases": 2,
+        "n_phases": 3,
+        "ex_top3_ret_pct": -27.22,
+        "ex_top5_ret_pct": -45.08,
+        "cost2x_total_return": 0.069129,
+        "alpha_ann": 0.0757,
+        "t_alpha": 0.558,
+        "beta_ew": -0.099,
+        "sub_y2024": 0.260415,
+        "sub_mid": 0.074291,
+        "sub_val": -0.118435
+      },
+      "phases": [
+        {
+          "total_return": 0.452659,
+          "cagr": 0.167923,
+          "sharpe": 0.7859,
+          "calmar": 0.8292,
+          "max_drawdown": -0.202512,
+          "volatility": 0.231698,
+          "fills": 11055,
+          "funding_paid": -11088.99,
+          "attr": {
+            "total_pnl_no_funding": 34176.89,
+            "ex_top3_ret_pct": -15.67,
+            "ex_top5_ret_pct": -38.32,
+            "top_3": [
+              [
+                "ZECUSDT",
+                19183.93
+              ],
+              [
+                "SIRENUSDT",
+                15859.46
+              ],
+              [
+                "SUIUSDT",
+                14803.56
+              ]
+            ],
+            "bottom_3": [
+              [
+                "AGTUSDT",
+                -11149.9
+              ],
+              [
+                "ENAUSDT",
+                -11641.13
+              ],
+              [
+                "ZEREBROUSDT",
+                -17824.84
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.473124,
+            "mid": 0.093072,
+            "val": -0.118248
+          },
+          "beta": {
+            "alpha_ann": 0.1604,
+            "t_alpha": 1.162,
+            "beta_btc": 0.029,
+            "beta_ew_alt": -0.093,
+            "r2": 0.065
+          },
+          "phase": 0,
+          "cost2x": {
+            "total_return": 0.270591,
+            "sharpe": 0.5452,
+            "max_drawdown": -0.209013
+          }
+        },
+        {
+          "total_return": 0.240417,
+          "cagr": 0.093699,
+          "sharpe": 0.5265,
+          "calmar": 0.5364,
+          "max_drawdown": -0.174665,
+          "volatility": 0.21332,
+          "fills": 11028,
+          "funding_paid": -9453.91,
+          "attr": {
+            "total_pnl_no_funding": 14587.78,
+            "ex_top3_ret_pct": -24.61,
+            "ex_top5_ret_pct": -41.74,
+            "top_3": [
+              [
+                "ZECUSDT",
+                15158.93
+              ],
+              [
+                "SIRENUSDT",
+                13151.12
+              ],
+              [
+                "SUIUSDT",
+                10889.35
+              ]
+            ],
+            "bottom_3": [
+              [
+                "SANDUSDT",
+                -9084.85
+              ],
+              [
+                "AGTUSDT",
+                -10399.03
+              ],
+              [
+                "ZEREBROUSDT",
+                -10826.44
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.205264,
+            "mid": 0.069007,
+            "val": -0.052774
+          },
+          "beta": {
+            "alpha_ann": 0.0833,
+            "t_alpha": 0.624,
+            "beta_btc": 0.047,
+            "beta_ew_alt": -0.102,
+            "r2": 0.079
+          },
+          "phase": 1,
+          "cost2x": {
+            "total_return": 0.087278,
+            "sharpe": 0.2696,
+            "max_drawdown": -0.182646
+          }
+        },
+        {
+          "total_return": -0.02654,
+          "cagr": -0.01112,
+          "sharpe": 0.0585,
+          "calmar": -0.0422,
+          "max_drawdown": -0.263372,
+          "volatility": 0.218815,
+          "fills": 11039,
+          "funding_paid": -7735.23,
+          "attr": {
+            "total_pnl_no_funding": -10389.25,
+            "ex_top3_ret_pct": -41.38,
+            "ex_top5_ret_pct": -55.18,
+            "top_3": [
+              [
+                "ZECUSDT",
+                14006.88
+              ],
+              [
+                "PENDLEUSDT",
+                9222.15
+              ],
+              [
+                "SIRENUSDT",
+                7764.98
+              ]
+            ],
+            "bottom_3": [
+              [
+                "BERAUSDT",
+                -8003.65
+              ],
+              [
+                "ONDOUSDT",
+                -8799.55
+              ],
+              [
+                "1000PEPEUSDT",
+                -18738.9
+              ]
+            ]
+          },
+          "subs": {
+            "y2024": 0.102856,
+            "mid": 0.060794,
+            "val": -0.184282
+          },
+          "beta": {
+            "alpha_ann": -0.0166,
+            "t_alpha": -0.113,
+            "beta_btc": 0.048,
+            "beta_ew_alt": -0.102,
+            "r2": 0.075
+          },
+          "phase": 2,
+          "cost2x": {
+            "total_return": -0.150483,
+            "sharpe": -0.1994,
+            "max_drawdown": -0.283555
+          }
+        }
+      ]
+    }
+  },
+  "no_fund_diag": {
+    "WIDE_P2_NO_FUND": {
+      "total_return": -0.107746,
+      "sharpe": -0.1798,
+      "max_drawdown": -0.254237,
+      "val_return": -0.197602,
+      "ex_top3_ret_pct": -25.64,
+      "ex_top5_ret_pct": -31.26,
+      "alpha_ann": -0.0787,
+      "t_alpha": -0.753
+    },
+    "TAIL_P2_NO_FUND": {
+      "total_return": -0.136919,
+      "sharpe": -0.2088,
+      "max_drawdown": -0.278381,
+      "val_return": -0.181219,
+      "ex_top3_ret_pct": -31.32,
+      "ex_top5_ret_pct": -37.41,
+      "alpha_ann": -0.1032,
+      "t_alpha": -0.852
+    },
+    "WIDE_TAR_NO_FUND": {
+      "total_return": 0.026067,
+      "sharpe": 0.1493,
+      "max_drawdown": -0.232147,
+      "val_return": -0.125481,
+      "ex_top3_ret_pct": -12.96,
+      "ex_top5_ret_pct": -18.69,
+      "alpha_ann": -0.02,
+      "t_alpha": -0.182
+    },
+    "CORE_P2_NO_FUND": {
+      "total_return": 0.346137,
+      "sharpe": 0.6491,
+      "max_drawdown": -0.207715,
+      "val_return": -0.164034,
+      "ex_top3_ret_pct": -13.71,
+      "ex_top5_ret_pct": -35.82,
+      "alpha_ann": 0.1288,
+      "t_alpha": 0.938
+    }
+  },
+  "placebos": {
+    "draws": 20,
+    "median_sr": -1.811,
+    "max_sr": -0.7168,
+    "p_wide": 0.0476,
+    "p_tail": 0.0476,
+    "p_neg_tar_wide": 0.0476
+  },
+  "trials": {
+    "p2_crowd_wide_h3": {
+      "idea_id": "fq-crypto-p2-crowd-wide-h3-3phase-v1",
+      "arm": "P2_CROWD_WIDE_H3",
+      "gates": {
+        "all_3_phases_pos_sr": false,
+        "cost_2x_pos": false,
+        "ex_top3_pos": false,
+        "placebo_ok": true,
+        "alpha_sig": false,
+        "val_mean_pos": false
+      },
+      "verdict": "fail",
+      "placebo_p": 0.0476
+    },
+    "p2_crowd_tail_h3": {
+      "idea_id": "fq-crypto-p2-crowd-tail-h3-3phase-v1",
+      "arm": "P2_CROWD_TAIL_H3",
+      "gates": {
+        "all_3_phases_pos_sr": false,
+        "cost_2x_pos": false,
+        "ex_top3_pos": false,
+        "placebo_ok": true,
+        "alpha_sig": false,
+        "val_mean_pos": false
+      },
+      "verdict": "fail",
+      "placebo_p": 0.0476
+    },
+    "neg_tar_wide_h3": {
+      "idea_id": "fq-crypto-neg-tar-wide-h3-3phase-v1",
+      "arm": "NEG_TAR_WIDE_H3",
+      "gates": {
+        "all_3_phases_pos_sr": true,
+        "cost_2x_pos": false,
+        "ex_top3_pos": false,
+        "placebo_ok": true,
+        "alpha_sig": false,
+        "val_mean_pos": false
+      },
+      "verdict": "partial",
+      "placebo_p": 0.0476
+    }
+  },
+  "generated_at": "2026-12-24T15:17:33.854482+00:00",
+  "elapsed_s": 2699.0,
+  "prereg_sha256": "0221b1ecaff994a6afb18256dfdf50ab57a227bb3a76e6f5d9582ef1af101733"
+}

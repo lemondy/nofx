@@ -55,7 +55,7 @@ th{color:var(--mut);font-weight:600}
 <body>
 <div class="wrap">
 <h1>量化研究记录</h1>
-<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-12-20。</p>
+<p class="sub">nofx 已尝试 / 回测 / 验证过的量化思路，按时间倒序，类似发版记录。最后更新 2026-12-25。</p>
 
 <div class="sum" id="sum"></div>
 
@@ -71,7 +71,262 @@ th{color:var(--mut);font-weight:600}
 
 <div id="log">
 
+<div class="day">2026-12-25</div>
+<article data-v="part" data-id="crypto-donchian-4h-vol-s1-2026-12-25">
+<h2><code>BTC/ETH 4h Donchian 40/20</code> + 波动率缩放 vs <code>EMA6_60-Vol20</code> <span class="tag t-part">H1 Vol20 / H2 Vol25 partial（7/8 过关，2023–26 SR 1.12 vs 0.42）| 已接模拟盘 PK</span><span class="dom">加密 | fq_crypto | S1→S2（K=72–73）</span></h2>
+<p class="k">冻结预注册 <code>9c385599...</code>，<code>donchian_4h_targets.py</code> 单一真相源 + 真实 Binance 3×8h 资金费（<code>holdout 2026-05-29+</code> 密封），<code>NautilusTrader 1.222.0</code>，账本 <code>177</code> 行链式验签通过；精确对齐生产 10 币 <code>EMA6_60-Vol20</code>。</p>
+<table>
+  <tr><th>策略 / 对照</th><th>全期 1× Ret / SR / DD</th><th>2× Ret</th><th>2021–26 重叠 / 2023–26 / val</th><th>笔数 / PF / 均毛仓位</th><th>判定</th></tr>
+  <tr><td><code>H1 DON4H_VOL20</code> (K=72)</td><td>+133.73% / +1.076 / <b>-12.50%</b></td><td>+119.50%</td><td>+63.3% (+0.78) / +59.5% (+1.13) / +6.0%</td><td>204 / 1.92 / 15.4%</td><td>partial (7/8)</td></tr>
+  <tr><td><code>H2 DON4H_VOL25</code> (K=73, 胜出)</td><td><b>+180.64% / +1.094 / -15.18%</b></td><td><b>+159.93%</b></td><td>+78.4% (+0.78) / <b>+76.6% (+1.12) / +7.4%</b></td><td>204 / 1.89 / 18.9%</td><td>partial (7/8)</td></tr>
+  <tr><td><code>diag EMA6_60-Vol20</code> (10币)</td><td>+203.63% / +0.921 / -41.16%</td><td>-</td><td>+203.6% (+0.92) / +27.5% (+0.42) / -0.3%</td><td>545 / 1.48 / 50.8%</td><td>PK 基准</td></tr>
+  <tr><td><code>diag DON4H_UNSCALED</code></td><td>+324.39% / +0.791 / -36.02%</td><td>-</td><td>+118.6% (+0.58) / +102.6% (+0.83) / +12.9%</td><td>206 / 1.54 / 40.6%</td><td>对照</td></tr>
+  <tr><td><code>diag DON4H_DAILY_SYNC</code></td><td>+107.18% / +0.801 / -18.56%</td><td>-</td><td>+43.0% (+0.52) / +42.0% (+0.73) / +4.5%</td><td>204 / 1.56 / 18.8%</td><td>4h 贡献 +73pp</td></tr>
+  <tr><td><code>diag 50/50 VOL25+EMA</code></td><td>+131.80% / <b>+1.059 / -18.83%</b></td><td>-</td><td><code>corr=0.162</code>, Calmar 0.894</td><td>组合增强</td><td>强互补</td></tr>
+</table>
+<p>结论：按冻结规则选 <code>Vol25</code> 创建停机模拟盘「因子量化-加密-Donchian4h-Vol25（模拟）」（与 <code>EMA6_60-Vol20</code> 正面 PK），挂 <code>launchd</code> 每 4h 收盘后 2 分钟刷新目标；Go 侧已加默认关闭的 <code>rebalance_on_run_id</code> 支持（重编重启 <code>./nofx</code> 后启用真 4h 节奏）。暂不上实盘。</p>
+<div class="src"><code>docs/research/2026-12-25-crypto-donchian-4h-vol-s1-prereg.md</code> · <code>docs/research/2026-12-25-crypto-donchian-4h-vol-s1-report.md</code> · <code>docs/research/2026-12-25-crypto-donchian-4h-vol-s1-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="zenom-strategies-s1-2026-12-25">
+<h2><code>@ZenomTrader</code> / <code>PhotonTest</code> 公开策略池复现与回测 <span class="tag t-part">H1 BTC Donchian 4h partial (SR +0.97, PF 1.89) · H2 IBS partial (close PF 1.72) · H3 MACD fail</span><span class="dom">跨市场 | fq_crypto K=71 · fq_us K=67–68</span></h2>
+<p class="k">冻结预注册 <code>e3bd1f06...</code>，本地 NAS MySQL（加密 <code>2020-01..2026-05</code> 含真实 3×8h 资金费；美股 ETF <code>2018-01..2026-06</code>，两端 <code>holdout</code> 严格密封），<code>NautilusTrader 1.222.0</code>，账本 <code>175</code> 行链式验签通过。11 个 5m–1h 日内/黄金/外汇策略本地无分钟数据，未用合成数据。</p>
+<table>
+  <tr><th>策略 / 诊断</th><th>1× Ret / CAGR / SR / DD</th><th>2× Ret</th><th>早期 / 2023–26 / val</th><th>笔数 / 胜率 / PF / 单笔</th><th>安慰剂 p / 判定</th></tr>
+  <tr><td><code>H1 BTC_DONCHIAN_4H_40_20</code> (K=71)</td><td><b>+532.17% / +33.57% / +0.967</b> / -45.86%</td><td><b>+442.37%</b></td><td>+104.2% / +209.6% / -3.7%</td><td>96 / 39.6% / <b>1.89</b> / +3.24%</td><td>p=0.0952 / <b>partial</b></td></tr>
+  <tr><td><code>diag BTC_BH_SPOT</code></td><td>+730.29% / +39.41% / +0.856 / -76.68%</td><td>-</td><td>+87.5% / +341.0% / -22.3%</td><td>长持 / 100% 在场</td><td>基准（永续 BH 资金费穿仓）</td></tr>
+  <tr><td><code>diag BTC_EMA6_60_VOL20_1D</code></td><td>+59.34% / +7.59% / +0.430 / -28.79%</td><td>-</td><td>+60.8% / -0.6% / -11.1%</td><td>61 / 36.1% / 1.47 / -0.72%</td><td>对照</td></tr>
+  <tr><td><code>H2 US_IBS_BUY_ONLY</code> next_open (K=67)</td><td>+71.19% / +6.61% / +0.536 / -19.09%</td><td>+15.23%</td><td>+54.6% / +10.7% / +0.4%</td><td>493 / 61.9% / 1.36 / +0.25%</td><td>p=0.0476 / <b>partial</b></td></tr>
+  <tr><td><code>diag H2_IBS_CLOSE_FILL</code> (MOC)</td><td><b>+166.87% / +12.40% / +0.913</b> / -19.11%</td><td>-</td><td>+108.7% / +27.9% / +2.9%</td><td>493 / 65.7% / <b>1.72</b> / +0.43%</td><td>精确复现原图 PF 1.72</td></tr>
+  <tr><td><code>diag IBS_LONG_SHORT</code></td><td>-34.00% / -4.83% / -0.160 / -53.35%</td><td>-</td><td>+35.5% / -51.6% / -24.8%</td><td>987 / 55.0% / 0.92 / -0.06%</td><td>验证空头毁策略</td></tr>
+  <tr><td><code>H3 US_MACD_MR</code> (K=68)</td><td>+6.73% / +0.78% / +0.138 / -18.01%</td><td>+1.06%</td><td>+2.2% / +4.4% / +2.4%</td><td>68 / 61.8% / 1.13 / +0.26%</td><td>p=0.7143 / <b>fail</b></td></tr>
+  <tr><td><code>diag MT_PREV_HIGH</code> (open / close)</td><td>+37.11% / +63.44%</td><td>-</td><td>最差单笔 -15.59% / -11.94%</td><td>PF 1.38 / 1.66</td><td>隔夜缺口显著</td></tr>
+  <tr><td><code>diag SPY_BH / QQQ_BH</code></td><td>+202.7% / +362.5%</td><td>-</td><td>SR +0.782 / +0.882</td><td>DD -33.7% / -35.1%</td><td>基准</td></tr>
+</table>
+<p>结论：（1）加密侧 <code>BTC 4h Donchian 40/20</code> 参数高原平滑（20/10、55/20、100/50 全正）、跨币种（<code>ETH +108%</code>、<code>SOL +1,930%</code>）同向有效、净付 <code>$144.6k</code> 真实资金费后仍跑赢 <code>BTC_BH</code> 夏普且回撤减 31pp，值得加波动率缩放挂模拟盘前向观察，不直接上实盘；（2）美股侧 <code>IBS</code> 统计显著（<code>p=0.0476</code>），但收益极度依赖 <code>close</code> 收盘竞价成交（<code>+166.9%</code> vs <code>next_open +71.2%</code>），且仍低于 <code>SPY_BH</code> 与 <code>BLEND_60_20_20</code>（<code>+174.7% / SR 1.159</code>）；（3）<code>MACD</code> 均值回归无显著优势（<code>fail</code>）。</p>
+<div class="src"><code>docs/research/2026-12-25-zenom-strategies-s1-prereg.md</code> · <code>docs/research/2026-12-25-zenom-strategies-s1-report.md</code> · <code>docs/research/2026-12-25-zenom-strategies-s1-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="crypto-carry-v2-s1-2026-12-25">
+<h2><code>crypto_carry</code> v2：多币种动态现货-永续 Carry 与截面资金费 Carry <span class="tag t-part">K=2/3 CS fail · K=4 Spot-Perp partial（SR +3.53, DD -0.59%, val -0.20%）</span><span class="dom">加密 | crypto_carry | S1（K=2–4）</span></h2>
+<p class="k">冻结预注册 <code>edf636b8...</code>，<code>alt_daily/funding</code>（8h 均值）× <code>funding_multiplier=3.0</code>（<code>82</code> 币现货-永续重叠），<code>2022-01-15..2026-05-28</code>（<code>holdout 2026-05-29+</code> 密封），<code>NautilusTrader 1.222.0</code>，账本 <code>172</code> 行链式验签通过。</p>
+<table>
+  <tr><th>策略 / 变体</th><th>1× Ret / CAGR / SR / DD</th><th>2× Ret</th><th>y2022 / y2023 / y2024 / val</th><th>实收资金费</th><th>备注 / 判定</th></tr>
+  <tr><td><code>CS_FUNDING_CARRY_H3</code> (K=2)</td><td>+15.26% / +3.18% / +0.248 / -47.50%</td><td>-8.59%</td><td>+22.3% / +0.2% / -19.1% / +28.2%</td><td>+$55,955</td><td>3/3 正, ex3 -90.4%, p=0.1905 / <b>fail</b></td></tr>
+  <tr><td><code>CS_FUNDING_CARRY_H7</code> (K=3)</td><td>-5.02% / -1.79% / +0.028 / -49.67%</td><td>-19.70%</td><td>-4.9% / +2.8% / -17.3% / +22.7%</td><td>+$42,282</td><td>1/3 正, ex3 -86.9%, p=0.2857 / <b>fail</b></td></tr>
+  <tr><td><code>MULTI_SPOT_PERP_TOP5</code> 12%/3% (K=4)</td><td><b>+13.22%</b> / +2.89% / <b>+3.527</b> / <b>-0.59%</b></td><td><b>+11.23%</b></td><td>-0.1% / +3.6% / +9.3% / <b>-0.2%</b></td><td>+$14,892</td><td>fills 489/489, slots 1.96, comm -$1,193, basis -$474 / <b>partial</b></td></tr>
+  <tr><td><code>diag SPOT_PERP</code> 5%/0%</td><td>+13.18% / +2.88% / +2.276 / -2.14%</td><td>+8.18%</td><td>-0.5% / +2.7% / +10.0% / +0.1%</td><td>+$18,044</td><td>fills 1219/1219, slots 4.94, comm -$2,960, basis -$1,903</td></tr>
+</table>
+<p>结论：写账前已修复两处实现 bug（<code>ap_spot_close</code> 改 <code>shift(1)</code> 对齐 <code>perp_open</code>；改为单一跨保证金账户消除隔离腿穿仓），最终 <code>fills 489/489</code> 严丝合缝。纯截面 CS 双臂被逼空与 <code>2×</code> 成本击穿（<code>fail</code>）；<code>MULTI_SPOT_PERP_TOP5</code>（<code>K=4</code>）零相关（<code>β_btc=+0.001, corr_ema_vol20=+0.019</code>），牛市高费率期表现极稳（<code>blend50 EMA6/60-Vol20</code> 将 SR 从 0.52 提至 0.65、DD 减半至 -19.2%），但因平均空置 61% 且 <code>2025–2026H1</code> 费率压缩期微亏 <code>-0.20%</code>，仅判 <code>partial</code>（适合做底仓现金增强，不适合单独追求年化 100%）。不改动任何实盘配置。</p>
+<div class="src"><code>docs/research/2026-12-25-crypto-carry-v2-s1-prereg.md</code> · <code>docs/research/2026-12-25-crypto-carry-v2-s1-report.md</code> · <code>docs/research/2026-12-25-crypto-carry-v2-s1-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="crypto-p2-pit-top60-s1-2026-12-25">
+<h2><code>P2_CROWD</code> / <code>NEG_TAR_ONLY</code>：大盘效应 vs 幸存者偏差终极归因（<code>PIT Top-60</code>） <span class="tag t-part">K=68/69 partial · K=70 PROT fail | 流动性效应真，但伴 2024 幸存者缺口 + MYX 逼空偏度</span><span class="dom">加密 | fq_crypto | S1（K=68–70）</span></h2>
+<p class="k">冻结预注册 <code>fc3ed215...</code>，严格因果滚动 30d 成交额排名（<code>429</code> 币进入 <code>PIT_TOP60</code>，含 <code>343</code> 非 core / <code>4</code> 已下架，日均资费覆盖 <code>57.6%</code>），<code>2024-01..2026-05</code>（<code>holdout 2026-05-29+</code> 密封），账本 <code>169</code> 行链式验签通过。</p>
+<table>
+  <tr><th>池子 / 策略（3 相位均值）</th><th>正相位</th><th>1× Ret / SR / DD</th><th>2× Ret</th><th>零资费 y2024 / val</th><th>ex3 / ex5</th><th>α_ann (t) / 判定</th></tr>
+  <tr><td><code>STATIC_CORE60_P2</code> (对照)</td><td>3/3</td><td>+70.05% / +1.054 / -25.04%</td><td>+48.21%</td><td>+33.2% / +5.1%</td><td>+16.1% / -5.4%</td><td>+22.2% (+1.32)</td></tr>
+  <tr><td><code>P2_CROWD_PIT60</code> (K=68)</td><td>3/3</td><td>+75.23% / +0.698 / -30.00%</td><td>+51.57%</td><td><b>-8.8%</b> / +68.6%</td><td><b>-28.4%</b> / -63.6%</td><td>+44.3% (+1.46) / partial</td></tr>
+  <tr><td><code>NEG_TAR_PIT60</code> (K=69)</td><td>3/3</td><td>+90.82% / +0.754 / -32.43%</td><td>+65.91%</td><td><b>-10.3%</b> / +92.8%</td><td><b>-15.8%</b> / -53.2%</td><td>+49.5% (+1.63) / partial</td></tr>
+  <tr><td><code>P2_CROWD_PIT60_PROT</code> (K=70)</td><td>1/3</td><td>+5.26% / +0.102 / -34.84%</td><td>-10.41%</td><td>val +15.0% (含资费)</td><td>-61.4% / -79.0%</td><td>+12.1% (+0.45) / <b>fail</b></td></tr>
+  <tr><td><code>diag PIT_TOP100_P2</code></td><td>3/3</td><td><b>+118.58% / +1.125</b> / -26.33%</td><td>+90.54%</td><td>+16.3% / +63.6%</td><td>+22.4% / -5.6%</td><td>+43.7% (+1.89)</td></tr>
+  <tr><td><code>diag PIT_TOP100_TAR</code></td><td>3/3</td><td><b>+121.68% / +1.122</b> / -28.88%</td><td>+93.71%</td><td>+11.3% / +79.5%</td><td>+26.7% / -2.4%</td><td>+45.7% (+1.89)</td></tr>
+  <tr><td><code>diag PIT_RANK61_200_P2</code></td><td>2/3</td><td>+18.48% / +0.385 / -32.99%</td><td>+2.39%</td><td>+8.1% / -4.5%</td><td>-7.3% / -17.4%</td><td>+2.5% (+0.17)</td></tr>
+</table>
+<p>结论：机械标签落入 <code>GENUINE_LARGE_CAP</code>，但真实结构是<strong>混合机制</strong>——高流动层级效应真实存在（<code>PIT_TOP100</code> 远胜 <code>RANK61_200</code> 与 639 宽池），同时 2024 年有 <code>42–55pp</code> 静态选币幸存者缺口，且 2025 <code>val</code> 暴赚高度集中于 <code>MYXUSDT</code>/<code>RAVEUSDT</code>/<code>RIVERUSDT</code> 等逼空妖币（<code>ex5</code> 仍微负，<code>±20%</code> 止损壳 <code>PROT</code> 直接 <code>fail</code>）。不改实盘；如需观察仅建议 <code>PIT_TOP100</code> 纯纸面 S2 影子追踪。</p>
+<div class="src"><code>docs/research/2026-12-25-crypto-p2-pit-top60-prereg.md</code> · <code>docs/research/2026-12-25-crypto-p2-pit-top60-report.md</code> · <code>docs/research/2026-12-25-crypto-p2-pit-top60-results.json</code></div>
+</article>
+
+<div class="day">2026-12-24</div>
+<article data-v="no" data-id="crypto-p2-crowd-wide-s1-2026-12-24">
+<h2><code>P2_CROWD</code> 与 <code>NEG_TAR_ONLY</code> 639 币宽池去幸存者检验 <span class="tag t-no">WIDE/TAIL fail | NEG_TAR_WIDE partial | 重大纠偏</span><span class="dom">加密 | fq_crypto | S1（K=65–67）</span></h2>
+<p class="k">冻结预注册 <code>0221b1ec...</code>，NAS MySQL <code>918</code> 永续重叠 <code>639</code> 活跃币（含 <code>11</code> 只已下架币，资费覆盖 <code>15.6%</code>），<code>2024-01..2026-05</code>（<code>holdout 2026-05-29+</code> 密封），账本 <code>166</code> 行链式验签通过。</p>
+<table>
+  <tr><th>策略 / 池子</th><th>正相位</th><th>1× 均值 Ret / SR / DD</th><th>2× Ret</th><th>ex3 / ex5</th><th>val</th><th>α_ann (t) / 判定</th></tr>
+  <tr><td><code>P2_CROWD_WIDE_H3</code> (K=65, 639币)</td><td>1/3</td><td>-1.02% / +0.050 / -24.74%</td><td>-12.19%</td><td>-19.3% / -25.1%</td><td>-14.14%</td><td>-3.3% (-0.31) / <b>fail</b></td></tr>
+  <tr><td><code>P2_CROWD_TAIL_H3</code> (K=66, 539币)</td><td>1/3</td><td>-2.66% / +0.029 / -28.57%</td><td>-13.31%</td><td>-22.5% / -29.3%</td><td>-12.79%</td><td>-4.8% (-0.39) / <b>fail</b></td></tr>
+  <tr><td><code>NEG_TAR_WIDE_H3</code> (K=67, 639币)</td><td>3/3</td><td>+9.96% / +0.303 / -23.50%</td><td>-2.29%</td><td>-8.4% / -14.3%</td><td>-5.54%</td><td>+1.3% (+0.11) / partial</td></tr>
+  <tr><td><code>diag NEG_AR_WIDE_H3</code></td><td>1/3</td><td>-6.29% / -0.085 / -26.93%</td><td>-16.93%</td><td>-24.5% / -30.6%</td><td>-18.45%</td><td>-5.4% (-0.52)</td></tr>
+  <tr><td><code>diag CORE_100_P2_3P</code> (94币未滤)</td><td>2/3</td><td>+22.22% / +0.457 / -21.35%</td><td>+6.91%</td><td>-27.2% / -45.1%</td><td>-11.84%</td><td>+7.6% (+0.56)</td></tr>
+  <tr><td>对比 上轮 <code>cp.mask=60</code></td><td>3/3</td><td>+74.25% / +1.030 / -25.04%</td><td>+50.71%</td><td>+18.9% / -2.5%</td><td>+10.69%</td><td>+26.0% (+1.65)</td></tr>
+</table>
+<p>结论：核心 100 币表现高估主因在于 <code>cp.mask</code> 仅放行约 60 只最流动存活币；宽池 639 与尾部 539 均未通过 <code>2×</code> 成本、<code>val</code>、<code>ex3</code> 与 <code>alpha</code>。如后续还需探索，应直接在 639 币宽池内做严格无未来数据的滚动 30d 成交额 Top-60 检验；当前不上线任何实盘。</p>
+<div class="src"><code>docs/research/2026-12-24-crypto-p2-crowd-wide-s1-prereg.md</code> · <code>docs/research/2026-12-24-crypto-p2-crowd-wide-s1-report.md</code> · <code>docs/research/2026-12-24-crypto-p2-crowd-wide-s1-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="crypto-p2-crowd-3phase-s1-2026-12-24">
+<h2><code>P2_CROWD</code> 加密多空人数比反向因子 3 相位稳健性验证 <span class="tag t-part">3/3 S1 screen_pass（+58%~+74%, 净收资费）| 存选择偏差且 CAP6 失效</span><span class="dom">加密 | fq_crypto | S1（K=62–64）</span></h2>
+<p class="k">冻结预注册 <code>308b3cf5...</code>，核心 100 币，<code>NautilusTrader 1.222.0</code> + 真实资金费（<code>holdout 2026-05-29+</code> 密封），<code>h=3/h=7</code> 全 3 相位对齐 <code>f_0260be50</code>，账本 <code>163</code> 行链式验签通过。</p>
+<table>
+  <tr><th>策略 / 变体</th><th>正相位</th><th>1× 均值 Ret / SR / DD</th><th>2× Ret</th><th>ex3 / ex5 (不含资费)</th><th>资费净入账</th><th>val (iso) / z_w</th></tr>
+  <tr><td><code>CRYPTO_LIVE_BASE</code> (f_0260be50)</td><td>0/3</td><td>-22.14% / -0.396 / -28.49%</td><td>-</td><td>-44.5% / -56.8%</td><td>-0.25%</td><td>-5.08% (-3.20%) / 基准</td></tr>
+  <tr><td><code>P2_CROWD_H3_BARE</code> (K=62)</td><td><b>3/3</b></td><td><b>+74.25% / +1.030</b> / -25.04%</td><td>+50.71%</td><td>+18.9% / -2.5%</td><td><b>+11.24%</b></td><td>+10.69% (+9.32%) / +1.73</td></tr>
+  <tr><td><code>P2_CROWD_H7_BARE</code> (K=63)</td><td><b>3/3</b></td><td>+64.92% / +0.844 / -40.24%</td><td>+51.86%</td><td>+13.8% / -5.4%</td><td>+10.60%</td><td><b>+23.92% (+24.15%)</b> / +1.46</td></tr>
+  <tr><td><code>P2_CROWD_H3_PROT</code> (K=64)</td><td><b>3/3</b></td><td>+58.36% / +1.009 / <b>-15.00%</b></td><td>+34.01%</td><td>+8.8% / -8.7%</td><td>+6.65%</td><td>+7.89% (+9.19%) / <b>+1.82</b></td></tr>
+  <tr><td><code>diag NEG_AR_ONLY</code> (non-K)</td><td>3/3</td><td>+57.34% / +0.880 / -22.70%</td><td>+36.04%</td><td>+9.3% / -8.7%</td><td>+9.42%</td><td>+8.09% (+7.54%)</td></tr>
+  <tr><td><code>diag NEG_TAR_ONLY</code> (non-K)</td><td>3/3</td><td><b>+94.85% / +1.248</b> / -25.80%</td><td><b>+68.73%</b></td><td><b>+33.9% / +11.5%</b></td><td><b>+13.07%</b></td><td>+13.46% (+12.42%)</td></tr>
+  <tr><td><code>diag H3_PROT_CAP6</code> (non-K)</td><td>3/3</td><td>+30.66% / +0.577 / -22.08%</td><td>+8.95%</td><td>-24.5% / -43.4%</td><td>+6.18%</td><td><b>-5.41% (-4.63%)</b></td></tr>
+</table>
+<p>结论：非相位运气，<code>h=3/h=7</code> 全相位正收益且实测净收资金费（安慰剂 <code>p=0.0476~0.0952</code>）；但 <code>CAP6</code> 小资金约束下 <code>val</code> 转负（<code>-5.41%</code>、<code>ex3 -24.5%</code>），且存在同窗口选择偏差与核心 100 币幸存者偏差，建议下一步补 639 币宽池校验 + S2 纸面观察，暂不改实盘。</p>
+<div class="src"><code>docs/research/2026-12-24-crypto-p2-crowd-s1-prereg.md</code> · <code>docs/research/2026-12-24-crypto-p2-crowd-s1-report.md</code> · <code>docs/research/2026-12-24-crypto-p2-crowd-s1-results.json</code></div>
+</article>
+
+<article data-v="ok" data-id="blend-60-20-20-s1-2026-12-24">
+<h2><code>BLEND_60_20_20</code> 均衡核心组合（<code>LONG100 + TSMOM_LC + DBMF_BH</code>） <span class="tag t-ok">2/2 screen_pass | 已接夜间影子账本</span><span class="dom">跨资产 / 美股 | fq_us | S1（K=65–66）</span></h2>
+<p class="k">冻结预注册 <code>467d8839...</code>（<code>2019-08-05..2026-06-08</code>，<code>holdout 2026-06-18+</code> 密封），<code>NautilusTrader 1.222.0</code>，已接 <code>paper_nav_dbmf_bh.json</code> 与 <code>paper_nav_blend_60_20_20.json</code>（<code>4/4</code> 单测通过）。</p>
+<table>
+  <tr><th>组合 / 基准</th><th>全期收益 / CAGR</th><th>Sharpe / Calmar</th><th>MaxDD</th><th>2022 only</th><th>vs LIVE z_w / 判定</th></tr>
+  <tr><td><code>LIVE_EXACT</code> (线上基线)</td><td>-5.88% / -0.88%</td><td>-0.102 / -0.046</td><td>-19.10%</td><td>+1.51%</td><td>基准</td></tr>
+  <tr><td><code>SPY_BH</code></td><td>+185.54% / +16.63%</td><td>0.871 / 0.493</td><td>-33.74%</td><td>-18.66%</td><td>-</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_LC</code> (K=53)</td><td>+170.21% / +15.69%</td><td>1.167 / 0.828</td><td>-18.95%</td><td>-2.94%</td><td>门槛</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_DBMF_BH</code> (K=63)</td><td>+178.36% / +16.19%</td><td>1.125 / 0.803</td><td>-20.16%</td><td>+4.46%</td><td>门槛</td></tr>
+  <tr><td><code>BLEND_60_20_20</code> (K=65)</td><td><b>+174.71% / +15.97%</b></td><td><b>1.159 / 0.817</b></td><td>-19.55%</td><td><b>+0.73%</b></td><td>+3.24 / <b>screen_pass</b></td></tr>
+  <tr><td><code>BLEND_60_20_20_EX_CRYPTO</code> (K=66)</td><td>+170.47% / +15.70%</td><td>1.147 / 0.815</td><td>-19.26%</td><td>+0.94%</td><td>+3.21 / <b>screen_pass</b></td></tr>
+  <tr><td><code>BLEND_60_20_20_M20</code> (月再平衡)</td><td>+174.37% / +15.95%</td><td>1.159 / 0.818</td><td>-19.50%</td><td>+0.62%</td><td>诊断</td></tr>
+  <tr><td><code>BLEND_60_30_10</code> / <code>60_10_30</code></td><td>+172.56% / +176.64%</td><td>1.167 / 1.145</td><td>-19.25% / -19.86%</td><td>-1.11% / +2.59%</td><td>邻域平滑</td></tr>
+</table>
+<p>结论：权重邻域平滑且月度 20td 再平衡与日频几乎一致（差 0.34pp）；已启动 S2 夜间影子账本观测，不改动任何实盘配置。</p>
+<div class="src"><code>docs/research/2026-12-24-blend-60-20-20-prereg.md</code> · <code>docs/research/2026-12-24-blend-60-20-20-report.md</code> · <code>docs/research/2026-12-24-blend-60-20-20-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="dbmf-replication-s1-2026-12-24">
+<h2>DBMF 对冲基金复制（60 日滚动 Ridge）与 60/40 危机 Alpha 组合 <span class="tag t-part">4/4 partial | DIY 复制落后直买 ETF (+38.8% vs +80.0%, p=0.81) | 60/40 直买 DBMF 2022 +4.46%</span><span class="dom">跨资产 / 美股 | fq_us | S1（K=61–64）</span></h2>
+<p class="k">冻结预注册 <code>0923878c...</code>，<code>t-1</code> 严格滞后 60d Ridge（<code>alpha=6.0</code>），<code>NautilusTrader 1.222.0</code>（<code>2019-08-05..2026-06-08</code>，<code>1,720</code> 天，<code>holdout 2026-06-18+</code> 密封），账本 <code>158</code> 行链式验签通过。</p>
+<table>
+  <tr><th>策略 / 基准</th><th>全期收益 / CAGR</th><th>Sharpe / Calmar</th><th>MaxDD</th><th>2022 only</th><th>vs LIVE z_w / 判定</th></tr>
+  <tr><td><code>LIVE_EXACT</code> (线上基线)</td><td>-5.88% / -0.88%</td><td>-0.102 / -0.046</td><td>-19.10%</td><td>+1.51%</td><td>基准</td></tr>
+  <tr><td><code>SPY_BH</code></td><td>+185.54% / +16.63%</td><td>0.871 / 0.493</td><td>-33.74%</td><td>-18.66%</td><td>-</td></tr>
+  <tr><td><code>LONG100_UNGATED</code></td><td>+251.61% / +20.24%</td><td>1.021 / 0.734</td><td>-27.57%</td><td>-6.63%</td><td>-</td></tr>
+  <tr><td><code>TSMOM_LONG_CASH_VOL15</code> (K=51)</td><td>+70.31% / +8.12%</td><td>1.433 / 1.138</td><td>-7.14%</td><td>+1.55%</td><td>-</td></tr>
+  <tr><td><code>DBMF_BH</code> (含 0.85% ER)</td><td><b>+79.96% / +9.00%</b></td><td>0.751 / 0.441</td><td>-20.40%</td><td><b>+20.53%</b></td><td>-</td></tr>
+  <tr><td><code>DBMF_REPL_60D</code> (K=61)</td><td>+38.81% / +4.92%</td><td>0.487 / 0.233</td><td>-21.16%</td><td>+12.96%</td><td>+1.42 / partial</td></tr>
+  <tr><td><code>DBMF_REPL_60D_CAP1X</code> (K=62)</td><td>+30.26% / +3.95%</td><td>0.564 / 0.293</td><td>-13.51%</td><td>+8.91%</td><td>+1.51 / partial</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_LC</code> (K=53)</td><td>+170.21% / +15.69%</td><td><b>1.167 / 0.828</b></td><td><b>-18.95%</b></td><td>-2.94%</td><td>H2 门槛</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_DBMF_BH</code> (K=63)</td><td><b>+178.36% / +16.19%</b></td><td>1.125 / 0.803</td><td>-20.16%</td><td><b>+4.46%</b></td><td>+3.21 / partial</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_DBMF_REPL</code> (K=64)</td><td>+148.69% / +14.29%</td><td>0.983 / 0.589</td><td>-24.25%</td><td>+1.60%</td><td>+2.77 / partial</td></tr>
+  <tr><td><code>BLEND_60_20_20</code> (diag)</td><td>+174.71% / +15.97%</td><td>1.159 / 0.817</td><td>-19.55%</td><td>+0.73%</td><td>+3.24 / 诊断</td></tr>
+</table>
+<p>结论：自研 60d Ridge 虽成功复现 2022 经典 CTA 仓位（<code>UUP +0.493 / IEF -0.262 / DBC +0.191</code>），但跟踪误差 <code>10.27%</code>、<code>corr=0.629</code>（<code>beta=0.560</code>）、换手 <code>0.306</code>、股票 beta 泄漏（<code>corr SPY 0.449 vs 0.181</code>），且 20× 列循环移位安慰剂中位 SR <code>0.860</code>（<code>p=0.8095</code>），<code>KMLM</code> 泛化亦落后（<code>+4.97% vs +23.95%</code>）。省 0.85% ER 得不偿失；真正有效的是直买 DBMF（或 <code>60/20/20</code> 配 <code>TSMOM_LC</code>），但未改动任何实盘配置。</p>
+<div class="src"><code>docs/research/2026-12-24-dbmf-replication-s1-prereg.md</code> · <code>docs/research/2026-12-24-dbmf-replication-s1-report.md</code> · <code>docs/research/2026-12-24-dbmf-replication-s1-results.json</code></div>
+</article>
+
+<div class="day">2026-12-22</div>
+<article data-v="part" data-id="crypto-deriv3-h123-s1-2026-12-22">
+<h2>零 K 线 3 维衍生品加密策略验证（<code>H1→H2→H3</code>） <span class="tag t-part">H1 BARE partial (+35.37%) | H2/H3 fail | P2_CROWD 线索 +55.84% (ex3 +10.5%)</span><span class="dom">加密 | fq_crypto | S1（K=55–61）</span></h2>
+<p class="k">冻结预注册 <code>848a5cec...</code>，补提 <code>ap_top_account_ratio</code>（100/100 币），<code>NautilusTrader 1.222.0</code> + 真实资金费（<code>holdout 2026-05-29+</code> 密封），账本 <code>154</code> 行链式验签通过。</p>
+<table>
+  <tr><th>假设 / 策略</th><th>1× 收益 / SR / DD</th><th>2× 收益</th><th>去 Top-3 / BE</th><th>α_ann (t) / β_EW</th><th>判定</th></tr>
+  <tr><td><code>H1_DERIV3_BARE</code> (K=56)</td><td>+35.37% / +0.654 / -24.86%</td><td>+12.37%</td><td>ex3 -1.2%</td><td>+15.2% (+1.13) / -0.08</td><td>partial</td></tr>
+  <tr><td><code>H1_DERIV3_PROT</code> (K=55)</td><td>+7.56% / +0.245 / -26.23%</td><td>-13.02%</td><td>ex3 -19.4%</td><td>+5.6% (+0.59) / -0.13</td><td>fail</td></tr>
+  <tr><td><code>H1_DERIV3_CAP6</code> (K=57)</td><td>-3.97% / +0.026 / -29.38%</td><td>-24.70%</td><td>ex3 -34.6%</td><td>+1.0% (+0.09) / -0.13</td><td>fail</td></tr>
+  <tr><td><code>diag P2_CROWD</code> (non-K)</td><td><b>+55.84% / +0.868</b> / -30.97%</td><td><b>+34.70%</b></td><td><b>ex3 +10.5%</b></td><td>+21.5% (+1.36) / -0.07</td><td>线索</td></tr>
+  <tr><td><code>diag P3_DIV</code> (non-K)</td><td>-22.45% / -0.438 / -30.25%</td><td>-33.16%</td><td>ex3 -47.0%</td><td>-8.4% (-0.69) / -0.01</td><td>拖累</td></tr>
+  <tr><td><code>H2_DERIV3_4H</code> (K=58)</td><td>-95.92% / -6.430 / -95.99%</td><td>-99.84%</td><td>BE +0.3bps</td><td>-130.8% (-11.01)</td><td>fail</td></tr>
+  <tr><td><code>H2_DERIV3_24H</code> (K=59)</td><td>-12.79% / -0.166 / -32.82%</td><td>-50.26%</td><td>BE +10.9bps</td><td>-3.9% (-0.33)</td><td>fail</td></tr>
+  <tr><td><code>H3_DERIV3_WIDE</code> (K=60)</td><td>+1.96% / +0.131 / -19.12%</td><td>-15.19%</td><td>ex3 -14.5%</td><td>-2.2% (-0.23) / -0.12</td><td>fail</td></tr>
+  <tr><td><code>H3_DERIV3_TAIL</code> (K=61)</td><td>-9.09% / -0.137 / -23.43%</td><td>-24.52%</td><td>ex3 -26.5%</td><td>-7.4% (-0.68) / -0.13</td><td>fail</td></tr>
+</table>
+<p>结论：证伪“4h 高频反转”（成本绞杀）与“639 币宽池垃圾山寨红利”（TAIL -9.09% 远差于 CORE_100 +12.45%）；H1 单维解剖意外分离出 <code>P2_CROWD</code>（多空人数比反向，含 <code>top_account_ratio</code>）显著贡献了正 alpha 且 <code>ex_top_3</code> 仍正（<code>val +11.23%</code> vs <code>EW_ALT -23.24%</code>），而 <code>P3_DIV</code> 为 -22.45% 负拖累。建议另立预注册独立验证低频 <code>P2_CROWD</code>（含 3 相位稳健性检验），暂不改任何实盘配置。</p>
+<div class="src"><code>docs/research/2026-12-22-crypto-deriv3-h123-prereg.md</code> · <code>docs/research/2026-12-22-crypto-deriv3-h123-report.md</code> · <code>docs/research/2026-12-22-crypto-deriv3-h123-results.json</code></div>
+</article>
+
 <div class="day">2026-12-20</div>
+<article data-v="no" data-id="fq-live-tiered-tp-s1-2026-12-20">
+<h2>线上双实盘基线分级止盈回测（<code>100% / 200% ROE @ 3x</code>） <span class="tag t-no">美股全边 fail (-9.16%→-10.24%) | 加密 val fail (CAP6 零触发) | 仅极端 200% 有局部线索</span><span class="dom">跨市场 | fq_us / fq_crypto | C 类出场消融</span></h2>
+<p class="k">冻结预注册 <code>7b1a0097...</code>，<code>NautilusTrader 1.222.0</code> 同入场只改出场（<code>close[t]→open[t+1]</code>，<code>holdout</code> 密封），<code>fq_us K=58-60</code> / <code>fq_crypto K=52-54</code>，哈希链账本验签通过（<code>147</code> 行）。</p>
+<table>
+  <tr><th>市场 / 策略</th><th><code>BASE_NO_TP</code></th><th><code>TP_BOTH_100_200</code></th><th><code>TP_SHORT_100_200</code></th><th><code>TP_BOTH_200</code></th></tr>
+  <tr><td>美股 <code>LIVE_EXACT</code> (13.4y)</td><td>-9.16% / SR -0.133</td><td>-10.24% / -0.156 (fail)</td><td>-9.14% / -0.135 (partial)</td><td>-9.67% / -0.146 (fail)</td></tr>
+  <tr><td>加密 <code>VAL_OOS</code> (13m)</td><td>-35.24% / SR -2.079</td><td>-35.51% / -2.115 (fail)</td><td>-35.24% / 0 触发</td><td>-35.24% / 0 触发</td></tr>
+  <tr><td>加密 <code>CAP6</code> (13m)</td><td>-28.45% / SR -1.487</td><td>-28.45% / 0 触发</td><td>-28.45% / 0 触发</td><td>-28.45% / 0 触发</td></tr>
+  <tr><td>加密训练期诊断 (2.7y*)</td><td>+3.65% / SR +0.172</td><td>+8.59% / +0.252 (22 次)</td><td>+4.02% / +0.178 (3S)</td><td>+9.17% / +0.261 (5L)</td></tr>
+</table>
+<p>机制拆解：美股 <code>long_stage1</code>（941 次）触发后 <code>56.3%</code> 续涨（均 <code>+2.13%</code>，仅 <code>1.1%</code> 回吐至 ≤0%），而 <code>short_stage2</code>（16 次）均反抽 <code>-19.70%</code>；加密训练期 4 笔 <code>long_stage2</code> 妖币脉冲触发后 <code>0%</code> 续涨（均回吐 <code>-12.60%</code>），但主 <code>val</code> 零触发。结论：关闭全边 <code>100%/200%</code> 止盈并未伤害统计期望；若为体验考虑只建议评估 <code>200%</code> 极端全平（或美股仅空头），不建议盲目恢复 <code>100%</code> 全边减半。</p>
+<div class="src"><code>docs/research/2026-12-20-fq-live-tiered-tp-prereg.md</code> · <code>docs/research/2026-12-20-fq-live-tiered-tp-report.md</code> · <code>docs/research/2026-12-20-fq-live-tiered-tp-results.json</code></div>
+</article>
+
+<article data-v="no" data-id="h3-devils-advocate-replay-2026-12-20">
+<h2><code>H3</code> 单轮反向辩论（<code>TradingAgents-Lite</code>）离线重放 <span class="tag t-no">fewer_trades | 加权 ΔR=-0.0140 / z=-1.33 | 减仓 -87.0%</span><span class="dom">加密 | crypto_llm | D 类提示词重放（K=13）</span></h2>
+<p class="k">冻结预注册 <code>76bcd6c7...</code>（预算由初稿 300/100 缩至 <code>N=150 / M=75</code>），经 <code>127.0.0.1:3425</code> 完成 375/375 <code>ok</code> 重放，<code>NautilusTrader 1.222.0</code> 评分并写入哈希链账本（<code>crypto_llm K=13</code>，验签 <code>141</code> 行通过）。</p>
+<table>
+  <tr><th>口径</th><th>baseline</th><th>variant (H3)</th><th>差值 / 检验</th><th>结论</th></tr>
+  <tr><td>加权全样本 (<code>n=150, 32d</code>)</td><td>开仓率 2.85%</td><td>开仓率 0.37% (-87.0%)</td><td><code>ΔR=-0.0140, z=-1.33</code></td><td>fewer_trades</td></tr>
+  <tr><td>时间二分 <code>dev / holdout</code></td><td>—</td><td>—</td><td><code>-0.0258 / +0.000288</code></td><td>dev 未过</td></tr>
+  <tr><td>加权 <code>avgR / open</code></td><td><code>+0.465 R</code> (noise <code>+0.556 R</code>)</td><td><code>-0.167 R</code></td><td>变体劣于基线与噪声</td><td>无优势</td></tr>
+  <tr><td><code>open</code> 层去权 (<code>n=62, 13d</code>)</td><td>50 笔 sum <code>-12.210 R</code></td><td>31 笔 sum <code>-5.357 R</code></td><td><code>z=+0.98</code>, 随机丢弃 <code>p=0.245</code></td><td>不显著</td></tr>
+  <tr><td>噪声健康检查 (<code>n=75, 29d</code>)</td><td>—</td><td>—</td><td><code>ΔR=+0.000512, z=+1.42</code></td><td>有效</td></tr>
+</table>
+<p>结论：单轮反向辩论只是钝性否决器（0 新增、砍掉 19/50 <code>open</code> 单且误杀 <code>PIEVERSEUSDT +3.356R</code> / <code>AINUSDT +2.745R</code>，另两笔被避大亏 <code>XRPUSDT -1.199R</code> / <code>1000PEPEUSDT -1.131R</code> 在纯随机 <code>noise</code> 组也被丢弃；<code>other</code> 层 2 条 <code>w=94.30</code> 记录导致加权开仓率塌缩至 -87.0%）。<strong>关闭 H3</strong>，不接入实盘或模拟盘。</p>
+<div class="src"><code>docs/research/2026-12-20-h3-devils-advocate-prereg.md</code> · <code>docs/research/2026-12-20-h3-devils-advocate-report.md</code> · <code>docs/research/2026-12-20-h3-devils-advocate-results.json</code></div>
+</article>
+
+<article data-v="part" data-id="f80aea7d6-forensic-sirenusdt-2026-12-20">
+<h2><code>f_80aea7d6</code> 去极值法医审计 + <code>AST Median</code> 修复 + <code>H1</code> 夜间接入 <span class="tag t-part">SIRENUSDT 单币贡献 +30.95% | AST 误拦 0/12 &amp; 0/3 | H3 端点超时待指定</span><span class="dom">加密 | fq_crypto | 极值归因与防自欺加固</span></h2>
+<p class="k">val 期 <code>2025-06-22..2026-06-18</code>（<code>holdout</code> 密封）：<code>f_80aea7d6</code> 全池 NT <code>+63.64% / SR +1.61</code> 中前 8 大单日盈利事件有 6 次来自做多 <code>SIRENUSDT</code>（最大单日 <code>+268.9%</code>）。</p>
+<table>
+  <tr><th>f_80aea7d6 子集</th><th>剔除标的</th><th>NT 1× 收益 / SR</th><th>NT 2× 收益 / SR</th></tr>
+  <tr><td>全池</td><td>无</td><td>+63.64% / +1.61</td><td>+58.44% / +1.51</td></tr>
+  <tr><td><code>ex_top_1</code></td><td>SIRENUSDT</td><td>+22.35% / +0.83</td><td>+18.62% / +0.72</td></tr>
+  <tr><td><code>ex_top_3</code></td><td>AVAAI, EIGEN, SIREN</td><td>+12.23% / +0.57</td><td>+8.99% / +0.46</td></tr>
+  <tr><td><code>ex_top_5</code></td><td>前 5 贡献币</td><td>+3.62% / +0.27</td><td>+0.72% / +0.16</td></tr>
+  <tr><td><code>ex_top_10</code></td><td>前 10 贡献币</td><td>-9.14% / -0.37</td><td>-11.45% / -0.49</td></tr>
+</table>
+<p><code>ast_novelty.py</code> 拆分 <code>Median -> ROBUST_SMOOTH</code> 后：<code>crypto</code> 跳过 <code>61.9%</code>、误拦 <code>0/12</code>；<code>hk</code> 跳过 <code>75.9%</code>、误拦 <code>0/3</code>。<code>hard_gate_audit.py</code> 已挂入 <code>run_nightly.sh</code>（只告警不阻断）。H3 实时重放连接 <code>192.168.50.165:3425</code> 连续 24/150 次超时（75s），已停止等待指定可达模型。</p>
+<div class="src"><code>docs/research/2026-12-20-f80aea7d6-forensic.md</code> · <code>scripts/factor_mining/ast_novelty.py</code> · <code>scripts/factor_mining/run_nightly.sh</code></div>
+</article>
+
+<article data-v="part" data-id="h1-h2-h3-paper-audit-2026-12-20">
+<h2>8 篇量化防自欺论文落地：<code>H1</code> 硬门控 + <code>H2</code> AST 预去重 + <code>H3</code> 预演 <span class="tag t-part">H1 拦截 9/12 加密 &amp; 3/3 港股 | H2 省 63.7%/82.1% 算力 | H3 ≈7.17M tokens 待批</span><span class="dom">跨市场 | fq_crypto / fq_hk / crypto_llm | 防过拟合与基建</span></h2>
+<p class="k">冻结预注册 <code>H1: f909a9dc...</code>、<code>H2: fcc995d7...</code>，<code>holdout</code> 严格密封；<code>evolution_ledger.py</code> 新增向后兼容哈希链（<code>prev_hash/record_hash</code>）。</p>
+<table>
+  <tr><th>实验 / 市场</th><th>范围</th><th>核心结果</th><th>结论</th></tr>
+  <tr><td><code>H1 CRYPTO</code> (K=50)</td><td>12 accepted / 24,879</td><td>hard_pass 2 / fragile 1 / hard_fail 9 (<code>f_80aea7d6</code> +58.4%@2×)</td><td>screen_pass</td></tr>
+  <tr><td><code>H1 HK</code> (K=12)</td><td>3 accepted / 894</td><td>hard_pass 0 / hard_fail 3；<code>SIMPLE_MOM20_h5</code> +13.3%@2×</td><td>screen_pass</td></tr>
+  <tr><td><code>H2 CRYPTO AST</code> (K=51)</td><td>2,994 zoo 样本</td><td>跳过 63.7%、冗余召回 62.9%、distinct 误拦 0%、ρ=-0.077</td><td>partial (拆 Median)</td></tr>
+  <tr><td><code>H2 HK AST</code> (K=13)</td><td>894 zoo 样本</td><td>跳过 82.1%、冗余召回 82.6%、误拦 0/3、ρ=+0.053</td><td>partial</td></tr>
+  <tr><td><code>H3</code> 反向辩论预演</td><td>300 样本 (11-14..12-19)</td><td>补丁命中 300/300；700 次调用预计 ≈7.17M 输入 tokens</td><td>待预算批准</td></tr>
+</table>
+<p>关键教训：<code>f_80aea7d6</code>（<code>Median</code> 下行波动，NT +63.6%）与 <code>f_448899ef</code>（<code>Mean</code>，NT -11.0%）因 <code>Median</code> 抗极值与 <code>Mean</code> 差异巨大（+74.6 pp），AST 桶不能合并二者；同时 <code>f_80aea7d6</code> 的 <code>val_ls=1.148</code> 需单独核查极端币。</p>
+<div class="src"><code>docs/research/2026-12-20-h1-hard-gate-audit-report.md</code> · <code>docs/research/2026-12-20-h2-ast-novelty-skills-report.md</code> · <code>docs/research/2026-12-20-h3-devils-advocate-prereg.md</code></div>
+</article>
+
+<article data-v="part" data-id="fq-us-fip-voltarget-s1-2026-12-20">
+<h2>方案 3：动量质量过滤（<code>FIP</code>）+ 连续组合波动率目标 <span class="tag t-part">3/3 partial | 优于实盘但相对 LONG100 无正增量（p=0.33~0.76）</span><span class="dom">美股 | fq_us | S1 信号与风控（K=55, 56, 57）</span></h2>
+<p class="k">冻结预注册 <code>PREREG_SHA256 f3b7ffc6...</code>，标普 500 宽池 <code>541</code> 只，<code>2013-01-02..2026-06-08</code>（<code>holdout</code> 密封），40 轮隔离进程安慰剂。</p>
+<table>
+  <tr><th>策略 (us_broad 541, 13.4y)</th><th>累计 / CAGR</th><th>Sharpe / Calmar</th><th>MaxDD</th><th>2022–26H1 收益/SR</th><th>vs LONG100 (z_w)</th><th>结论</th></tr>
+  <tr><td><code>LIVE_EXACT</code> (实盘 50/50 + DD)</td><td>-9.16% / -0.71%</td><td>-0.133 / -0.032</td><td>-22.40%</td><td>+3.46% / 0.30</td><td>baseline</td><td>实盘基线</td></tr>
+  <tr><td><code>LIVE_VOL10</code></td><td>+1.51% / +0.11%</td><td>0.053 / 0.004</td><td>-26.52%</td><td>+16.34% / 0.44</td><td>diag</td><td>未救活空腿</td></tr>
+  <tr><td><code>LONG100_UNGATED</code></td><td>+777.80% / +17.60%</td><td>1.005 / 0.570</td><td>-30.89%</td><td>+107.88% / 0.99</td><td>control</td><td>主股票引擎</td></tr>
+  <tr><td><code>LONG100_FIP_TOP50</code> (K=55)</td><td>+578.15% / +15.35%</td><td>0.955 / 0.517</td><td>-29.69%</td><td>+63.39% / 0.77</td><td>-0.86 (z=-2.29)</td><td>partial (p=0.333)</td></tr>
+  <tr><td><code>LONG100_VOL15</code> (K=56)</td><td>+502.41% / +14.34%</td><td>0.989 / 0.597</td><td>-24.02%</td><td>+84.23% / 0.99</td><td>-1.31 (z=-2.27)</td><td>partial (p=0.476)</td></tr>
+  <tr><td><code>LONG100_FIP_VOL15</code> (K=57)</td><td>+413.40% / +12.98%</td><td>0.943 / 0.552</td><td>-23.52%</td><td>+58.75% / 0.81</td><td>-1.82 (z=-2.79)</td><td>partial (p=0.762)</td></tr>
+  <tr><td><code>SPY_BH</code></td><td>+533.59% / +14.77%</td><td>0.903 / 0.438</td><td>-33.72%</td><td>+64.04% / 0.73</td><td>diag</td><td>市场基准</td></tr>
+</table>
+<p>结论：FIP 在 2022–2026H1 错失 AI/科技跳空龙头少赚 44pp；连续波动目标虽将 MaxDD 降 6.87pp 但牺牲 275pp 收益且未过安慰剂。全面被方案 2b 无杠杆 60/40 支配，无需叠加。</p>
+<div class="src"><code>docs/research/2026-12-20-fq-us-fip-voltarget-prereg.md</code> · <code>docs/research/2026-12-20-fq-us-fip-voltarget-report.md</code> · <code>docs/research/2026-12-20-fq-us-fip-voltarget-results.json</code></div>
+</article>
+
+<article data-v="ok" data-id="fq-us-blend-long100-tsmom-lc-2026-12-20">
+<h2>方案 2b：无杠杆全天候 <code>60/40</code> 核心（<code>LONG100 + TSMOM_LONG_CASH_VOL15</code>） <span class="tag t-ok">2/2 screen_pass | K=53 +446.08% / SR 1.141 / DD -19.80% / Calmar 0.682</span><span class="dom">跨资产 | fq_us | S1 无杠杆组合（K=53, 54）</span></h2>
+<p class="k">独立预注册 <code>PREREG_SHA256 686e850a...</code>，与冻结方案 2 分离；<code>avg_gross 0.91x</code>、零杠杆、零做空、极低换手 <code>0.060</code>，并已落地 <code>cross_asset_targets.py</code> 影子模拟盘每日追踪。</p>
+<table>
+  <tr><th>策略 (2013-01..2026-06H1)</th><th>累计 / CAGR</th><th>Sharpe / Calmar</th><th>MaxDD</th><th>2022 单年 / DD</th><th>均敞口 / 换手</th><th>结论</th></tr>
+  <tr><td><code>LIVE_EXACT</code></td><td>-9.16% / -0.71%</td><td>-0.133 / -0.032</td><td>-22.40%</td><td>-0.01% / -2.5%</td><td>1.00x / 0.075</td><td>实盘基线</td></tr>
+  <tr><td><code>LONG100_UNGATED</code></td><td>+777.80% / +17.60%</td><td>1.005 / 0.570</td><td>-30.89%</td><td>-6.74% / -18.8%</td><td>1.00x / 0.073</td><td>高收益引擎</td></tr>
+  <tr><td><code>TSMOM_LONG_CASH_VOL15</code></td><td>+141.30% / +6.79%</td><td>1.284 / 0.972</td><td>-6.99%</td><td>+0.90% / -2.5%</td><td>0.77x / 0.042</td><td>稳健防守腿</td></tr>
+  <tr><td><code>TSMOM_LC_EX_CRYPTO_VOL15</code></td><td>+98.69% / +5.26%</td><td>1.047 / 0.719</td><td>-7.31%</td><td>+2.25% / -3.1%</td><td>0.81x / 0.047</td><td>零加密防守腿</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_LC</code> (K=53)</td><td>+446.08% / +13.51%</td><td>1.141 / 0.682</td><td>-19.80%</td><td>-3.25% / -11.3%</td><td>0.91x / 0.060</td><td>screen_pass</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_LC_EX</code> (K=54)</td><td>+405.40% / +12.85%</td><td>1.096 / 0.662</td><td>-19.42%</td><td>-2.73% / -11.3%</td><td>0.92x / 0.062</td><td>screen_pass</td></tr>
+  <tr><td><code>BLEND_70_30_LONG100_LC</code></td><td>+518.11% / +14.56%</td><td>1.099 / 0.642</td><td>-22.68%</td><td>-4.07% / -13.0%</td><td>0.93x / 0.063</td><td>进取版对照</td></tr>
+  <tr><td><code>BLEND_60_40_LONG100_TSMOM_BI</code></td><td>+410.15% / +12.93%</td><td>1.072 / 0.622</td><td>-20.80%</td><td>-1.27% / -10.1%</td><td>1.14x / 0.123</td><td>方案2 K=52</td></tr>
+  <tr><td><code>SPY_BH</code></td><td>+535.66% / +14.80%</td><td>0.905 / 0.439</td><td>-33.72%</td><td>-18.65% / -24.5%</td><td>1.00x / 0.000</td><td>市场基准</td></tr>
+</table>
+<p>注：<code>TSMOM_LONG_CASH_VOL15</code> 在方案 2（K=51）中已观测，最终上线依据仍需 S2 前向模拟盘与密封留出集 S3（2026-06-18+）验证；线上实盘配置未动。</p>
+<div class="src"><code>docs/research/2026-12-20-blend-long100-tsmom-lc-prereg.md</code> · <code>docs/research/2026-12-20-blend-long100-tsmom-lc-report.md</code> · <code>docs/research/2026-12-20-blend-long100-tsmom-lc-results.json</code></div>
+</article>
+
 <article data-v="ok" data-id="fq-us-cross-asset-tsmom-voltarget-2026-12-20">
 <h2>方案 2：跨资产 <code>TSMOM + Vol-Target</code> 与 <code>60/40</code> 全天候组合 <span class="tag t-ok">K=52 screen_pass | +410.14% / SR 1.072 / DD -20.80% / Calmar 0.622 | 2022 仅 -1.27%</span><span class="dom">跨资产 | fq_us | S1 组合配置（K=50, 51, 52）</span></h2>
 <p class="k">冻结预注册 <code>PREREG_SHA256 5a16c873...</code>，NautilusTrader 1.222.0 回测 <code>2013-01-02..2026-06-08</code>（<code>3,378</code> 交易日，<code>holdout 2026-06-18+</code> 密封），<code>9</code> 资产（SPY, EFA, IEF, TLT, GLD, DBC, UUP + 252 日预热 BTC/ETH）对照线上实盘 <code>LIVE_EXACT</code> 与 <code>LONG100_UNGATED</code>，配 7 ETF 去加密消融及各 20 轮循环移位安慰剂。</p>

@@ -1,0 +1,1706 @@
+{
+  "windows": {
+    "crypto": [
+      "2020-01-15",
+      "2026-05-28"
+    ],
+    "crypto_holdout_sealed": "2026-05-29",
+    "us": [
+      "2018-01-15",
+      "2026-06-17"
+    ],
+    "us_holdout_sealed": "2026-06-18"
+  },
+  "H1_BTC_DONCHIAN_4H_L40_20": {
+    "net_1x": {
+      "total_return": 5.321684,
+      "cagr": 0.335741,
+      "sharpe": 0.9667,
+      "calmar": 0.7321,
+      "max_drawdown": -0.458616,
+      "volatility": 0.369722,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 1.041699,
+          "cagr": 0.272532,
+          "sharpe": 0.7677,
+          "calmar": 0.5963,
+          "max_drawdown": -0.457001,
+          "volatility": 0.438704,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 2.096286,
+          "cagr": 0.393583,
+          "sharpe": 1.2632,
+          "calmar": 1.7127,
+          "max_drawdown": -0.229802,
+          "volatility": 0.297352,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.036573,
+          "cagr": -0.034356,
+          "sharpe": -0.0489,
+          "calmar": -0.1586,
+          "max_drawdown": -0.216656,
+          "volatility": 0.220641,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 96,
+        "win_rate": 0.3958,
+        "profit_factor": 1.894,
+        "avg_trade_ret": 0.032384,
+        "worst_trade_ret": -0.101086,
+        "ex_top3_trades_ret_pct": 219.54
+      },
+      "time_in_market_pct": 41.29,
+      "commission_usd": 34949.53,
+      "turnover_usd": 69899053.81,
+      "bankrupt": false,
+      "fill_count": 192,
+      "funding_paid": 144563.41,
+      "funding_covered": 2877,
+      "funding_obs": 2877
+    },
+    "net_2x": {
+      "total_return": 4.423682,
+      "cagr": 0.303996,
+      "sharpe": 0.8999,
+      "calmar": 0.6287,
+      "max_drawdown": -0.483549,
+      "volatility": 0.370951,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.902746,
+          "cagr": 0.242605,
+          "sharpe": 0.7127,
+          "calmar": 0.5038,
+          "max_drawdown": -0.481592,
+          "volatility": 0.439961,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 1.850451,
+          "cagr": 0.360137,
+          "sharpe": 1.1777,
+          "calmar": 1.5134,
+          "max_drawdown": -0.237958,
+          "volatility": 0.2986,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.061762,
+          "cagr": -0.058065,
+          "sharpe": -0.1594,
+          "calmar": -0.2574,
+          "max_drawdown": -0.225549,
+          "volatility": 0.221884,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 96,
+        "win_rate": 0.3854,
+        "profit_factor": 1.799,
+        "avg_trade_ret": 0.030748,
+        "worst_trade_ret": -0.102575,
+        "ex_top3_trades_ret_pct": 160.32
+      },
+      "time_in_market_pct": 41.29,
+      "commission_usd": 63450.81,
+      "turnover_usd": 63450812.15,
+      "bankrupt": false,
+      "fill_count": 192,
+      "funding_paid": 136182.75,
+      "funding_covered": 2877,
+      "funding_obs": 2877
+    },
+    "placebo_med_sr": 0.3871,
+    "placebo_p": 0.0952
+  },
+  "H2_US_IBS_BUY_ONLY_SPY_QQQ": {
+    "net_1x": {
+      "total_return": 0.711942,
+      "cagr": 0.066122,
+      "sharpe": 0.5358,
+      "calmar": 0.3463,
+      "max_drawdown": -0.190925,
+      "volatility": 0.13696,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.545852,
+          "cagr": 0.09186,
+          "sharpe": 0.6648,
+          "calmar": 0.4811,
+          "max_drawdown": -0.190925,
+          "volatility": 0.148957,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.107443,
+          "cagr": 0.030142,
+          "sharpe": 0.3101,
+          "calmar": 0.1922,
+          "max_drawdown": -0.156816,
+          "volatility": 0.117659,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.00444,
+          "cagr": 0.004475,
+          "sharpe": 0.0943,
+          "calmar": 0.0633,
+          "max_drawdown": -0.070653,
+          "volatility": 0.09256,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.920223,
+          "cagr": 0.100369,
+          "sharpe": 0.7601,
+          "calmar": 0.542,
+          "max_drawdown": -0.185176,
+          "volatility": 0.138417,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.087996,
+          "cagr": -0.417143,
+          "sharpe": -2.4253,
+          "calmar": -3.3141,
+          "max_drawdown": -0.125871,
+          "volatility": 0.213116,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 493,
+        "win_rate": 0.6187,
+        "profit_factor": 1.36,
+        "avg_trade_ret": 0.002468,
+        "worst_trade_ret": -0.093774,
+        "ex_top3_trades_ret_pct": 59.07
+      },
+      "time_in_market_pct": 35.73,
+      "commission_usd": 33664.17,
+      "turnover_usd": 67327997.69,
+      "bankrupt": false,
+      "fill_count": 1119
+    },
+    "net_2x": {
+      "total_return": 0.152259,
+      "cagr": 0.017022,
+      "sharpe": 0.1914,
+      "calmar": 0.0651,
+      "max_drawdown": -0.261424,
+      "volatility": 0.137334,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.205839,
+          "cagr": 0.038487,
+          "sharpe": 0.3279,
+          "calmar": 0.1472,
+          "max_drawdown": -0.261424,
+          "volatility": 0.149278,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": -0.044434,
+          "cagr": -0.013139,
+          "sharpe": -0.054,
+          "calmar": -0.061,
+          "max_drawdown": -0.21534,
+          "volatility": 0.118143,
+          "periods": 867
+        },
+        "val": {
+          "total_return": -0.023792,
+          "cagr": -0.02398,
+          "sharpe": -0.2156,
+          "calmar": -0.3238,
+          "max_drawdown": -0.074056,
+          "volatility": 0.092721,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.380415,
+          "cagr": 0.048395,
+          "sharpe": 0.4097,
+          "calmar": 0.2247,
+          "max_drawdown": -0.21534,
+          "volatility": 0.138816,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.095709,
+          "cagr": -0.445444,
+          "sharpe": -2.6398,
+          "calmar": -3.3682,
+          "max_drawdown": -0.13225,
+          "volatility": 0.214501,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 493,
+        "win_rate": 0.5822,
+        "profit_factor": 1.092,
+        "avg_trade_ret": 0.000864,
+        "worst_trade_ret": -0.095271,
+        "ex_top3_trades_ret_pct": 4.92
+      },
+      "time_in_market_pct": 35.73,
+      "commission_usd": 54288.75,
+      "turnover_usd": 54288779.29,
+      "bankrupt": false,
+      "fill_count": 1119
+    },
+    "placebo_med_sr": 0.1191,
+    "placebo_p": 0.0476
+  },
+  "H3_US_MACD_MR_SPY_QQQ": {
+    "net_1x": {
+      "total_return": 0.067336,
+      "cagr": 0.007791,
+      "sharpe": 0.1384,
+      "calmar": 0.0433,
+      "max_drawdown": -0.180085,
+      "volatility": 0.078119,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.022489,
+          "cagr": 0.004497,
+          "sharpe": 0.0947,
+          "calmar": 0.0286,
+          "max_drawdown": -0.157521,
+          "volatility": 0.092049,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.043861,
+          "cagr": 0.012569,
+          "sharpe": 0.2668,
+          "calmar": 0.0882,
+          "max_drawdown": -0.14252,
+          "volatility": 0.051931,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.024385,
+          "cagr": 0.024583,
+          "sharpe": 0.7045,
+          "calmar": 0.956,
+          "max_drawdown": -0.025714,
+          "volatility": 0.035348,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.07096,
+          "cagr": 0.010101,
+          "sharpe": 0.1661,
+          "calmar": 0.0561,
+          "max_drawdown": -0.180085,
+          "volatility": 0.079527,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": 0.014127,
+          "cagr": 0.085686,
+          "sharpe": 1.8461,
+          "calmar": 4.6101,
+          "max_drawdown": -0.018586,
+          "volatility": 0.045077,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 68,
+        "win_rate": 0.6176,
+        "profit_factor": 1.129,
+        "avg_trade_ret": 0.002624,
+        "worst_trade_ret": -0.103181,
+        "ex_top3_trades_ret_pct": -8.28
+      },
+      "time_in_market_pct": 10.23,
+      "commission_usd": 3551.45,
+      "turnover_usd": 7102950.7,
+      "bankrupt": false,
+      "fill_count": 174
+    },
+    "net_2x": {
+      "total_return": 0.010626,
+      "cagr": 0.00126,
+      "sharpe": 0.0552,
+      "calmar": 0.0063,
+      "max_drawdown": -0.200952,
+      "volatility": 0.078213,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": -0.012192,
+          "cagr": -0.002472,
+          "sharpe": 0.0191,
+          "calmar": -0.0149,
+          "max_drawdown": -0.165666,
+          "volatility": 0.092183,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.0231,
+          "cagr": 0.006668,
+          "sharpe": 0.1542,
+          "calmar": 0.0463,
+          "max_drawdown": -0.143985,
+          "volatility": 0.051933,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.020279,
+          "cagr": 0.020443,
+          "sharpe": 0.5867,
+          "calmar": 0.749,
+          "max_drawdown": -0.027293,
+          "volatility": 0.035555,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.026356,
+          "cagr": 0.003821,
+          "sharpe": 0.0877,
+          "calmar": 0.019,
+          "max_drawdown": -0.200952,
+          "volatility": 0.079624,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": 0.013315,
+          "cagr": 0.080603,
+          "sharpe": 1.7362,
+          "calmar": 4.3349,
+          "max_drawdown": -0.018594,
+          "volatility": 0.045231,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 68,
+        "win_rate": 0.6029,
+        "profit_factor": 1.02,
+        "avg_trade_ret": 0.001021,
+        "worst_trade_ret": -0.104668,
+        "ex_top3_trades_ret_pct": -13.43
+      },
+      "time_in_market_pct": 10.23,
+      "commission_usd": 6914.31,
+      "turnover_usd": 6914324.92,
+      "bankrupt": false,
+      "fill_count": 174
+    },
+    "placebo_med_sr": 0.3266,
+    "placebo_p": 0.7143
+  },
+  "crypto_diagnostics": {
+    "DON_20_10": {
+      "total_return": 2.466705,
+      "cagr": 0.215517,
+      "sharpe": 0.7056,
+      "calmar": 0.4177,
+      "max_drawdown": -0.515956,
+      "volatility": 0.374644,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.530758,
+          "cagr": 0.154606,
+          "sharpe": 0.5437,
+          "calmar": 0.2996,
+          "max_drawdown": -0.515956,
+          "volatility": 0.438277,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 1.264698,
+          "cagr": 0.271296,
+          "sharpe": 0.929,
+          "calmar": 0.7884,
+          "max_drawdown": -0.344109,
+          "volatility": 0.309192,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.175301,
+          "cagr": -0.165436,
+          "sharpe": -0.6546,
+          "calmar": -0.5611,
+          "max_drawdown": -0.294834,
+          "volatility": 0.234449,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 186,
+        "win_rate": 0.3925,
+        "profit_factor": 1.366,
+        "avg_trade_ret": 0.01238,
+        "worst_trade_ret": -0.113385,
+        "ex_top3_trades_ret_pct": 65.27
+      },
+      "time_in_market_pct": 41.5,
+      "commission_usd": 51530.34,
+      "turnover_usd": 103060673.71,
+      "bankrupt": false,
+      "fill_count": 372,
+      "funding_paid": 111422.45,
+      "funding_covered": 2896,
+      "funding_obs": 2896
+    },
+    "DON_55_20": {
+      "total_return": 2.951306,
+      "cagr": 0.240743,
+      "sharpe": 0.7893,
+      "calmar": 0.4386,
+      "max_drawdown": -0.548935,
+      "volatility": 0.350789,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.675654,
+          "cagr": 0.190408,
+          "sharpe": 0.6234,
+          "calmar": 0.3469,
+          "max_drawdown": -0.548935,
+          "volatility": 0.421581,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 1.358067,
+          "cagr": 0.286468,
+          "sharpe": 1.0516,
+          "calmar": 1.1365,
+          "max_drawdown": -0.252064,
+          "volatility": 0.275145,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.091687,
+          "cagr": -0.086282,
+          "sharpe": -0.3899,
+          "calmar": -0.3811,
+          "max_drawdown": -0.226401,
+          "volatility": 0.186801,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 87,
+        "win_rate": 0.3793,
+        "profit_factor": 1.7,
+        "avg_trade_ret": 0.029149,
+        "worst_trade_ret": -0.105533,
+        "ex_top3_trades_ret_pct": 68.15
+      },
+      "time_in_market_pct": 36.27,
+      "commission_usd": 23937.62,
+      "turnover_usd": 47875238.79,
+      "bankrupt": false,
+      "fill_count": 174,
+      "funding_paid": 117302.44,
+      "funding_covered": 2526,
+      "funding_obs": 2526
+    },
+    "DON_100_50": {
+      "total_return": 2.954821,
+      "cagr": 0.240916,
+      "sharpe": 0.753,
+      "calmar": 0.4607,
+      "max_drawdown": -0.522957,
+      "volatility": 0.383027,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.632885,
+          "cagr": 0.180061,
+          "sharpe": 0.5888,
+          "calmar": 0.3443,
+          "max_drawdown": -0.522957,
+          "volatility": 0.454552,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 1.421983,
+          "cagr": 0.296611,
+          "sharpe": 0.9959,
+          "calmar": 0.9276,
+          "max_drawdown": -0.319747,
+          "volatility": 0.307976,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": 0.069041,
+          "cagr": 0.064647,
+          "sharpe": 0.4006,
+          "calmar": 0.3042,
+          "max_drawdown": -0.212504,
+          "volatility": 0.21228,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 45,
+        "win_rate": 0.4,
+        "profit_factor": 1.967,
+        "avg_trade_ret": 0.060162,
+        "worst_trade_ret": -0.169085,
+        "ex_top3_trades_ret_pct": 65.94
+      },
+      "time_in_market_pct": 43.93,
+      "commission_usd": 11430.61,
+      "turnover_usd": 22861220.99,
+      "bankrupt": false,
+      "fill_count": 90,
+      "funding_paid": 122814.54,
+      "funding_covered": 3061,
+      "funding_obs": 3061
+    },
+    "DON_LS_40_20": {
+      "total_return": 4.1959,
+      "cagr": 0.295242,
+      "sharpe": 0.7584,
+      "calmar": 0.4925,
+      "max_drawdown": -0.59953,
+      "volatility": 0.508789,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.96949,
+          "cagr": 0.257155,
+          "sharpe": 0.6729,
+          "calmar": 0.4289,
+          "max_drawdown": -0.59953,
+          "volatility": 0.610213,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 1.649292,
+          "cagr": 0.33122,
+          "sharpe": 0.913,
+          "calmar": 1.0964,
+          "max_drawdown": -0.302101,
+          "volatility": 0.400727,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": 0.023935,
+          "cagr": 0.022442,
+          "sharpe": 0.2404,
+          "calmar": 0.1048,
+          "max_drawdown": -0.21414,
+          "volatility": 0.358661,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 188,
+        "win_rate": 0.3883,
+        "profit_factor": 1.329,
+        "avg_trade_ret": 0.015871,
+        "worst_trade_ret": -0.115553,
+        "ex_top3_trades_ret_pct": 35.28
+      },
+      "time_in_market_pct": 72.12,
+      "commission_usd": 60326.06,
+      "turnover_usd": 120652129.67,
+      "bankrupt": false,
+      "fill_count": 336,
+      "funding_paid": 97833.45,
+      "funding_covered": 5025,
+      "funding_obs": 5025
+    },
+    "BTC_BH": {
+      "total_return": 7.302892,
+      "cagr": 0.394149,
+      "sharpe": 0.8555,
+      "calmar": 0.514,
+      "max_drawdown": -0.766775,
+      "volatility": 0.612634,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.874578,
+          "cagr": 0.236363,
+          "sharpe": 0.6698,
+          "calmar": 0.3083,
+          "max_drawdown": -0.766775,
+          "volatility": 0.743117,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 3.409813,
+          "cagr": 0.546074,
+          "sharpe": 1.159,
+          "calmar": 1.1019,
+          "max_drawdown": -0.495584,
+          "volatility": 0.471266,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.222936,
+          "cagr": -0.210748,
+          "sharpe": -0.356,
+          "calmar": -0.4253,
+          "max_drawdown": -0.495584,
+          "volatility": 0.418205,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 0,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "avg_trade_ret": 0.0,
+        "worst_trade_ret": 0.0,
+        "ex_top3_trades_ret_pct": 0.0
+      },
+      "time_in_market_pct": 100.0,
+      "commission_usd": 50.02,
+      "turnover_usd": 100030.0,
+      "bankrupt": false,
+      "fill_count": 1
+    },
+    "BTC_EMA6_60_VOL20_1D": {
+      "total_return": 0.593438,
+      "cagr": 0.075882,
+      "sharpe": 0.4301,
+      "calmar": 0.2636,
+      "max_drawdown": -0.287882,
+      "volatility": 0.232324,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.607759,
+          "cagr": 0.173898,
+          "sharpe": 0.7799,
+          "calmar": 0.8808,
+          "max_drawdown": -0.197426,
+          "volatility": 0.243056,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": -0.005957,
+          "cagr": -0.001753,
+          "sharpe": 0.103,
+          "calmar": -0.0061,
+          "max_drawdown": -0.287882,
+          "volatility": 0.22268,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.111239,
+          "cagr": -0.104749,
+          "sharpe": -0.3997,
+          "calmar": -0.3993,
+          "max_drawdown": -0.262298,
+          "volatility": 0.217686,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 61,
+        "win_rate": 0.3607,
+        "profit_factor": 1.471,
+        "avg_trade_ret": -0.007243,
+        "worst_trade_ret": -0.167347,
+        "ex_top3_trades_ret_pct": -50.94
+      },
+      "time_in_market_pct": 100.0,
+      "commission_usd": 7215.32,
+      "turnover_usd": 14430649.02,
+      "bankrupt": false,
+      "fill_count": 2325,
+      "funding_paid": 30076.18,
+      "funding_covered": 6974,
+      "funding_obs": 6974
+    },
+    "ETHUSDT_DON_40_20": {
+      "total_return": 1.078989,
+      "cagr": 0.121759,
+      "sharpe": 0.4766,
+      "calmar": 0.2448,
+      "max_drawdown": -0.497346,
+      "volatility": 0.496799,
+      "periods": 2326,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 0.717923,
+          "cagr": 0.200464,
+          "sharpe": 0.6022,
+          "calmar": 0.4132,
+          "max_drawdown": -0.485094,
+          "volatility": 0.598373,
+          "periods": 1082
+        },
+        "sub_2023_26": {
+          "total_return": 0.210176,
+          "cagr": 0.057616,
+          "sharpe": 0.3341,
+          "calmar": 0.1445,
+          "max_drawdown": -0.398775,
+          "volatility": 0.387824,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": 0.279082,
+          "cagr": 0.259804,
+          "sharpe": 0.7494,
+          "calmar": 0.9156,
+          "max_drawdown": -0.283764,
+          "volatility": 0.426471,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 110,
+        "win_rate": 0.3909,
+        "profit_factor": 1.295,
+        "avg_trade_ret": 0.020665,
+        "worst_trade_ret": -0.162851,
+        "ex_top3_trades_ret_pct": -19.48
+      },
+      "time_in_market_pct": 39.95,
+      "commission_usd": 19574.89,
+      "turnover_usd": 39149771.74,
+      "bankrupt": false,
+      "fill_count": 220,
+      "funding_paid": 102466.84,
+      "funding_covered": 2782,
+      "funding_obs": 2782
+    },
+    "SOLUSDT_DON_40_20": {
+      "total_return": 19.295382,
+      "cagr": 0.698583,
+      "sharpe": 1.0766,
+      "calmar": 1.2769,
+      "max_drawdown": -0.547076,
+      "volatility": 0.748475,
+      "periods": 2075,
+      "subs": {
+        "sub_2020_22": {
+          "total_return": 2.803725,
+          "cagr": 0.799501,
+          "sharpe": 1.092,
+          "calmar": 1.4614,
+          "max_drawdown": -0.547076,
+          "volatility": 0.94168,
+          "periods": 831
+        },
+        "sub_2023_26": {
+          "total_return": 4.335659,
+          "cagr": 0.635064,
+          "sharpe": 1.1233,
+          "calmar": 1.3564,
+          "max_drawdown": -0.46819,
+          "volatility": 0.585666,
+          "periods": 1244
+        },
+        "val": {
+          "total_return": -0.294922,
+          "cagr": -0.279555,
+          "sharpe": -0.6327,
+          "calmar": -0.6756,
+          "max_drawdown": -0.413768,
+          "volatility": 0.394962,
+          "periods": 390
+        }
+      },
+      "trades": {
+        "n_trades": 89,
+        "win_rate": 0.4382,
+        "profit_factor": 1.463,
+        "avg_trade_ret": 0.064853,
+        "worst_trade_ret": -0.364235,
+        "ex_top3_trades_ret_pct": 269.14
+      },
+      "time_in_market_pct": 39.9,
+      "commission_usd": 121748.67,
+      "turnover_usd": 243497348.16,
+      "bankrupt": false,
+      "fill_count": 178,
+      "funding_paid": 326395.37,
+      "funding_covered": 2484,
+      "funding_obs": 2484
+    }
+  },
+  "us_diagnostics": {
+    "SPY_BH": {
+      "total_return": 2.02708,
+      "cagr": 0.141002,
+      "sharpe": 0.7818,
+      "calmar": 0.4179,
+      "max_drawdown": -0.337386,
+      "volatility": 0.192527,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.497348,
+          "cagr": 0.084859,
+          "sharpe": 0.4853,
+          "calmar": 0.2515,
+          "max_drawdown": -0.337386,
+          "volatility": 0.216302,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 1.030179,
+          "cagr": 0.228826,
+          "sharpe": 1.4321,
+          "calmar": 1.2197,
+          "max_drawdown": -0.187613,
+          "volatility": 0.151961,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.254527,
+          "cagr": 0.256805,
+          "sharpe": 1.9027,
+          "calmar": 2.8895,
+          "max_drawdown": -0.088875,
+          "volatility": 0.124227,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 1.878687,
+          "cagr": 0.16766,
+          "sharpe": 0.8767,
+          "calmar": 0.4969,
+          "max_drawdown": -0.337386,
+          "volatility": 0.199655,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.07814,
+          "cagr": -0.379246,
+          "sharpe": -1.9555,
+          "calmar": -3.7513,
+          "max_drawdown": -0.101098,
+          "volatility": 0.230259,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 0,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "avg_trade_ret": 0.0,
+        "worst_trade_ret": 0.0,
+        "ex_top3_trades_ret_pct": 0.0
+      },
+      "time_in_market_pct": 100.0,
+      "commission_usd": 50.02,
+      "turnover_usd": 100030.0,
+      "bankrupt": false,
+      "fill_count": 1
+    },
+    "QQQ_BH": {
+      "total_return": 3.624657,
+      "cagr": 0.200069,
+      "sharpe": 0.8825,
+      "calmar": 0.5695,
+      "max_drawdown": -0.351299,
+      "volatility": 0.23922,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.671605,
+          "cagr": 0.109225,
+          "sharpe": 0.5264,
+          "calmar": 0.3109,
+          "max_drawdown": -0.351299,
+          "volatility": 0.262785,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 1.785434,
+          "cagr": 0.347289,
+          "sharpe": 1.5874,
+          "calmar": 1.525,
+          "max_drawdown": -0.227736,
+          "volatility": 0.200494,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.372529,
+          "cagr": 0.37601,
+          "sharpe": 1.9076,
+          "calmar": 3.1421,
+          "max_drawdown": -0.119667,
+          "volatility": 0.175483,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 3.130735,
+          "cagr": 0.231141,
+          "sharpe": 0.9726,
+          "calmar": 0.658,
+          "max_drawdown": -0.351299,
+          "volatility": 0.244713,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.061711,
+          "cagr": -0.31154,
+          "sharpe": -1.2161,
+          "calmar": -3.0441,
+          "max_drawdown": -0.102343,
+          "volatility": 0.275991,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 0,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "avg_trade_ret": 0.0,
+        "worst_trade_ret": 0.0,
+        "ex_top3_trades_ret_pct": 0.0
+      },
+      "time_in_market_pct": 100.0,
+      "commission_usd": 50.01,
+      "turnover_usd": 100029.99,
+      "bankrupt": false,
+      "fill_count": 1
+    },
+    "IBS_10_80": {
+      "total_return": 0.699092,
+      "cagr": 0.065166,
+      "sharpe": 0.5956,
+      "calmar": 0.4019,
+      "max_drawdown": -0.16216,
+      "volatility": 0.117568,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.50804,
+          "cagr": 0.086418,
+          "sharpe": 0.7175,
+          "calmar": 0.5329,
+          "max_drawdown": -0.16216,
+          "volatility": 0.126798,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.126689,
+          "cagr": 0.03532,
+          "sharpe": 0.3875,
+          "calmar": 0.3925,
+          "max_drawdown": -0.089992,
+          "volatility": 0.102927,
+          "periods": 867
+        },
+        "val": {
+          "total_return": -0.002222,
+          "cagr": -0.002239,
+          "sharpe": 0.0087,
+          "calmar": -0.0294,
+          "max_drawdown": -0.076198,
+          "volatility": 0.076458,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.72172,
+          "cagr": 0.082907,
+          "sharpe": 0.7333,
+          "calmar": 0.5113,
+          "max_drawdown": -0.16216,
+          "volatility": 0.1181,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.082249,
+          "cagr": -0.395287,
+          "sharpe": -2.3011,
+          "calmar": -3.4288,
+          "max_drawdown": -0.115283,
+          "volatility": 0.209022,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 321,
+        "win_rate": 0.6449,
+        "profit_factor": 1.55,
+        "avg_trade_ret": 0.003641,
+        "worst_trade_ret": -0.093774,
+        "ex_top3_trades_ret_pct": 57.25
+      },
+      "time_in_market_pct": 22.86,
+      "commission_usd": 21912.06,
+      "turnover_usd": 43824029.7,
+      "bankrupt": false,
+      "fill_count": 711
+    },
+    "IBS_25_PREV_HIGH": {
+      "total_return": 0.64657,
+      "cagr": 0.06119,
+      "sharpe": 0.46,
+      "calmar": 0.209,
+      "max_drawdown": -0.292711,
+      "volatility": 0.155275,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.371797,
+          "cagr": 0.065859,
+          "sharpe": 0.4568,
+          "calmar": 0.225,
+          "max_drawdown": -0.292711,
+          "volatility": 0.172187,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.200302,
+          "cagr": 0.054564,
+          "sharpe": 0.4804,
+          "calmar": 0.3554,
+          "max_drawdown": -0.153529,
+          "volatility": 0.127182,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.028417,
+          "cagr": 0.028647,
+          "sharpe": 0.3263,
+          "calmar": 0.4208,
+          "max_drawdown": -0.068081,
+          "volatility": 0.102635,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.993134,
+          "cagr": 0.106397,
+          "sharpe": 0.7197,
+          "calmar": 0.4657,
+          "max_drawdown": -0.228481,
+          "volatility": 0.15776,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.082152,
+          "cagr": -0.394912,
+          "sharpe": -2.1054,
+          "calmar": -3.1871,
+          "max_drawdown": -0.123911,
+          "volatility": 0.226403,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 535,
+        "win_rate": 0.6692,
+        "profit_factor": 1.319,
+        "avg_trade_ret": 0.002153,
+        "worst_trade_ret": -0.114621,
+        "ex_top3_trades_ret_pct": 56.33
+      },
+      "time_in_market_pct": 43.58,
+      "commission_usd": 35397.77,
+      "turnover_usd": 70795621.87,
+      "bankrupt": false,
+      "fill_count": 1203
+    },
+    "IBS_LONG_SHORT": {
+      "total_return": -0.339987,
+      "cagr": -0.048278,
+      "sharpe": -0.1599,
+      "calmar": -0.0905,
+      "max_drawdown": -0.53352,
+      "volatility": 0.193272,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.354847,
+          "cagr": 0.063189,
+          "sharpe": 0.3936,
+          "calmar": 0.1831,
+          "max_drawdown": -0.345085,
+          "volatility": 0.213303,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": -0.515552,
+          "cagr": -0.190142,
+          "sharpe": -1.2415,
+          "calmar": -0.3564,
+          "max_drawdown": -0.53352,
+          "volatility": 0.159669,
+          "periods": 867
+        },
+        "val": {
+          "total_return": -0.247961,
+          "cagr": -0.249674,
+          "sharpe": -1.9347,
+          "calmar": -1.0043,
+          "max_drawdown": -0.248612,
+          "volatility": 0.143124,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": -0.079739,
+          "cagr": -0.012108,
+          "sharpe": 0.0349,
+          "calmar": -0.0229,
+          "max_drawdown": -0.527781,
+          "volatility": 0.195645,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.10938,
+          "cagr": -0.492807,
+          "sharpe": -2.5748,
+          "calmar": -2.7378,
+          "max_drawdown": -0.180003,
+          "volatility": 0.251274,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 987,
+        "win_rate": 0.5502,
+        "profit_factor": 0.923,
+        "avg_trade_ret": -0.000559,
+        "worst_trade_ret": -0.208326,
+        "ex_top3_trades_ret_pct": -45.78
+      },
+      "time_in_market_pct": 99.98,
+      "commission_usd": 47091.61,
+      "turnover_usd": 94183746.27,
+      "bankrupt": false,
+      "fill_count": 1335
+    },
+    "H2_IBS_CLOSE_FILL": {
+      "total_return": 1.66869,
+      "cagr": 0.124007,
+      "sharpe": 0.9127,
+      "calmar": 0.649,
+      "max_drawdown": -0.191071,
+      "volatility": 0.138489,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 1.087346,
+          "cagr": 0.160064,
+          "sharpe": 1.0602,
+          "calmar": 0.8377,
+          "max_drawdown": -0.191071,
+          "volatility": 0.150664,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.278508,
+          "cagr": 0.074113,
+          "sharpe": 0.66,
+          "calmar": 0.5979,
+          "max_drawdown": -0.123949,
+          "volatility": 0.118864,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.029018,
+          "cagr": 0.029254,
+          "sharpe": 0.3648,
+          "calmar": 0.4539,
+          "max_drawdown": -0.06445,
+          "volatility": 0.090129,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 2.027506,
+          "cagr": 0.17632,
+          "sharpe": 1.2249,
+          "calmar": 1.4225,
+          "max_drawdown": -0.123949,
+          "volatility": 0.140563,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.098702,
+          "cagr": -0.456112,
+          "sharpe": -2.8199,
+          "calmar": -3.5442,
+          "max_drawdown": -0.128693,
+          "volatility": 0.20814,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 493,
+        "win_rate": 0.6572,
+        "profit_factor": 1.724,
+        "avg_trade_ret": 0.004267,
+        "worst_trade_ret": -0.081814,
+        "ex_top3_trades_ret_pct": 150.84
+      },
+      "time_in_market_pct": 35.73,
+      "commission_usd": 43909.64,
+      "turnover_usd": 87819212.9,
+      "bankrupt": false,
+      "fill_count": 1119
+    },
+    "H3_MACD_CLOSE_FILL": {
+      "total_return": 0.025985,
+      "cagr": 0.00306,
+      "sharpe": 0.0782,
+      "calmar": 0.0194,
+      "max_drawdown": -0.157554,
+      "volatility": 0.078646,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": -0.065314,
+          "cagr": -0.013535,
+          "sharpe": -0.1013,
+          "calmar": -0.0859,
+          "max_drawdown": -0.157554,
+          "volatility": 0.0924,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.097679,
+          "cagr": 0.027491,
+          "sharpe": 0.539,
+          "calmar": 0.222,
+          "max_drawdown": -0.123846,
+          "volatility": 0.052933,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.020926,
+          "cagr": 0.021095,
+          "sharpe": 0.6166,
+          "calmar": 1.0231,
+          "max_drawdown": -0.02062,
+          "volatility": 0.034825,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.055812,
+          "cagr": 0.007993,
+          "sharpe": 0.1392,
+          "calmar": 0.0507,
+          "max_drawdown": -0.157554,
+          "volatility": 0.080468,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": 0.015517,
+          "cagr": 0.094438,
+          "sharpe": 2.051,
+          "calmar": 5.0713,
+          "max_drawdown": -0.018622,
+          "volatility": 0.044476,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 68,
+        "win_rate": 0.6029,
+        "profit_factor": 1.051,
+        "avg_trade_ret": 0.001358,
+        "worst_trade_ret": -0.072759,
+        "ex_top3_trades_ret_pct": -8.9
+      },
+      "time_in_market_pct": 10.23,
+      "commission_usd": 3360.79,
+      "turnover_usd": 6721674.47,
+      "bankrupt": false,
+      "fill_count": 174
+    },
+    "MT_PREV_HIGH_NEXT_OPEN": {
+      "total_return": 0.371056,
+      "cagr": 0.038299,
+      "sharpe": 0.495,
+      "calmar": 0.261,
+      "max_drawdown": -0.146716,
+      "volatility": 0.082836,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.177735,
+          "cagr": 0.033558,
+          "sharpe": 0.4035,
+          "calmar": 0.2287,
+          "max_drawdown": -0.146716,
+          "volatility": 0.09235,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.164146,
+          "cagr": 0.04522,
+          "sharpe": 0.6945,
+          "calmar": 0.5363,
+          "max_drawdown": -0.08432,
+          "volatility": 0.06688,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.09524,
+          "cagr": 0.096037,
+          "sharpe": 1.5871,
+          "calmar": 2.8548,
+          "max_drawdown": -0.033641,
+          "volatility": 0.058875,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.459107,
+          "cagr": 0.05695,
+          "sharpe": 0.7071,
+          "calmar": 0.433,
+          "max_drawdown": -0.131512,
+          "volatility": 0.083214,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.067533,
+          "cagr": -0.336199,
+          "sharpe": -3.0236,
+          "calmar": -3.988,
+          "max_drawdown": -0.084302,
+          "volatility": 0.13255,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 591,
+        "win_rate": 0.6582,
+        "profit_factor": 1.378,
+        "avg_trade_ret": 0.002387,
+        "worst_trade_ret": -0.15591,
+        "ex_top3_trades_ret_pct": 32.0
+      },
+      "time_in_market_pct": 22.56,
+      "commission_usd": 16298.61,
+      "turnover_usd": 32597674.07,
+      "bankrupt": false,
+      "fill_count": 1487
+    },
+    "MT_NEXT_DAY_NEXT_OPEN": {
+      "total_return": 0.093951,
+      "cagr": 0.010751,
+      "sharpe": 0.2495,
+      "calmar": 0.0939,
+      "max_drawdown": -0.114469,
+      "volatility": 0.047378,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": -0.029297,
+          "cagr": -0.005981,
+          "sharpe": -0.0846,
+          "calmar": -0.0528,
+          "max_drawdown": -0.113338,
+          "volatility": 0.05377,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.126968,
+          "cagr": 0.035395,
+          "sharpe": 0.978,
+          "calmar": 0.9592,
+          "max_drawdown": -0.036901,
+          "volatility": 0.036239,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.068742,
+          "cagr": 0.069311,
+          "sharpe": 1.8526,
+          "calmar": 6.3497,
+          "max_drawdown": -0.010916,
+          "volatility": 0.036534,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.014423,
+          "cagr": 0.002101,
+          "sharpe": 0.068,
+          "calmar": 0.0184,
+          "max_drawdown": -0.114469,
+          "volatility": 0.047643,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": 0.018574,
+          "cagr": 0.113885,
+          "sharpe": 1.6886,
+          "calmar": 17.6961,
+          "max_drawdown": -0.006436,
+          "volatility": 0.065094,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 658,
+        "win_rate": 0.4909,
+        "profit_factor": 1.136,
+        "avg_trade_ret": 0.000589,
+        "worst_trade_ret": -0.07137,
+        "ex_top3_trades_ret_pct": 6.02
+      },
+      "time_in_market_pct": 7.77,
+      "commission_usd": 16746.42,
+      "turnover_usd": 33492939.63,
+      "bankrupt": false,
+      "fill_count": 1316
+    },
+    "MT_PREV_HIGH_CLOSE": {
+      "total_return": 0.634442,
+      "cagr": 0.060256,
+      "sharpe": 0.759,
+      "calmar": 0.6317,
+      "max_drawdown": -0.095392,
+      "volatility": 0.081434,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.353258,
+          "cagr": 0.062937,
+          "sharpe": 0.7188,
+          "calmar": 0.6598,
+          "max_drawdown": -0.095392,
+          "volatility": 0.090612,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.207783,
+          "cagr": 0.056473,
+          "sharpe": 0.8639,
+          "calmar": 0.8917,
+          "max_drawdown": -0.06333,
+          "volatility": 0.066094,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.126657,
+          "cagr": 0.127733,
+          "sharpe": 1.8999,
+          "calmar": 4.1447,
+          "max_drawdown": -0.030818,
+          "volatility": 0.064365,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.719696,
+          "cagr": 0.082721,
+          "sharpe": 1.0127,
+          "calmar": 1.1223,
+          "max_drawdown": -0.073705,
+          "volatility": 0.081771,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": -0.062534,
+          "cagr": -0.315068,
+          "sharpe": -2.8541,
+          "calmar": -4.1085,
+          "max_drawdown": -0.076687,
+          "volatility": 0.129591,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 591,
+        "win_rate": 0.736,
+        "profit_factor": 1.663,
+        "avg_trade_ret": 0.003593,
+        "worst_trade_ret": -0.119434,
+        "ex_top3_trades_ret_pct": 56.12
+      },
+      "time_in_market_pct": 22.56,
+      "commission_usd": 17612.09,
+      "turnover_usd": 35224499.54,
+      "bankrupt": false,
+      "fill_count": 1487
+    },
+    "MT_NEXT_DAY_CLOSE": {
+      "total_return": 0.176954,
+      "cagr": 0.019593,
+      "sharpe": 0.4324,
+      "calmar": 0.2532,
+      "max_drawdown": -0.077381,
+      "volatility": 0.047449,
+      "periods": 2117,
+      "subs": {
+        "sub_2018_22": {
+          "total_return": 0.147567,
+          "cagr": 0.02816,
+          "sharpe": 0.5357,
+          "calmar": 0.3639,
+          "max_drawdown": -0.077381,
+          "volatility": 0.054591,
+          "periods": 1250
+        },
+        "sub_2023_26": {
+          "total_return": 0.025608,
+          "cagr": 0.007385,
+          "sharpe": 0.2293,
+          "calmar": 0.138,
+          "max_drawdown": -0.053498,
+          "volatility": 0.0347,
+          "periods": 867
+        },
+        "val": {
+          "total_return": 0.040753,
+          "cagr": 0.041085,
+          "sharpe": 0.915,
+          "calmar": 2.0638,
+          "max_drawdown": -0.019908,
+          "volatility": 0.045102,
+          "periods": 251
+        },
+        "live_overlap": {
+          "total_return": 0.103063,
+          "cagr": 0.014484,
+          "sharpe": 0.3234,
+          "calmar": 0.1872,
+          "max_drawdown": -0.077381,
+          "volatility": 0.047981,
+          "periods": 1720
+        },
+        "feb_2018": {
+          "total_return": 0.00377,
+          "cagr": 0.022297,
+          "sharpe": 0.554,
+          "calmar": 2.1681,
+          "max_drawdown": -0.010284,
+          "volatility": 0.041307,
+          "periods": 44
+        }
+      },
+      "trades": {
+        "n_trades": 658,
+        "win_rate": 0.5091,
+        "profit_factor": 1.226,
+        "avg_trade_ret": 0.001046,
+        "worst_trade_ret": -0.055235,
+        "ex_top3_trades_ret_pct": 10.65
+      },
+      "time_in_market_pct": 7.77,
+      "commission_usd": 18318.13,
+      "turnover_usd": 36636131.8,
+      "bankrupt": false,
+      "fill_count": 1316
+    }
+  },
+  "synergy_us": {
+    "H2_IBS": {
+      "corr_spy": 0.716,
+      "corr_qqq": 0.696,
+      "blend50_spy": {
+        "total_return": 1.311913,
+        "cagr": 0.105012,
+        "sharpe": 0.7293,
+        "calmar": 0.3999,
+        "max_drawdown": -0.262564,
+        "volatility": 0.152969,
+        "periods": 2116
+      }
+    },
+    "H3_MACD": {
+      "corr_spy": 0.397,
+      "corr_qqq": 0.399,
+      "blend50_spy": {
+        "total_return": 0.853213,
+        "cagr": 0.076274,
+        "sharpe": 0.6849,
+        "calmar": 0.4028,
+        "max_drawdown": -0.189345,
+        "volatility": 0.11741,
+        "periods": 2116
+      }
+    }
+  },
+  "live_overlap_ref_2019_08_to_2026_06": {
+    "LIVE_EXACT": {
+      "total_return": -0.058807,
+      "cagr": -0.008845,
+      "sharpe": -0.1024,
+      "max_drawdown": -0.190985
+    },
+    "BLEND_60_20_20": {
+      "total_return": 1.747092,
+      "cagr": 0.159678,
+      "sharpe": 1.1595,
+      "max_drawdown": -0.195532
+    },
+    "SPY_BH": {
+      "total_return": 1.855422,
+      "cagr": 0.166272,
+      "sharpe": 0.8709,
+      "max_drawdown": -0.337398
+    }
+  },
+  "trials": {
+    "h1": {
+      "track": "fq_crypto",
+      "idea_id": "zenom-btc-donchian-4h-l40-20-v1",
+      "verdict": "partial",
+      "gates": {
+        "ret_pos": true,
+        "sr_ge_070": true,
+        "cost_2x_pos": true,
+        "early_pos": true,
+        "late_pos": true,
+        "val_pos": false,
+        "dd_ok": false,
+        "placebo_ok": true
+      },
+      "placebo_p": 0.0952,
+      "baseline_version": "btc-bh-4h-v1"
+    },
+    "h2": {
+      "track": "fq_us",
+      "idea_id": "zenom-us-ibs-buy-only-spy-qqq-v1",
+      "verdict": "partial",
+      "gates": {
+        "ret_pos": true,
+        "sr_ge_070": false,
+        "cost_2x_pos": true,
+        "early_pos": true,
+        "late_pos": true,
+        "val_pos": true,
+        "dd_ok": true,
+        "placebo_ok": true
+      },
+      "placebo_p": 0.0476,
+      "baseline_version": "mom_ls_invvol_v1"
+    },
+    "h3": {
+      "track": "fq_us",
+      "idea_id": "zenom-us-macd-mr-spy-qqq-v1",
+      "verdict": "fail",
+      "gates": {
+        "ret_pos": true,
+        "sr_ge_070": false,
+        "cost_2x_pos": true,
+        "early_pos": true,
+        "late_pos": true,
+        "val_pos": true,
+        "dd_ok": true,
+        "placebo_ok": false
+      },
+      "placebo_p": 0.7143,
+      "baseline_version": "mom_ls_invvol_v1"
+    }
+  },
+  "generated_at": "2026-12-25T15:07:23.046429+00:00",
+  "elapsed_s": 41.6,
+  "prereg_sha256": "e3bd1f06ce262a547ac4edab541dad9c7be40554537a65098256b13c85745326"
+}
