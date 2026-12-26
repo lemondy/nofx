@@ -10,9 +10,10 @@ import (
 // Basis: OpenAI's GPT-5 parameter compatibility guidance:
 // https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.4
 // GPT-5.2/5.4 allow temperature only with reasoning effort "none"; older
-// GPT-5 models reject it. Conservatively require an explicit "none" for all
-// listed reasoning families, including unknown GPT-5 variants, rather than
-// assuming a server default or claiming support for their other parameters.
+// GPT-5 and GPT-6 models (e.g. gpt-6.2-sol) reject non-default temperature.
+// Conservatively require an explicit "none" for all listed reasoning families,
+// including unknown GPT-5/GPT-6 variants, rather than assuming a server default
+// or claiming support for their other parameters.
 var temperatureRules = []struct {
 	prefix       string
 	requiresNone bool
@@ -22,6 +23,7 @@ var temperatureRules = []struct {
 	{"o3", true},
 	{"o4", true},
 	{"gpt-5", true},
+	{"gpt-6", true},
 }
 
 func temperatureSupported(provider, model, reasoningEffort string) bool {
