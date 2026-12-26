@@ -227,3 +227,37 @@ func TestReview20261028RankingCachesRespectRequestsAndCopies(t *testing.T) {
 		t.Fatalf("concurrent caller mutated cache: %g", got)
 	}
 }
+
+func TestBinanceChangeAtBoundaryRolloverAndStaleBar(t *testing.T) {
+	oldGet, oldNow := binanceGetFn, binanceNow
+	t.Cleanup(func() { binanceGetFn, binanceNow = oldGet, oldNow })
+
+	// Simulate 10:30:03 UTC right after a 15m boundary, before Binance publishes
+	// the new [10:30, 10:45) bar: latest bar is [10:15, 10:29:59.999] (closeAt 3s old).
+	now := time.Date(2026, 12, 26, 10, 30, 3, 0, time.UTC)
+	binanceNow = func() time.Time { return now }
+	prevClose := time.Date(2026, 12, 26, 10, 15, 0, 0, time.UTC)
+	binanceGetFn = func(_ context.Context, _ string, out interface{}) error {
+		rows := review20261028Candles(prevClose, "15m", 6, 100, 105)
+		body, err := json.Marshal(rows)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(body, out)
+	}
+	chg, price, err := binanceRollingChange(context.Background(), "TENCENTUSDT", "15m", 4)
+	if err != nil || math.Abs(chg-5) > 1e-9 || price != 105 {
+		t.Fatalf("boundary rollover got chg=%g price=%g err=%v; want 5%%, 105, nil", chg, price, err)
+	}
+
+	// Truly stale bar: latest bar closed > 15m ago ([10:00, 10:14:59.999]) must still fail.
+	staleClose := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	binanceGetFn = func(_ context.Context, _ string, out interface{}) error {
+		rows := review20261028Candles(staleClose, "15m", 6, 100, 105)
+		body, _ := json.Marshal(rows)
+		return json.Unmarshal(body, out)
+	}
+	if _, _, err := binanceRollingChange(context.Background(), "TENCENTUSDT", "15m", 4); err == nil {
+		t.Fatal("stale bar (>1 bar old closeAt) should still be rejected")
+	}
+}

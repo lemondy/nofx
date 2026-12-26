@@ -215,6 +215,21 @@ class ExtraFetchTests(unittest.TestCase):
                                                log=lambda *_: None)
             self.assertEqual(set(result['failed']), {'XUSDT', 'YUSDT'})
 
+    def test_run_extension_reads_selected_ids_for_ic_dedup_and_dsr_gate(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            store.write_json(root / 'crypto/zoo.json', {'factors': []})
+            store.write_json(root / 'crypto/ensemble.json',
+                             {'horizons': {'1': {'factor_ids': ['f_1']}, '3': None, '7': {'factor_ids': ['f_7']}}})
+            store.write_json(root / 'crypto/ext/extra_symbols.json', {'symbols': []})
+            for env in ({'FM_IC_DEDUP': '1', 'FM_GREEDY_ENSEMBLE': '0', 'FM_DSR_GATE': '0'},
+                        {'FM_IC_DEDUP': '0', 'FM_GREEDY_ENSEMBLE': '0', 'FM_DSR_GATE': '1'}):
+                with self.subTest(env=env), patch.dict(os.environ, env), \
+                     patch('scripts.factor_mining.panel.load_panels', return_value=None), \
+                     patch('scripts.factor_mining.live_scores.extend_live_scores', return_value={'ok': True}) as mock_ext:
+                    ext.run_extension(root, fetch=False, now=NOW, log=lambda *_: None)
+                    self.assertEqual(mock_ext.call_args.kwargs['selected_ids'], {1: ['f_1'], 7: ['f_7']})
+
 
 if __name__ == '__main__':
     unittest.main()

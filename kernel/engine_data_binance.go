@@ -81,7 +81,18 @@ func binanceGet(ctx context.Context, path string, out interface{}) error {
 		return err
 	}
 	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(out)
+	body, err := security.ReadResponseBody(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		msg := strings.TrimSpace(string(body))
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return fmt.Errorf("binance %s returned status %d: %s", path, resp.StatusCode, msg)
+	}
+	return json.Unmarshal(body, out)
 }
 
 // binanceTopTickers returns USDT perpetual tickers sorted by quote volume
@@ -183,7 +194,7 @@ func binanceChangeAt(ctx context.Context, symbol, interval string, start, end ti
 		return 0, 0, err
 	}
 	var ref, last float64
-	var refAt, lastAt int64
+	var refAt, lastAt, lastCloseAt int64
 	for _, candle := range candles {
 		if len(candle) < 7 {
 			continue
@@ -200,15 +211,16 @@ func binanceChangeAt(ctx context.Context, symbol, interval string, start, end ti
 			ref, refAt = price, closeAt
 		}
 		if live {
-			// Ignore future bars; an old final bar must also pass the age check.
+			// Ignore future bars; check recency against closeAt so a just-closed
+			// bar during the brief boundary rollover is not falsely rejected.
 			if openAt <= end.UnixMilli() && openAt > lastAt {
-				last, lastAt = price, openAt
+				last, lastAt, lastCloseAt = price, openAt, closeAt
 			}
 		} else if closeAt <= end.UnixMilli() && closeAt > lastAt {
-			last, lastAt = price, closeAt
+			last, lastAt, lastCloseAt = price, closeAt, closeAt
 		}
 	}
-	if refAt == 0 || lastAt == 0 || start.Sub(time.UnixMilli(refAt)) > bar || end.Sub(time.UnixMilli(lastAt)) > bar {
+	if refAt == 0 || lastAt == 0 || start.Sub(time.UnixMilli(refAt)) > bar || end.Sub(time.UnixMilli(lastCloseAt)) > bar {
 		return 0, 0, fmt.Errorf("insufficient timestamped price history for %s", symbol)
 	}
 	return (last/ref - 1) * 100, last, nil

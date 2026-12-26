@@ -103,7 +103,8 @@ func (at *AutoTrader) stockTickPaper(ctx context.Context, now time.Time, logf fu
 			price = q.Price
 			at.stock.setPerpPrice(p.Symbol, price)
 			// A funding read failure must not skip the stop/TP check below.
-			if err := at.stockApplyFunding(ctx, p, price, now); err != nil {
+			// Throttle periodic polls and back off on errors (e.g. 403 bursts).
+			if err := at.stockTickApplyFunding(ctx, p, price, now); err != nil {
 				logf("paper funding %s: %v", p.Symbol, err)
 			}
 		} else {

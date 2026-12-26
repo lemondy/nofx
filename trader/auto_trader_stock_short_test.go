@@ -201,9 +201,10 @@ func TestStockShortFundingTickReplayFailureAndFallback(t *testing.T) {
 		t.Fatal(rows[0])
 	}
 	fail = false
-	fx.at.stockTickPaper(context.Background(), stockTestNow, func(string, ...interface{}) {})
+	retryAt := stockTestNow.Add(stockFundingBackoffMin)
+	fx.at.stockTickPaper(context.Background(), retryAt, func(string, ...interface{}) {})
 	// Re-read durable state as a restarted protection worker would.
-	fx.at.stockTickPaper(context.Background(), stockTestNow, func(string, ...interface{}) {})
+	fx.at.stockTickPaper(context.Background(), retryAt.Add(stockFundingPollEvery), func(string, ...interface{}) {})
 	rows, _ = sp.ListOpen("t1")
 	acct, _ := sp.GetAccount("t1")
 	if !near(rows[0].Funding, 1.4) || !near(acct.Cash, 10201.4) || rows[0].LastFundingTime != events[1].Time.UnixMilli() {

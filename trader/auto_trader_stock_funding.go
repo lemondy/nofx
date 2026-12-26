@@ -16,6 +16,49 @@ var stockFundingSettlements = func(symbol string, start, end time.Time) ([]marke
 	return market.GetFundingSettlementsPriority(symbol, start, end, bnweight.Normal)
 }
 
+const (
+	stockFundingPollEvery  = 10 * time.Minute
+	stockFundingBackoffMin = 2 * time.Minute
+	stockFundingBackoffMax = 15 * time.Minute
+)
+
+func (at *AutoTrader) stockTickApplyFunding(ctx context.Context, p *store.StockPaperPosition, price float64, now time.Time) error {
+	if p.EffectiveSide() != store.StockPaperShort {
+		return nil
+	}
+	at.stock.mu.Lock()
+	if next, ok := at.stock.fundingNext[p.ID]; ok && now.Before(next) {
+		at.stock.mu.Unlock()
+		return nil
+	}
+	at.stock.mu.Unlock()
+
+	err := at.stockApplyFunding(ctx, p, price, now)
+
+	at.stock.mu.Lock()
+	if at.stock.fundingNext == nil {
+		at.stock.fundingNext = map[int64]time.Time{}
+		at.stock.fundingFails = map[int64]int{}
+	}
+	if err == nil {
+		at.stock.fundingFails[p.ID] = 0
+		at.stock.fundingNext[p.ID] = now.Add(stockFundingPollEvery)
+	} else {
+		fails := at.stock.fundingFails[p.ID] + 1
+		at.stock.fundingFails[p.ID] = fails
+		wait := stockFundingBackoffMin
+		for i := 1; i < fails && wait < stockFundingBackoffMax; i++ {
+			wait *= 2
+		}
+		if wait > stockFundingBackoffMax {
+			wait = stockFundingBackoffMax
+		}
+		at.stock.fundingNext[p.ID] = now.Add(wait)
+	}
+	at.stock.mu.Unlock()
+	return err
+}
+
 // Settle before changing quantity as well as on ticks, so a settlement crossed
 // between ticks uses the quantity held at that boundary. Only applied events
 // advance the durable watermark; failed reads are retried after a restart.

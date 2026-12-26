@@ -62,6 +62,8 @@ US_EXCLUDED = {
     # Dead/404, non-US/HK-mismapped, or brand-new (<252d) contracts on Binance
     'BBX', 'QNTX', 'USDEX', 'ANT', 'BOT', 'BSP', 'CBRS', 'PAYP', 'SECZ', 'SHAZ',
     'SKHY', 'SPCX', 'USDE', 'CK', 'MINIMAX', 'SHI', 'TENCENT', 'Y', 'ZHIPU',
+    # HK-listed *BUSDT tokens added to Binance (exclude from US Yahoo fetch; keep BYD = US Boyd Gaming)
+    'GIGADEV', 'KUAISHOU', 'MEITUAN', 'POPMART', 'XIAOMI', 'ZHONGJI',
 }
 US_YAHOO_ALIAS = {'BRKB': 'BRK-B'}
 BENCHMARK = 'SPY'

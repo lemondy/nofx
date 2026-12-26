@@ -189,7 +189,7 @@ def fetch_extra_data(symbols, root=data_fetch.ROOT, *, http=None, alt_http=None,
     daily = _BudgetHttp(http if http is not None else data_fetch.Http(
         deadline=deadline, clock=clock), deadline, clock)
     alt = _BudgetHttp(alt_http if alt_http is not None else (
-        http if http is not None else data_fetch.Http(spacing=0.8, deadline=deadline, clock=clock)),
+        http if http is not None else data_fetch.Http(spacing=1.5, deadline=deadline, clock=clock)),
         deadline, clock)
     base = Path(root) / 'crypto/ext'
     symbols = list(dict.fromkeys(symbols))
@@ -258,7 +258,9 @@ def run_extension(root=data_fetch.ROOT, *, fetch=True, http=None, alt_http=None,
                 log(f'data refresh skipped: {type(exc).__name__}: {exc}')
         zoo = store.read_json(Path(root) / 'crypto/zoo.json')
         selected_ids = None
-        if options.enabled(options.GREEDY_ENSEMBLE):
+        if (options.enabled(options.GREEDY_ENSEMBLE)
+                or options.enabled(options.IC_DEDUP)
+                or options.enabled(options.DSR_GATE)):
             ensemble = store.read_json(Path(root) / 'crypto/ensemble.json')
             selected_ids = {int(h): v['factor_ids'] for h, v in ensemble['horizons'].items() if v}
         return extend_live_scores(zoo['factors'], load_panels('crypto', root), universe['symbols'],

@@ -114,9 +114,11 @@ type stockPending struct {
 type stockRuntime struct {
 	cfg *store.StockConfig // symbols filtered to the listed bStock pairs
 
-	mu             sync.Mutex // guards lastPrices
+	mu             sync.Mutex // guards lastPrices, lastPerpPrices, funding backoff
 	lastPrices     map[string]float64
 	lastPerpPrices map[string]float64
+	fundingNext    map[int64]time.Time
+	fundingFails   map[int64]int
 
 	weekKey         string
 	weekStartEquity float64

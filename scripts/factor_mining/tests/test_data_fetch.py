@@ -760,6 +760,20 @@ class HKFetchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, self.assertRaisesRegex(ValueError, 'nas-mysql'):
             data_fetch.update('hk', root=root, symbols=['0700.HK'], source='nas-mysql')
 
+    def test_us_universe_excludes_hk_bstock_tokens_but_keeps_byd(self):
+        hk_tokens = ('GIGADEV', 'KUAISHOU', 'MEITUAN', 'POPMART', 'XIAOMI', 'ZHONGJI')
+        symbols = [{'symbol': f'{t}BUSDT', 'status': 'TRADING'} for t in (*hk_tokens, 'BYD', 'AAPL')]
+
+        class InfoHttp:
+            def get(self, url, params=None):
+                return {'symbols': symbols}
+
+        got = data_fetch.us_universe(InfoHttp())
+        for tok in hk_tokens:
+            self.assertNotIn(tok, got)
+        self.assertIn('BYD', got)
+        self.assertIn('AAPL', got)
+
 
 if __name__ == '__main__':
     unittest.main()
