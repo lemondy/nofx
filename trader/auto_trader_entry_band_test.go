@@ -625,3 +625,60 @@ func TestEntryBandTickUnavailableKeepsMarketEntry(t *testing.T) {
 		bandLastOutcome(t, at, "tick_unavailable")
 	}
 }
+
+func TestEntryBandShortOnly(t *testing.T) {
+	atL, mL, dL := bandFixture(t, "long")
+	atL.config.StrategyConfig.RiskControl.EntryBandShortOnly = true
+	if err := atL.executeDecisionWithRecord(dL, &store.DecisionAction{}); err != nil {
+		t.Fatal(err)
+	}
+	if mL.marketCalls != 1 || len(mL.limits) != 0 {
+		t.Fatalf("short_only long must go straight to market: market=%d limits=%d", mL.marketCalls, len(mL.limits))
+	}
+
+	atS, mS, dS := bandFixture(t, "short")
+	atS.config.StrategyConfig.RiskControl.EntryBandShortOnly = true
+	bandPlace(t, atS, dS)
+	if mS.marketCalls != 0 || len(mS.limits) != 1 {
+		t.Fatalf("short_only short must still place band limit: market=%d limits=%d", mS.marketCalls, len(mS.limits))
+	}
+}
+
+func TestEntryBandSkipFallback(t *testing.T) {
+	at, m, d := bandFixture(t, "short")
+	at.config.StrategyConfig.RiskControl.EntryBandSkipFallback = true
+	pe := bandPlace(t, at, d)
+	pe.Deadline = time.Now().Add(-time.Second)
+	m.mark = 99.0
+	at.processPendingEntries(true)
+	if len(m.cancelByID) != 1 || m.marketCalls != 0 || at.getPendingEntry(pe.Symbol, pe.Side) != nil {
+		t.Fatalf("skip_fallback cancels=%v market=%d", m.cancelByID, m.marketCalls)
+	}
+	bandLastOutcome(t, at, "expired_no_fallback")
+}
+
+func TestEntryBandFallbackMaxAdverseBps(t *testing.T) {
+	// Short ref=100, price falls to 99.5 => 50 bps adverse > 20 bps cap => skip chase.
+	at1, m1, d1 := bandFixture(t, "short")
+	at1.config.StrategyConfig.RiskControl.EntryBandFallbackMaxAdverseBps = 20
+	pe1 := bandPlace(t, at1, d1)
+	pe1.Deadline = time.Now().Add(-time.Second)
+	m1.mark = 99.5
+	at1.processPendingEntries(true)
+	if len(m1.cancelByID) != 1 || m1.marketCalls != 0 {
+		t.Fatalf("adverse short should skip fallback: cancels=%v market=%d", m1.cancelByID, m1.marketCalls)
+	}
+	bandLastOutcome(t, at1, "fallback_skipped_adverse")
+
+	// Short ref=100, price rises to 100.05 => -5 bps adverse <= 20 bps cap => allow fallback.
+	at2, m2, d2 := bandFixture(t, "short")
+	at2.config.StrategyConfig.RiskControl.EntryBandFallbackMaxAdverseBps = 20
+	pe2 := bandPlace(t, at2, d2)
+	pe2.Deadline = time.Now().Add(-time.Second)
+	m2.mark = 100.05
+	at2.processPendingEntries(true)
+	if len(m2.cancelByID) != 1 || m2.marketCalls != 1 {
+		t.Fatalf("favorable short should allow fallback: cancels=%v market=%d", m2.cancelByID, m2.marketCalls)
+	}
+	bandLastOutcome(t, at2, "fallback")
+}

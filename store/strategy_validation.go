@@ -25,7 +25,7 @@ func (c *StrategyConfig) Validate() error {
 	if r.EntryBandMode != "" && r.EntryBandMode != "roll" && r.EntryBandMode != "fixed" {
 		return fmt.Errorf("entry_band_mode must be roll or fixed")
 	}
-	if r.EntryBandPhiBps < 0 || r.EntryBandFixedBps < 0 || r.EntryBandTimeoutMin < 0 {
+	if r.EntryBandPhiBps < 0 || r.EntryBandFixedBps < 0 || r.EntryBandTimeoutMin < 0 || r.EntryBandFallbackMaxAdverseBps < 0 {
 		return fmt.Errorf("entry band values must be nonnegative")
 	}
 	if r.EntryBandMode == "fixed" && r.EntryBandFixedBps <= 0 {

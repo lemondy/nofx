@@ -143,6 +143,9 @@ func (at *AutoTrader) tryEntryBand(d *kernel.Decision, record *store.DecisionAct
 	if fallback || !at.entryBandEnabled() {
 		return false, nil
 	}
+	if at.config.StrategyConfig.RiskControl.EntryBandShortOnly && side != "short" {
+		return false, nil
+	}
 	if _, ok := at.trader.(limitEntryExchange); !ok {
 		return false, nil
 	}
@@ -276,10 +279,30 @@ func (at *AutoTrader) expireBandPending(pe *pendingEntry, partial bool) {
 		at.recordBandOutcome(pe, outcome, nil, "", nil)
 		return
 	}
+	if at.config.StrategyConfig != nil && at.config.StrategyConfig.RiskControl.EntryBandSkipFallback {
+		at.recordBandOutcome(pe, "expired_no_fallback", nil, "", nil)
+		return
+	}
 	md, err := at.getMarketData(pe.Symbol)
 	record := &store.DecisionAction{EntryMode: "band_fallback"}
 	if err == nil && (md == nil || md.CurrentPrice <= 0) {
 		err = fmt.Errorf("entry band fallback price unavailable")
+	}
+	if err == nil && at.config.StrategyConfig != nil {
+		maxAdv := at.config.StrategyConfig.RiskControl.EntryBandFallbackMaxAdverseBps
+		if maxAdv > 0 && pe.RefPrice > 0 {
+			adverseBps := 0.0
+			if pe.Side == "long" {
+				adverseBps = (md.CurrentPrice - pe.RefPrice) / pe.RefPrice * 10000
+			} else {
+				adverseBps = (pe.RefPrice - md.CurrentPrice) / pe.RefPrice * 10000
+			}
+			if adverseBps > maxAdv {
+				cause := fmt.Errorf("adverse move %.2fbps exceeds entry_band_fallback_max_adverse_bps %.2fbps", adverseBps, maxAdv)
+				at.recordBandOutcome(pe, "fallback_skipped_adverse", nil, "", cause)
+				return
+			}
+		}
 	}
 	if err == nil {
 		d := &kernel.Decision{Symbol: pe.Symbol, Action: "open_" + pe.Side, StopLoss: pe.StopLoss, TakeProfit: pe.TakeProfit,
