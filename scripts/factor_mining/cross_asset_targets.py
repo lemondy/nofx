@@ -35,6 +35,8 @@ import urllib.request
 import numpy as np
 import pandas as pd
 
+from scripts.promotion import cashflow
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CROSS_DIR = REPO_ROOT / "data/factor_mining/cross_asset"
 DEFAULT_DB = REPO_ROOT / "data/data.db"
@@ -587,7 +589,17 @@ def _read_db_trader_snapshots(db_path: Path) -> dict[str, dict[str, Any]]:
                     equity = float(acct["cash"] or 0.0) + float(pv["mv"] or 0.0)
                     pos_cnt = int(pv["cnt"] or 0)
             ret = None
-            if equity is not None and init_bal > 0:
+            flow_warnings: list[str] = []
+            recorded_transfers: list[dict[str, Any]] = []
+            inferred_transfers: list[dict[str, Any]] = []
+            if equity is not None and str(r["exchange_type"]).lower() != "paper" and first_row is not None:
+                twr, finfo = cashflow.flow_adjusted_window_return(con, tid)
+                if twr is not None:
+                    ret = twr
+                    recorded_transfers = finfo.get("recorded_transfers", [])
+                    inferred_transfers = finfo.get("inferred_transfers", [])
+                    flow_warnings = finfo.get("warnings", [])
+            if ret is None and equity is not None and init_bal > 0:
                 ret = (equity / init_bal) - 1.0
             out[str(r["name"])] = {
                 "trader_id": tid,
@@ -600,6 +612,10 @@ def _read_db_trader_snapshots(db_path: Path) -> dict[str, dict[str, Any]]:
                 "position_count": pos_cnt,
                 "snapshot_at": ts,
                 "first_snapshot_at": str(first_row["timestamp"]) if first_row else None,
+                "cashflow_adjusted": bool(recorded_transfers or inferred_transfers),
+                "recorded_transfers": recorded_transfers,
+                "inferred_transfers": inferred_transfers,
+                "flow_warnings": flow_warnings,
             }
             # Attach sparse helper to look up equity at/after a given start date
             out[str(r["name"])]["_db_path"] = str(db_path)
@@ -869,7 +885,7 @@ def _load_latest_ledger_entries(ledger_path: Path) -> dict[str, dict[str, Any]]:
 
 
 def _live_return_since(live_snap: dict[str, Any] | None, since_date_or_ts: str | None) -> float | None:
-    """Compute live trader return strictly over the same forward window >= since_date_or_ts."""
+    """Compute flow-adjusted live trader TWR strictly over the same forward window >= since_date_or_ts."""
     if not live_snap or not since_date_or_ts or live_snap.get("equity") is None:
         return None
     db_p = live_snap.get("_db_path")
@@ -878,6 +894,10 @@ def _live_return_since(live_snap: dict[str, Any] | None, since_date_or_ts: str |
     cutoff = str(since_date_or_ts)[:10]
     con = sqlite3.connect(f"file:{db_p}?mode=ro", uri=True)
     try:
+        start_dt = dt.datetime.fromisoformat(f"{cutoff}T00:00:00+00:00")
+        twr, _ = cashflow.flow_adjusted_window_return(con, live_snap["trader_id"], start=start_dt)
+        if twr is not None:
+            return float(twr)
         row = con.execute(
             "SELECT total_equity FROM trader_equity_snapshots "
             "WHERE trader_id = ? AND substr(timestamp, 1, 10) >= ? "
@@ -1147,10 +1167,14 @@ def build_beats_live_status(
             "us_equity": us_live.get("equity") if us_live else None,
             "us_return_pct": us_live.get("return_pct") if us_live else None,
             "us_is_running": us_live.get("is_running") if us_live else False,
+            "us_cashflow_adjusted": us_live.get("cashflow_adjusted", False) if us_live else False,
+            "us_flow_warnings": us_live.get("flow_warnings", []) if us_live else [],
             "us_rule": "mom_ls_invvol_v1 (50/50, ±20% stops, drawdown_scale=true)",
             "crypto_name": CRYPTO_LIVE_NAME,
             "crypto_equity": (traders.get(CRYPTO_LIVE_NAME) or {}).get("equity"),
             "crypto_return_pct": (traders.get(CRYPTO_LIVE_NAME) or {}).get("return_pct"),
+            "crypto_cashflow_adjusted": (traders.get(CRYPTO_LIVE_NAME) or {}).get("cashflow_adjusted", False),
+            "crypto_flow_warnings": (traders.get(CRYPTO_LIVE_NAME) or {}).get("flow_warnings", []),
         },
         "s1_beats_live_count": sum(1 for x in items if x["s1_beats_live"] is True),
         "s2_beats_live_count": sum(1 for x in items if x["s2_beats_live"] is True),

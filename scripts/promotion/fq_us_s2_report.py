@@ -70,6 +70,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from scripts.backtest.evolution_ledger import append_event, json_safe, read_rows
+from scripts.promotion import cashflow
 
 UTC = timezone.utc
 NW_LAG = 20
@@ -273,15 +274,30 @@ def sample_stage(n_days) -> str:
     return 'extension_final'
 
 
+def _compute_arm_curve(conn, trader_id, start, baseline, points):
+    """Compute flow-adjusted returns, cum TWR, and max drawdown for one arm."""
+    end_dt = points[-1][0] if points else start
+    start_dt = baseline[0] if baseline else start
+    flow_info = cashflow.detect_external_flows(conn, trader_id, start_dt, end_dt)
+    flows = flow_info['all_flows']
+    if flows:
+        returns = cashflow.flow_adjusted_returns(baseline, points, flows)
+        cum = cashflow.flow_adjusted_cum_return(returns)
+        dd = cashflow.flow_adjusted_max_drawdown(returns)
+    else:
+        returns = returns_over(baseline, points)
+        cum = None
+        if baseline is not None and points:
+            last = points[-1][1]
+            if math.isfinite(baseline[1]) and math.isfinite(last) and baseline[1] > 0:
+                cum = last / baseline[1] - 1.0
+        dd = max_drawdown(baseline, points)
+    return returns, cum, dd, flow_info
+
+
 def analyze(conn, trader_id, start, lag=NW_LAG):
     baseline, points = load_snapshots(conn, trader_id, start)
-    returns = returns_over(baseline, points)
-    cum = None
-    if baseline is not None and points:
-        last = points[-1][1]
-        if math.isfinite(baseline[1]) and math.isfinite(last) and baseline[1] > 0:
-            cum = last / baseline[1] - 1.0
-    dd = max_drawdown(baseline, points)
+    returns, cum, dd, flow_info = _compute_arm_curve(conn, trader_id, start, baseline, points)
     rebalances = count_rebalances(conn, trader_id, start)
     kill, kill_info = kill_switch(conn, trader_id, start, dd)
     return {
@@ -290,7 +306,7 @@ def analyze(conn, trader_id, start, lag=NW_LAG):
         'mean': sum(returns) / len(returns) if returns else None,
         'z': hac_z(returns, lag) if returns else None,
         'cum': cum, 'max_drawdown': dd, 'rebalances': rebalances,
-        'kill': kill, 'kill_info': kill_info,
+        'kill': kill, 'kill_info': kill_info, 'flow_info': flow_info,
     }
 
 
@@ -328,6 +344,10 @@ def build_report(conn, trader_id, start, now, lag=NW_LAG, idea_id=IDEA_ID):
                        'total_equity': stats['points'][-1][1]} if stats['points'] else None,
         'verdict': verdict,
         'reasons': reasons,
+        'cashflow_adjusted': bool(stats['flow_info']['all_flows']),
+        'recorded_transfers': stats['flow_info']['recorded_transfers'],
+        'inferred_transfers': stats['flow_info']['inferred_transfers'],
+        'flow_warnings': stats['flow_info']['warnings'],
         'thresholds': {'min_days': MIN_DAYS, 'min_rebalances': MIN_REBALANCES,
                        'z': Z_THRESHOLD, 'max_drawdown': MAX_DRAWDOWN,
                        'extension_days': EXTENSION_DAYS, 'nw_lag': lag},
@@ -522,13 +542,7 @@ def analyze_pair_arm(conn, trader_id, start, window_dates):
     baseline, points = load_snapshots(conn, trader_id, start)
     by_date = {ts.date(): (ts, eq) for ts, eq in points}
     common_points = [by_date[date] for date in window_dates]
-    returns = returns_over(baseline, common_points)
-    cum = None
-    if baseline is not None and common_points:
-        last = common_points[-1][1]
-        if math.isfinite(baseline[1]) and math.isfinite(last) and baseline[1] > 0:
-            cum = last / baseline[1] - 1.0
-    dd = max_drawdown(baseline, common_points)
+    returns, cum, dd, flow_info = _compute_arm_curve(conn, trader_id, start, baseline, common_points)
     kill, kill_info = kill_switch(conn, trader_id, start, dd)
     return {
         'trader_id': trader_id, 'baseline': baseline, 'points': common_points,
@@ -536,7 +550,7 @@ def analyze_pair_arm(conn, trader_id, start, window_dates):
         'mean': sum(returns) / len(returns) if returns else None,
         'sharpe': sharpe_ratio(returns), 'cum': cum, 'max_drawdown': dd,
         'rebalances': count_rebalances(conn, trader_id, start),
-        'kill': kill, 'kill_info': kill_info,
+        'kill': kill, 'kill_info': kill_info, 'flow_info': flow_info,
     }
 
 
@@ -616,6 +630,10 @@ def build_pair_report(conn, control_id, candidate_id, start, now, idea_id=PAIR_I
             'kill_fired': arm['kill'],
             'kill_sources': arm['kill_info']['sources'],
             'kill_state': {k: v for k, v in arm['kill_info'].items() if k != 'sources'},
+            'cashflow_adjusted': bool(arm['flow_info']['all_flows']),
+            'recorded_transfers': arm['flow_info']['recorded_transfers'],
+            'inferred_transfers': arm['flow_info']['inferred_transfers'],
+            'flow_warnings': arm['flow_info']['warnings'],
         }
 
     return {
@@ -636,6 +654,8 @@ def build_pair_report(conn, control_id, candidate_id, start, now, idea_id=PAIR_I
         'rebalance_key_method': REBALANCE_KEY_METHOD,
         'verdict': verdict,
         'reasons': reasons,
+        'cashflow_adjusted': bool(arms['control']['flow_info']['all_flows'] or arms['candidate']['flow_info']['all_flows']),
+        'flow_warnings': [*arms['control']['flow_info']['warnings'], *arms['candidate']['flow_info']['warnings']],
         'thresholds': {'min_days': MIN_DAYS, 'min_rebalances': MIN_REBALANCES,
                        'max_drawdown': MAX_DRAWDOWN, 'extension_days': EXTENSION_DAYS,
                        'sharpe_annual_days': SHARPE_ANNUAL_DAYS},
