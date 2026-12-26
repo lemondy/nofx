@@ -19,7 +19,45 @@ var (
 	Log *logrus.Logger
 	// logWriter rotates the file at the local calendar-day boundary.
 	logWriter *dailyFileWriter
+
+	observerMu  sync.RWMutex
+	logObserver LogObserverFunc
 )
+
+// LogObserverFunc receives sanitized log events (level, caller, message)
+// asynchronously-safe; observers MUST NOT block or log recursively through
+// the global logger.
+type LogObserverFunc func(level logrus.Level, caller, message string)
+
+// SetLogObserver registers (or clears when nil) the process-wide log observer.
+func SetLogObserver(fn LogObserverFunc) {
+	observerMu.Lock()
+	logObserver = fn
+	observerMu.Unlock()
+}
+
+type observerHook struct{}
+
+func (observerHook) Levels() []logrus.Level {
+	return []logrus.Level{
+		logrus.PanicLevel,
+		logrus.FatalLevel,
+		logrus.ErrorLevel,
+		logrus.WarnLevel,
+		logrus.InfoLevel,
+	}
+}
+
+func (observerHook) Fire(entry *logrus.Entry) error {
+	observerMu.RLock()
+	fn := logObserver
+	observerMu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	fn(entry.Level, resolveCaller(4), sanitizeLogMessage(entry.Message))
+	return nil
+}
 
 var (
 	telegramTokenPattern = regexp.MustCompile(`(?i)(/bot)[0-9]+:[A-Za-z0-9_-]+`)
@@ -91,27 +129,25 @@ type compactFormatter struct {
 	logrus.TextFormatter
 }
 
-func (f *compactFormatter) Format(entry *logrus.Entry) ([]byte, error) {
-	level := strings.ToUpper(entry.Level.String())[0:4]
-	timestamp := entry.Time.Format("01-02 15:04:05")
-
-	// Skip frames to find actual caller (skip logrus + our wrapper functions)
-	caller := ""
-	for i := 3; i < 10; i++ {
+func resolveCaller(startSkip int) string {
+	for i := startSkip; i < startSkip+8; i++ {
 		_, file, line, ok := runtime.Caller(i)
 		if !ok {
 			break
 		}
-		// Skip logrus internal and our logger.go
 		if !strings.Contains(file, "logrus") && !strings.HasSuffix(file, "logger/logger.go") {
-			// Get package name from path (e.g., "nofx/manager/trader_manager.go" -> "manager")
 			dir := filepath.Dir(file)
 			pkg := filepath.Base(dir)
-			caller = fmt.Sprintf("%s/%s:%d", pkg, filepath.Base(file), line)
-			break
+			return fmt.Sprintf("%s/%s:%d", pkg, filepath.Base(file), line)
 		}
 	}
+	return ""
+}
 
+func (f *compactFormatter) Format(entry *logrus.Entry) ([]byte, error) {
+	level := strings.ToUpper(entry.Level.String())[0:4]
+	timestamp := entry.Time.Format("01-02 15:04:05")
+	caller := resolveCaller(3)
 	msg := fmt.Sprintf("%s [%s] %s %s\n", timestamp, level, caller, sanitizeLogMessage(entry.Message))
 	return []byte(msg), nil
 }
@@ -122,6 +158,7 @@ func init() {
 	Log.SetLevel(logrus.InfoLevel)
 	Log.SetFormatter(&compactFormatter{})
 	Log.SetOutput(os.Stdout)
+	Log.AddHook(observerHook{})
 }
 
 // ============================================================================
@@ -171,6 +208,7 @@ func Init(cfg *Config) error {
 	}
 
 	Log.SetReportCaller(true)
+	Log.AddHook(observerHook{})
 
 	return nil
 }

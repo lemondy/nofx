@@ -11,6 +11,7 @@ import (
 	"nofx/logger"
 	"nofx/manager"
 	_ "nofx/mcp/provider"
+	"nofx/msgcenter"
 	"nofx/store"
 	"nofx/telegram"
 	notify "nofx/telegram/notify"
@@ -92,6 +93,9 @@ func main() {
 	defer cancelPromptBackfill()
 	st.Decision().StartSystemPromptBackfill(promptBackfillCtx)
 
+	msgSvc := msgcenter.Start(st, msgcenter.Config{DataDir: "data"})
+	defer msgSvc.Stop()
+
 	// Initialize installation ID for experience improvement (anonymous statistics)
 	initInstallationID(st)
 
@@ -123,6 +127,7 @@ func main() {
 	// Start API server immediately so /api/health and the Web UI become reachable
 	// without waiting for all trader exchange syncs to finish.
 	server := api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort)
+	server.SetMessageCenter(msgSvc)
 
 	// Create hot-reload channel for Telegram bot; wire it to the API server
 	// so that POST /api/telegram can trigger a bot restart when the token changes.

@@ -10,6 +10,7 @@ import (
 	"nofx/crypto"
 	"nofx/logger"
 	"nofx/manager"
+	"nofx/msgcenter"
 	"nofx/store"
 	"nofx/trader"
 	"os"
@@ -41,6 +42,7 @@ type Server struct {
 	httpServer                *http.Server
 	port                      int
 	telegramReloadCh          chan<- struct{} // signal Telegram bot to reload
+	msgCenter                 *msgcenter.Service
 }
 
 // NewServer Creates API server
@@ -321,6 +323,13 @@ CRITICAL: Always use the "id" field for strategy_id.`,
 			s.route(protected, "GET", "/entry-quality-stats", "Quality→outcome backtest: decisions bucketed by entry_quality joined with journal outcomes (?trader_id=)", s.handleEntryQualityStats)
 			s.route(protected, "GET", "/gate-shadow-stats", "Gate-threshold calibration: blocked would-be trades resolved against the later price path, per blocking code", s.handleGateShadowStats)
 			s.route(protected, "GET", "/system-quality", "System health: per-cycle AI-call duration stats, success rate, failure categories (?trader_id=&hours=24)", s.handleSystemQuality)
+			s.route(protected, "GET", "/messages", "Message Center: list deduplicated operational anomaly messages (?severity=&category=&status=&trader_id=&q=&limit=&offset=)", s.handleListMessages)
+			s.route(protected, "GET", "/messages/summary", "Message Center: unread badge counts and last health scan timestamp", s.handleMessagesSummary)
+			s.route(protected, "POST", "/messages/read-all", "Message Center: mark messages as read (optional category/severity filter)", s.handleMarkAllMessagesRead)
+			s.route(protected, "POST", "/messages/scan", "Message Center: trigger immediate health scan for data/trader anomalies", s.handleScanMessages)
+			s.route(protected, "POST", "/messages/:id/read", "Message Center: mark one message as read", s.handleMarkMessageRead)
+			s.route(protected, "POST", "/messages/:id/resolve", "Message Center: resolve or reopen one message", s.handleResolveMessage)
+			s.route(protected, "DELETE", "/messages/resolved", "Message Center: delete resolved messages (?older_than_days=)", s.handleDeleteResolvedMessages)
 			s.route(protected, "GET", "/net-traffic", "Runtime network usage monitor: cumulative HTTP payload bytes per host + websocket wire bytes since process start (settings page)", s.handleNetTraffic)
 			s.route(protected, "GET", "/factor-mining/overview", "Read-only factor mining status, factor zoo and ensembles", s.handleFactorMiningOverview)
 			s.route(protected, "GET", "/factor-mining/runs", "Recent factor mining runs (?limit=50, max 500), newest first", s.handleFactorMiningRuns)

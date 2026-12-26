@@ -8,6 +8,7 @@ import { systemApi } from './system'
 import { netTrafficApi } from './system'
 import { codeReviewApi } from './codeReviews'
 import { fundsApi } from './funds'
+import { messagesApi } from './messages'
 
 export const api = {
   ...traderApi,
@@ -20,4 +21,5 @@ export const api = {
   ...netTrafficApi,
   ...codeReviewApi,
   ...fundsApi,
+  ...messagesApi,
 }

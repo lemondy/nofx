@@ -44,6 +44,7 @@ type Store struct {
 	stockThesis    *StockThesisStore
 	stockRegime    *StockRegimeScaleStore
 	factorQuant    *FactorQuantStore
+	systemMessage  *SystemMessageStore
 	telegramConfig TelegramConfigStore
 
 	mu sync.RWMutex
@@ -229,6 +230,9 @@ func (s *Store) initTables() error {
 	}
 	if err := s.FactorQuant().initTables(); err != nil {
 		return fmt.Errorf("failed to initialize factor_quant state tables: %w", err)
+	}
+	if err := s.SystemMessage().initTables(); err != nil {
+		return fmt.Errorf("failed to initialize system_messages table: %w", err)
 	}
 	return nil
 }
@@ -443,6 +447,16 @@ func (s *Store) FactorQuant() *FactorQuantStore {
 		s.factorQuant = NewFactorQuantStore(s.gdb)
 	}
 	return s.factorQuant
+}
+
+// SystemMessage gets the Message Center operational anomaly store.
+func (s *Store) SystemMessage() *SystemMessageStore {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.systemMessage == nil {
+		s.systemMessage = NewSystemMessageStore(s.gdb)
+	}
+	return s.systemMessage
 }
 
 // StockThesis gets the us_stock per-position thesis/invalidation store.

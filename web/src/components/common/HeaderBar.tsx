@@ -13,6 +13,7 @@ import {
   Settings,
 } from 'lucide-react'
 import { ThemeToggle } from './ThemeToggle'
+import { MessageCenterBell } from './MessageCenter'
 import { buttonVariants } from '../ui'
 import { t, type Language } from '../../i18n/translations'
 import { OFFICIAL_LINKS } from '../../constants/branding'
@@ -424,6 +425,8 @@ export default function HeaderBar({
             )
           )}
 
+          {isLoggedIn && <MessageCenterBell language={language} />}
+
           <ThemeToggle />
 
           {/* Language Switcher */}
@@ -470,19 +473,22 @@ export default function HeaderBar({
           </div>
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          aria-label="Toggle menu"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-hover hover:text-fg xl:hidden"
-        >
-          {mobileMenuOpen ? (
-            <X className="h-5 w-5" />
-          ) : (
-            <Menu className="h-5 w-5" />
-          )}
-        </button>
+        {/* Mobile Right Side */}
+        <div className="flex items-center gap-1 xl:hidden">
+          {isLoggedIn && <MessageCenterBell language={language} />}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle menu"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-hover hover:text-fg"
+          >
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Menu Overlay */}
@@ -586,7 +592,9 @@ export default function HeaderBar({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <ThemeToggle />
+                  {isLoggedIn && <MessageCenterBell language={language} />}
+
+          <ThemeToggle />
                 </div>
 
                 <div className="grid grid-cols-2 items-stretch gap-2">
